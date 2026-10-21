@@ -2370,6 +2370,12 @@ const ETYPE = {
   jack:    { r: 17, hp: 44,  spd: 64,  dmg: 12, col: '#f97316', xp: 4, score: 40, sides: 5 },
   creeper: { r: 15, hp: 34,  spd: 70,  dmg: 8,  col: '#4ade80', xp: 4, score: 42, sides: 6 },
   scarecrow:{r: 18, hp: 60,  spd: 150, dmg: 20, col: '#d6d3d1', xp: 5, score: 55, sides: 4 },
+  // --- ALL HALLOWS: THE HOUSE. A sheet's hp, dmg and speed are re-read off
+  //     what is under it at spawn (hlSpawned); these are its nominal figures ---
+  sheet:   { r: 18, hp: 20,  spd: 70,  dmg: 10, col: '#e2e8f0', xp: 1, score: 12, sides: 6 },
+  lurker:  { r: 15, hp: 30,  spd: 150, dmg: 16, col: '#818cf8', xp: 4, score: 46, sides: 3 },
+  poltergeist:{r:15, hp: 34,  spd: 90,  dmg: 14, col: '#a78bfa', xp: 4, score: 44, sides: 5 },
+  lastseen:{ r: 14, hp: 18,  spd: 0,   dmg: 0,  col: '#64748b', xp: 0, score: 0,  sides: 4 },
   boss:    { r: 60, hp: 1800,spd: 46,  dmg: 26, col: '#ef4444', xp: 60, score: 600, sides: 8 }
 };
 
@@ -2400,7 +2406,11 @@ const CODEX_E = {
   gourd:    { n: 'GOURD',       d: 'Does not move and does not attack. Left alone it ripens and splits into a jack, and every one still standing hurries everything else in the patch along.' },
   jack:     { n: 'JACK',        d: 'Keeps its distance and lobs seeds. Up close it winds up and breathes flame down one heading. Hit it in the face: that doubles, and the first one puts the candle out.' },
   creeper:  { n: 'CREEPER',     d: 'Throws a vine. One that lands slows you and reels you in until it is cut, dashed through, or lets go.' },
-  scarecrow:{ n: 'SCARECROW',   d: 'Perfectly still while your aim is on it. It only moves while you are looking somewhere else, and it is quick when it does.' }
+  scarecrow:{ n: 'SCARECROW',   d: 'Perfectly still while your aim is on it. It only moves while you are looking somewhere else, and it is quick when it does.' },
+  sheet:    { n: 'SHEET',       d: 'A sheet over something else. The sheet takes the first share of the damage; tear it off and whatever was under it is out, and it is anything at all.' },
+  lurker:   { n: 'LURKER',      d: 'Lives past the edge of the light and strikes from there. The light burns it: caught in it, it runs, and takes double while it does. Keep things dying and the light stays wide enough to keep it off you.' },
+  poltergeist:{ n: 'POLTERGEIST', d: 'Never touches you. It lifts what is lying on the floor, the dead and the wreckage, and throws it. A room you have cleared is a room full of its ammunition.' },
+  lastseen: { n: 'LAST SEEN',   d: 'The grey shape of somebody who left. It stands where they stood and it is not them. Harmless, and worth nothing at all.' }
 };
 
 /* His marginalia. Once he has handed the record back, every entry he had an
@@ -2427,6 +2437,10 @@ const KEEPER_NOTES = {
   redactor: 'It erases my pages too. We have an understanding.',
   mimic:    'It reads your build back to you. I taught it that.',
   prism:    'Returns your fire with interest. Shoot the other side.',
+  sheet:    'Filed under whatever it is covering. I check.',
+  lurker:   'Never in the light long enough to be described properly.',
+  poltergeist: 'It tidies, after a fashion. Into you.',
+  lastseen: 'Not my department. Somebody ought to have made it one.',
 
   /* ---- bosses ---- */
   warden:      'The first one built to mean it.',
@@ -2533,6 +2547,7 @@ const KEEPER_NOTES = {
 
 const CODEX_B = {
   backlog:    { d: 'Buys everything and finishes nothing. Every attack it starts, it abandons partway, and the abandoned thing waits exactly where it stopped until something finishes it: you, or a binge.' },
+  deadgame:   { d: 'Says the game is dead after every update, and is here every single day to say it. He is only solid while the room is alive: while things are dying around him. Let it go quiet and he is a ghost again, mending, and telling you so. He takes his own back when he thinks you are using them, and leaves grey shapes where they stood.' },
   warden:     { d: 'The first thing that was built to stop you rather than to inconvenience you. Straightforward, and much harder than what came before it.' },
   forgeheart: { d: 'Turns four armour plates around itself, sealing every approach but the gaps between them. The gaps rotate.' },
   broodmother:{ d: 'Submerges where nothing can reach her and lays while she is under. Everything you do to the floor she is beneath is wasted.' },
@@ -2639,6 +2654,9 @@ const BOSSES = {
   // ALL HALLOWS: THE PATCH's, in no rotation
   backlog:     { name: 'THE BACKLOG', col: '#fb923c', r: 64, sides: 9, hpMul: 1.5, spd: 40,
                  ai: bossBacklog, secret: true },
+  // ALL HALLOWS: THE HOUSE's. Solid only part of the time, and he mends while he is not
+  deadgame:    { name: 'DEAD GAME', col: '#cbd5e1', r: 46, sides: 4, hpMul: 1.3, spd: 70,
+                 ai: bossDeadGame, secret: true },
   // the man himself, once there is nobody left to swing for him
   founder:     { name: 'THE FOUNDER', col: '#fcd34d', r: 24, sides: 3, hpMul: 2.6,
                  spd: 178, ai: () => {}, secret: true, endgame: true }
@@ -2777,6 +2795,7 @@ function spawnEnemy(type, x, y, opts = {}) {
     blinkT: simRnd(1.6, 0.7), invuln: 0, tether: null
   };
   e.hp = e.maxHp;
+  if (HL_ETYPES[type]) hlSpawned(e, opts);   // ALL HALLOWS: what a house body needs before its first step
   // Set at spawn, not lazily in the AI: the floor has to exist before the
   // first point of damage can land, whatever order things tick in.
   if (bKey === 'theother') e.floor = 10;
@@ -3889,6 +3908,8 @@ function damageEnemy(e, dmg, crit, srcX, srcY, opts = {}) {
   }
   if (e.type === 'jack' && !opts.enemy) dmg = hlJackFace(e, dmg, srcX, srcY);   // THE PATCH: the face
   if (e.boss === 'backlog' && !opts.hlKick) { dmg *= hlHeapTakes(e); opts = hlHeapHit(e, srcX, srcY, opts); }   // his heap: only his own gets through
+  if (hlTakes(e)) { dmg = hlTake(e, dmg); if (dmg <= 0) return; }   // THE HOUSE: a lit lurker, a grey shape, a ghost
+  if (P.hlStill && !opts.enemy && !opts.hacked) dmg *= HL_STILL_DMG;    // STILL HERE: a ghost hits at half
   dmg *= (e.vuln || 1);        // stunned enemies take extra
   if (e.woundT > 0) dmg *= WOUND_MUL;   // RONIN's DEEP WOUND: see RONIN'S KIT
   dmg *= rewardTargetMul(e);   // brands, tags, conduction, slipknot marks
@@ -4260,6 +4281,7 @@ function hurtPlayer(dmg, opts) {
   if (state !== 'play') return;
   if (hackBy) return;                    // THE HACKER: a script of yours cannot reach you
   if (P.down) return;                    // a wreck cannot be hurt further
+  if (P.hlStill) return;                 // STILL HERE: a ghost, for now; nothing reaches it
   if (P.roninDash || P.roninExec || roninCutIn() || P.roninSkyClear) return;   // RONIN's X and C: nothing lands mid-dash, or mid-counter; nor while a cut-in has the screen, nor through SKY CLEAR
   if (suCutIn()) return;                   // nor while SUPERUSER's has it
   if (outsideCutAny()) return;             // nor while an outside pilot's has it (OUTSIDE PILOTS)
@@ -4381,6 +4403,8 @@ function reviveOrDie() {
       }
       return;
     }
+    // ALL HALLOWS: STILL HERE, once a run, when nothing of the run's own was left to save you
+    if (hlStillCatch()) return;
     /* Co-op: your ship is only lost if there is nobody else left holding the
        room. With a wingman still standing this is a knockdown, not the end —
        clearing the wave puts you back on your feet. */
@@ -4402,7 +4426,7 @@ function pickEnemyType() {
   // a challenge that names its spawns gets those and nothing else
   const forced = chalSwarm();
   if (forced) return forced[simRndi(forced.length)];
-  const pool = (bossAlive && stage.bossPool) || stage.pool;   // ALL HALLOWS: a boss wave's own roster
+  const pool = (bossAlive && hlBossPool()) || stage.pool;   // ALL HALLOWS: a boss wave's own roster
   let tot = 0; for (const p of pool) tot += p[1];
   let r = simRand() * tot;
   for (const p of pool) { r -= p[1]; if (r <= 0) return p[0]; }
@@ -4515,12 +4539,12 @@ function updateWaves(dt) {
   // trickle spawns
   spawnT -= dt;
   const hlB = hlBossWave();                                              // ALL HALLOWS: his fight is his
-  const cap = hlB ? HL_BOSS_LIVE + 1 : 24 + wave * 3;                   // (+1: he counts himself)
+  const cap = hlB ? hlBossLive() + 1 : 24 + wave * 3;                   // (+1: he counts himself)
   if (spawnBudget > 0 && spawnT <= 0 && hlWaveThreats() < cap) {      // a gourd holds nothing
     const batch = Math.min(spawnBudget, hlB ? 1 : 1 + simRndi(Math.min(4, 1 + wave / 3)));
     for (let i = 0; i < batch; i++) spawnRing(pickEnemyType());
     spawnBudget -= batch;
-    spawnT = hlB ? HL_BOSS_TRICKLE : Math.max(0.24, 1.5 - wave * 0.05);
+    spawnT = hlB ? hlBossTrickle() : Math.max(0.24, 1.5 - wave * 0.05);
   }
   if (stage.deep && !nodesDone) return;      // the door is still held shut
   if (spawnBudget <= 0 && hlWaveThreats() === 0 && !bossAlive) {
@@ -36737,9 +36761,11 @@ function updatePlayer(dt) {
   if (vrDuelLock()) P.ang = vrDuelAim();  // and holds the guard on him
   if (suCutIn()) firing = false;          // SUPERUSER's cut-in has the screen
 
+  hlMedalTick(dt);                       // ALL HALLOWS: SHEET's pass-through, STILL HERE's clock
+
   // dash
   if (P.dashCh < P.dashMax) {
-    P.dashRe += dt;
+    P.dashRe += dt * hlDashRate();       // SHEET: a quarter slower
     if (P.dashRe >= P.dashCd) { P.dashRe = 0; P.dashCh++; }
   }
   const wantDash = inp.dash && !P.rooted && !P.odScorch && !P.odStrike && !P.roninDash && !P.roninStill && !P.roninExec && !P.roninSkyClear && !roninCutIn() && !suCutIn() && !vrDuelLock();
@@ -36760,6 +36786,7 @@ function updatePlayer(dt) {
     inputDashTaken();
     P.dashCh--;
     P.dashT = 0.17; P.iframe = Math.max(P.iframe, 0.28);
+    if (HL.eq.sheet) hlSheetDash();      // ALL HALLOWS: SHEET, intangible for longer
     let dx = ix, dy = iy;
     if (!il) { dx = Math.cos(P.ang); dy = Math.sin(P.ang); }
     P.dashDX = dx; P.dashDY = dy;
@@ -37602,6 +37629,9 @@ function updateEnemies(dt) {
       // ALL HALLOWS: THE PATCH's four
       case 'gourd': case 'jack': case 'creeper': case 'scarecrow':
         hlEnemyAI(e, dt, ux, uy, d, sp, dx, dy); break;
+      // and THE HOUSE's, with DEAD GAME's grey shapes
+      case 'sheet': case 'lurker': case 'poltergeist': case 'lastseen':
+        hlHouseAI(e, dt, ux, uy, d, sp, dx, dy); break;
     }
     hackBy = null;
 
@@ -37632,7 +37662,7 @@ function updateEnemies(dt) {
        where the bodies are, and being shoved and chipped by every hull it
        touches is the one thing that made that position unholdable. Bullets and
        hazards still land on it, so no boss telegraph gets any easier. */
-    const tgGhost = (TG === P || TG.pid != null) && ((TG.ghost && TG.dashT > 0) || TG.fly);
+    const tgGhost = (TG === P || TG.pid != null) && ((TG.ghost && TG.dashT > 0) || TG.fly || TG.hlSheetT > 0);   // SHEET: through bodies
     // ...and no touching: a reeling body is not leaning on anybody
     if (d < e.r + TG.r + 2 && !e.phased && e.dmg > 0 && !tgGhost && !(e.stagger > 0) && !suPinned(e)) {
       const cd = e.dmg * (e.type === 'dasher' && e.state === 2 ? 1.5 : 1)
@@ -43865,6 +43895,7 @@ function render() {
     ctx.fillRect(0, 0, W, H);
   }
   drawChalFog();      // over the world, under everything you need to read
+  hlQuietFog();       // ALL HALLOWS: THE HOUSE's dark, the same layer
   drawHUD();
   outsideDraw('hud');   // an outside pilot's, beside the HUD
   mpDrawHud();
@@ -46421,23 +46452,25 @@ const HL_EVENT = {
 const HL_QUESTS = [
   { id: 'q1', n: 'THE REST OF IT',  ch: 0, area: 'patch', kind: 'errand', need: 3, candles: 10, medal: 'gourd' },
   { id: 'q2', n: 'ON SALE',         ch: 0, area: 'patch', kind: 'boss', boss: 'backlog', candles: 15, medal: 'oneday', ascend: 1 },
-  { id: 'q3', n: 'LAST MESSAGE',    ch: 1, area: 'house', kind: 'errand', need: 3, candles: 10, medal: 'sheet', later: true },
-  { id: 'q4', n: 'STILL HERE',      ch: 1, area: 'house', kind: 'boss', boss: 'deadgame', candles: 15, medal: 'stillhere', ascend: 2, later: true },
+  { id: 'q3', n: 'LAST MESSAGE',    ch: 1, area: 'house', kind: 'errand', need: 3, candles: 10, medal: 'sheet' },
+  { id: 'q4', n: 'STILL HERE',      ch: 1, area: 'house', kind: 'boss', boss: 'deadgame', candles: 15, medal: 'stillhere', ascend: 2 },
   { id: 'q5', n: 'WHERE HE PUT ME', ch: 2, area: 'yard',  kind: 'errand', need: 3, candles: 10, medal: 'grave', later: true },
   { id: 'q6', n: 'GG',              ch: 2, area: 'yard',  kind: 'boss', boss: 'ragequit', candles: 20, medal: 'lag', ascend: 3, later: true },
   { id: 'q7', n: 'PAST NINETEEN',   ch: 2, area: null,    kind: 'run', wave: 20, candles: 20, medal: 'lantern', later: true }
 ];
 
-/* Two worn at a time. Only the first two do anything yet; the rest are
-   listed so the stand knows how many hooks it has. */
+/* Two worn at a time. The first four do something (Acts I and II); the rest
+   are listed so the stand knows how many hooks it has. */
 const HL_EQUIP_MAX = 2;
 const HL_MEDALS = [
   { id: 'gourd',     n: 'THE GOURD',
     d: 'Anything left alive for fifteen seconds ripens: half as much health again, and double the experience and credits when it dies.' },
   { id: 'oneday',    n: 'ONE DAY',
     d: 'Experience from bodies is put aside instead of paid, then paid all at once, plus half again, when a boss dies.' },
-  { id: 'sheet',     n: 'SHEET',         later: true, d: '' },
-  { id: 'stillhere', n: 'STILL HERE',    later: true, d: '' },
+  { id: 'sheet',     n: 'SHEET',
+    d: 'The dash keeps you intangible a third of a second longer, and you pass through bodies while it lasts. It recharges a quarter slower.' },
+  { id: 'stillhere', n: 'STILL HERE',
+    d: 'Once a run, the killing blow leaves you a ghost for eight seconds, untouchable and at half damage. Kill ten in that time and you stand back up.' },
   { id: 'grave',     n: 'SHALLOW GRAVE', later: true, d: '' },
   { id: 'lag',       n: 'LAG',           later: true, d: '' },
   { id: 'lantern',   n: 'THE LANTERN',   later: true, d: '' }
@@ -46479,9 +46512,29 @@ const HL_SAY = {
     ['soul', "wave nineteen. hull at four percent. that's where i am. that's where i've been."],
     ['soul', "i can go up now. there's a house."],
     ['outsider', 'He was never going to play it. Nobody plays all of them.']],
+  q3Give: [
+    ['soul', "...someone said something before it stopped. it's in the house."],
+    ['outsider', 'The house keeps whatever was said in it last. It is written on the underside of the sheets. I would not have looked.']],
+  q3Done: [
+    ['soul', 'ez. wait. brb.'],
+    ['soul', "that's him. that's all he said."],
+    ['outsider', 'Three words. People have been left with less.']],
+  q4Give: [
+    ['soul', "...there's someone in the house who says nobody's coming back."],
+    ['outsider', 'He has been telling it that since before I found it. He tells everyone. He is always here to say it.']],
+  q4Done: [
+    ['soul', "He's wrong. Someone said he'd be right back. I'm going to go and get him."],
+    ['outsider', "He said 'still here'. I say that."],
+    ['outsider', 'I did not like hearing it from him.']],
+  /* On the first menu after Chapter II opens, from the hatch, once: only for a
+     profile that had been down before it opened (enterVigil marks it seen). */
+  ch2: [
+    ['outsider', 'It has gone up a floor. It is asking for you.']],
   /* not in the draft: what is said while the next floor is still shut */
   wait: [
     ['outsider', 'The house is not open yet. It will wait. It is good at that.']],
+  waitYard: [
+    ['outsider', 'The yard is not open yet. Nothing up there is going anywhere.']],
   idle: [
     'It is still here.',
     'It does not sleep. I do not much, either.',
@@ -46519,6 +46572,37 @@ const HL_SAY = {
     general: [
       ['soul', "...he's only a heap. heaps come apart."],
       ['outsider', 'He has had years to get like this. You have had an afternoon.']]
+  },
+  /* The same, after a death in DEAD GAME's fight (hlDeadTheme). The soul has
+     its lantern by now: lowercase still, but whole sentences. */
+  hintDead: {
+    // most of what landed on him landed while he was a ghost
+    ghost: [
+      ['outsider', 'He is only there while the room is. Look at the room, not at him.'],
+      ['soul', 'he goes thin when it goes quiet. the shots went straight through him.'],
+      ['outsider', 'Nothing you do to him counts while nobody else is here. Give him company first.']],
+    // went down just after he took the room back
+    cull: [
+      ['soul', 'he took them all back at once. there was nobody left to count.'],
+      ['outsider', 'When he says they left, he means he is about to take them. Get to them before he does.'],
+      ['soul', "the grey ring only takes what's still standing."]],
+    // nearly had him
+    close: [
+      ['outsider', 'Nearly. He will tell everyone you left.'],
+      ['soul', 'he was almost gone. i could see the wall through him, and not because of the quiet.']],
+    // went down in the last of it, with the lights out
+    dark: [
+      ['outsider', 'At the end it is only as bright as what you put down.'],
+      ['soul', 'it was so dark. the only light was when something stopped.'],
+      ['outsider', 'The dark is not empty. Keep something stopping.']],
+    // spent a good deal on the grey shapes he leaves
+    decoy: [
+      ['soul', "the grey ones aren't anyone. they're only where someone used to be."],
+      ['outsider', 'What he leaves standing in grey is a shape, not a person. There is nothing in it to count.']],
+    // none of the above
+    general: [
+      ['soul', "he isn't dead. he only says the game is."],
+      ['outsider', 'He has come here every day for years to say that nobody comes here.']]
   }
 };
 /* how evenly the soul types, by how much of it has come back (hlSoulShown) */
@@ -46531,6 +46615,17 @@ const HL_BARK = {
     gourd: 'Another one. For later.',
     binge: 'Fine. FINE. All of it. Now.',
     death: '...I was going to play that one.'
+  },
+  /* Everything he says is about staying, never about leaving: THE NEXT THING
+     (BOSS-DRAFTS) is the one who drifts off. He cares too much to go. */
+  deadgame: {
+    enter: "Oh. Someone's here. Weird.",
+    idle: ['Dead game.', 'Nobody plays this anymore.', 'It was better before.', 'Look around. Nobody.'],
+    cull: 'They left.',
+    fade: ['See? Nothing.', 'Why are you even still here?'],
+    soul: "Nobody's coming back for you.",
+    dark: 'Look around. Nobody.',
+    death: '...still here, though.'
   }
 };
 
@@ -46550,10 +46645,29 @@ const HL_AREAS = {
              // your dash and your eyes.
              bossPool: [['jack', 60], ['gourd', 40]],
              boss: 'backlog' }
+  },
+  /* An empty lobby: a house where every room is a menu somebody left open.
+     The lights are on a timer, and nobody is left to reset it (THE QUIET). */
+  house: {
+    id: 'house', ch: 1, waveFrom: 11, errand: 'q3', bossQ: 'q4',
+    stage: { name: 'THE HOUSE', tag: 'all hallows · ii', hl: 'house',
+             bg: '#07070b', grid: '#13131b', grid2: '#1e1e2a', wall: '#3b3b52',
+             glow: 'rgba(196,181,253,0.10)', accent: '#c4b5fd', hazard: null,
+             pool: [['sheet', 54], ['poltergeist', 24], ['lurker', 22]],
+             // his fight runs on kills, so it is fed: sheets (two kills each), a
+             // thrower to keep you moving, and few lurkers until the lights go
+             bossPool: [['sheet', 70], ['poltergeist', 22], ['lurker', 8]],
+             bossDark: [['sheet', 50], ['lurker', 38], ['poltergeist', 12]],
+             boss: 'deadgame' },
+    // his wave (hlBossLive / hlBossTrickle): not a trickle — the meter needs kills
+    bossWave: { adds: 999, live: 7, trickle: 1.1 },
+    // waves 1–4 send this share of an ordinary wave's budget: every sheet is two bodies
+    budget: 0.7
   }
 };
-const HL_ETYPES = { gourd: 1, jack: 1, creeper: 1, scarecrow: 1 };
-const HL_BOSSES = { backlog: 1 };
+const HL_ETYPES = { gourd: 1, jack: 1, creeper: 1, scarecrow: 1,
+                    sheet: 1, lurker: 1, poltergeist: 1, lastseen: 1 };   // Act II: THE HOUSE's
+const HL_BOSSES = { backlog: 1, deadgame: 1 };
 
 /* ------------------------------- the numbers -------------------------------
    Every figure the Act I rules run on. The art reads some of them (timers,
@@ -46919,15 +47033,23 @@ function hlProDue() {
          !outsiderArrivalDue() && (Save.profile.logSeen || 0) >= LOG_VER;
 }
 const hlProOn = () => !!HL.pro;
-function hlProStart() {
-  const lines = Save.profile.outsiderIn ? HL_SAY.proIn : HL_SAY.proNew;
-  const cues = [
+/* kind 'prologue' is the knock. A chapter's line ('ch2') is the same staging
+   without the knocks: the hatch is already open, the menu goes only half
+   quiet, he comes up into it, says it, and goes. The timeline's name is the
+   seen flag it sets, and drawHlHatch is handed it as T (T.name). */
+function hlProStart(kind = 'prologue') {
+  const ch = kind !== 'prologue';
+  const lines = ch ? HL_SAY[kind] : Save.profile.outsiderIn ? HL_SAY.proIn : HL_SAY.proNew;
+  const cues = ch ? [] : [
     { at: 1.0, shake: 0.5, call: () => hlKnockFx(0) },
     { at: 1.7, shake: 0.6, call: () => hlKnockFx(1) },
     { at: 2.4, shake: 0.8, call: () => hlKnockFx(2) },
     { at: 3.1, shake: 1.0, call: () => hlHatchOpenFx() }
   ];
-  let t = 4.8;
+  /* A chapter's line runs on a clock that starts at 3.2 s, past where the
+     knock's beats are: the art draws the hatch's three bumps off T.t. */
+  const t0 = ch ? 3.2 : 0;
+  let t = ch ? t0 + 1.5 : 4.8;
   for (const [who, text] of lines) {
     const dur = text.length / 26 + 1.9;
     cues.push({ at: t, say: who, text, dur });
@@ -46935,17 +47057,28 @@ function hlProStart() {
   }
   const end = t + 0.9;
   HL.pro = hlTimeline({
-    name: 'prologue', len: end + 0.7,
-    tracks: {
+    name: kind, len: end + 0.7,
+    tracks: ch ? {
+      stall: [[t0, 0], [t0 + 0.5, 0.5, 'out3'], [end, 0.5], [end + 0.7, 0, 'inOut']],   // half as quiet
+      open:  [[0, 1]],                                                                  // it is open already
+      rise:  [[t0 + 0.3, 0], [t0 + 1.3, 1, 'out3'], [t, 1], [end, 0, 'in3']]
+    } : {
       stall: [[0, 0], [0.6, 1, 'out3'], [end, 1], [end + 0.7, 0, 'inOut']],   // the menu goes quiet
       open:  [[3.1, 0], [3.7, 1, 'outBack']],                                 // the hatch
       rise:  [[3.6, 0], [4.6, 1, 'out3'], [t, 1], [end, 0, 'in3']]           // him, in it
     },
     cues,
-    onEnd: () => { HL.pro = null; hlSee('prologue'); }
+    onEnd: () => { HL.pro = null; hlSee(kind); }
   });
+  if (t0) HL.pro.seek(t0);
 }
-function hlProSkip() { if (HL.pro) { HL.pro.skip(); HL.pro = null; hlSee('prologue'); } }
+function hlProSkip() { if (HL.pro) { const k = HL.pro.name; HL.pro.skip(); HL.pro = null; hlSee(k); } }
+/* Chapter II's line: once, on the menu, for a profile that had been down
+   before the house opened. Going down after it opened marks it seen (enterVigil). */
+function hlChLineDue() {
+  return state === 'menu' && hlLive() && hlSeen('prologue') && hlSeen('first') && !hlSeen('ch2') &&
+         hlChapterOpen(1) && !arrival && !outsiderArrivalDue() && (Save.profile.logSeen || 0) >= LOG_VER;
+}
 /* The hatch is on the menu from the knock until the event closes. */
 const hlHatchUp = () => hlLive() && (hlSeen('prologue') || hlProOn());
 function hlHatchRect() { return { x: W - 236, y: H - 150, w: 210, h: 104 }; }
@@ -46955,6 +47088,7 @@ function hlMenuTick(dt) {
   hlPartsTick(dt);
   if (HL.pro) HL.pro.tick(dt);
   else if (hlProDue()) hlProStart();
+  else if (hlChLineDue()) hlProStart('ch2');
   if (hlHatchUp()) hlArtTick(dt, 'menu');
   // the count, now and then, while it is on
   if (hlLive() && Date.now() - HL.lastLoad > 5 * 60000) { HL.lastLoad = Date.now(); Vigil.load(); }
@@ -47018,6 +47152,7 @@ function enterVigil() {
   HL.deadSay = null;
   hlPartsClear();
   Vigil.load();
+  if (hlChapterOpen(1)) hlSee('ch2');      // down here with the house open: no need to be told on the menu
   if (!hlSeen('first')) hlTalk(HL_SAY.first);    // the rest waits for you to walk up to it
   hlVigilEnterFx();
   Audio_.select();
@@ -47142,7 +47277,7 @@ function vigilInteract() {
         // what it said after the last time he put you down, said again, once
         if (HL.lastHint && HL.lastHint.who === 'soul') { hlTalk([['soul', HL.lastHint.text]]); HL.lastHint = null; }
         else if (c && HL_SAY[c.id + 'Give']) hlTalk([HL_SAY[c.id + 'Give'][0]]);
-        else hlTalk(HL_SAY.wait);
+        else hlTalk(hlWaitLines());
       }
       return true;
     case 'outsider': {
@@ -47176,6 +47311,12 @@ function vigilInteract() {
       return true;
   }
   return false;
+}
+/* What is said at the soul while the next floor is shut: which floor depends
+   on how far the story has got. */
+function hlWaitLines() {
+  const q = HL_QUESTS.find(z => !hlQDone(z.id));
+  return q && q.ch >= 2 ? HL_SAY.waitYard : HL_SAY.wait;
 }
 /* Keys while in the vigil, ahead of the game's own. true = used. */
 function vigilKey(k) {
@@ -47211,6 +47352,7 @@ function hlAreaStart(id) {
   Chal.won = false; Chal.reward = null;
   Chal.waveT = 0; Chal.moveT = 1.2; Chal.curseT = 2;
   hlArea = { id, n: 0, t: 0, coldDue: 0, coldLive: 0, end: null, death: null };
+  if (id === 'house') hlHouseStart(hlArea);   // Act II: the light, the floor, his meter
   hlHeld.length = 0; hlBarks.length = 0; hlPile = 0;
   HL.fight = null; HL.deadSay = null;
   /* The head start: what the waves before this one would have paid, in full.
@@ -47225,7 +47367,7 @@ function hlAreaStart(id) {
   state = 'play'; uiArm = 0.3;
   hlPartsClear();
   banner(A.stage.name, A.stage.accent, 3.0);
-  hlAreaEnterFx(A);
+  (id === 'house' ? hlHouseEnterFx : hlAreaEnterFx)(A);   // each act's art hears its own area
   Audio_.select();
 }
 const hlAreaDef = () => hlArea && HL_AREAS[hlArea.id];
@@ -47247,20 +47389,24 @@ function hlAreaWave() {
     Audio_.boss();
     const boss = spawnRing('boss', { boss: A.stage.boss });
     hlArea.boss = boss;
-    HL.fight = { kicks: 0, binges: 0, bingeAt: -99, eaten: 0 };   // for the word after, if it goes badly
-    // what was left standing is his: every gourd slides to him, one after another
-    const pile = hlPileGourds();
-    pile.forEach((g, k) => { g.hlReel = { d: 0.7 + k * 0.09, v: 0 }; g.hlHatch = undefined; });
-    hlArea.pileTaken = 0;                  // counted as each one reaches him
-    if (pile.length) hlPileArriveFx(boss, pile.length);
-    spawnBudget = Math.round(HL_BOSS_ADDS * chalBudget() * hardBudget());
+    if (A.id === 'house') hlHouseArrive(boss);   // Act II: his meter, and the lights up for him
+    else {
+      HL.fight = { kicks: 0, binges: 0, bingeAt: -99, eaten: 0 };   // for the word after, if it goes badly
+      // what was left standing is his: every gourd slides to him, one after another
+      const pile = hlPileGourds();
+      pile.forEach((g, k) => { g.hlReel = { d: 0.7 + k * 0.09, v: 0 }; g.hlHatch = undefined; });
+      hlArea.pileTaken = 0;                  // counted as each one reaches him
+      if (pile.length) hlPileArriveFx(boss, pile.length);
+    }
+    spawnBudget = Math.round(hlBossAdds(A) * chalBudget() * hardBudget());
     spawnT = 2;
   } else {
+    if (A.id === 'house') hlHouseWave();   // somebody has reset the lights' timer
     // what you left lit last wave comes open now
     if (hlArea.n > 1) for (const g of hlPileGourds()) if (g.hlGrow >= GOURD_LIT - 1e-6) g.hlHatch = 0;
     banner(hlArea.n === 1 ? A.stage.name : 'WAVE ' + hlArea.n + '  /  5', A.stage.accent);
     Audio_.wave();
-    spawnBudget = Math.round((7 + wave * 3.1 + Math.pow(wave, 1.55) * 0.5) * chalBudget() * hardBudget());
+    spawnBudget = Math.round((7 + wave * 3.1 + Math.pow(wave, 1.55) * 0.5) * (A.budget || 1) * chalBudget() * hardBudget());
     // the errand's piece for this wave, while one is owed
     const q = hlQuest(A.errand);
     if (!hlQDone(q.id) && hlArea.n >= 2 && hlProgress(q.id) + hlArea.coldLive < q.need)
@@ -47269,8 +47415,14 @@ function hlAreaWave() {
   if (!bossAlive) spawnT = 0;
   waveTimer = 0;
 }
-/* the boss wave of an area: a trickle, not a crowd (updateWaves) */
+/* the boss wave of an area: a trickle, not a crowd (updateWaves). An area can
+   pace its own (A.bossWave); THE PATCH keeps the HL_BOSS_* trickle. */
 const hlBossWave = () => hlAreaOn() && bossAlive;
+const hlBossAdds = A => (A.bossWave ? A.bossWave.adds : HL_BOSS_ADDS);
+function hlBossLive() { const A = hlAreaDef(); return A && A.bossWave ? A.bossWave.live : HL_BOSS_LIVE; }
+function hlBossTrickle() { const A = hlAreaDef(); return A && A.bossWave ? A.bossWave.trickle : HL_BOSS_TRICKLE; }
+/* what a boss wave sends (pickEnemyType): THE HOUSE has a darker list for the end */
+const hlBossPool = () => (hlArea && hlArea.black && stage.bossDark) || stage.bossPool;
 /* why: 'errand' (wave five with the errand still open), 'win' (the boss) */
 function hlAreaEnd(why) {
   if (!hlArea || hlArea.end) return;
@@ -47283,7 +47435,7 @@ function hlAreaEnd(why) {
     hlHeldClear();
     banner(A.stage.name + '   LETS YOU GO', A.stage.accent, 3.6);
   }
-  hlAreaEndFx(why);
+  (A.id === 'house' ? hlHouseEndFx : hlAreaEndFx)(why);
 }
 /* Called from onBossDefeat for an area's boss, in place of everything a stage
    boss hands out: no shop, no gate, no library. The quest, then the vigil. */
@@ -47300,7 +47452,7 @@ function hlBossDown(e) {
   hlComplete(A.bossQ);
   banner(BOSSES[e.boss].name + '   DESTROYED', COL.crit);
   drawFlashT = 0.3; shake(1.6);
-  hlBossDeathFx(e);
+  (A.id === 'house' ? hlHouseDeathFx : hlBossDeathFx)(e);
   hlAreaEnd('win');
 }
 /* ---- after a death in his fight: a word from one of them. What went wrong
@@ -47312,11 +47464,14 @@ function hlOnDeath() {
   HL.deadSay = null;
   const A = hlAreaDef(), e = hlArea && hlArea.boss, F = HL.fight;
   if (!A || !e || e.dead || !F || hlArea.end || hlQDone(A.bossQ)) return;
-  const theme = hlHintTheme(e, F), lines = HL_SAY.hint[theme];
+  // each boss has its own set; THE HOUSE's are kept apart ('hint:dg:…') so a theme name can repeat
+  const house = A.id === 'house';
+  const theme = house ? hlDeadTheme(e, F) : hlHintTheme(e, F);
+  const lines = (house ? HL_SAY.hintDead : HL_SAY.hint)[theme], key = (house ? 'hint:dg:' : 'hint:') + theme + ':';
   let i = 0;
-  while (i < lines.length && hlSeen('hint:' + theme + ':' + i)) i++;
+  while (i < lines.length && hlSeen(key + i)) i++;
   if (i >= lines.length) i = rndi(lines.length);
-  hlSee('hint:' + theme + ':' + i);
+  hlSee(key + i);
   const [who, text] = lines[i];
   HL.deadSay = { who, text, at: uiTime, cue: {}, theme };
   HL.lastHint = { who, text };
@@ -47354,7 +47509,9 @@ function hlTick(dt, wdt) {
   hlArtEnsure();
   hlMedalSync();
   hlPartsTick(dt);
-  if (inVigil || hlAreaOn()) hlArtTick(dt, inVigil ? 'vigil' : hlArea.id);
+  // the house has its own art tick: hl-art.js's reads the patch's bodies
+  if (hlHouseOn()) hlHouseArtTick(dt);
+  else if (inVigil || hlAreaOn()) hlArtTick(dt, inVigil ? 'vigil' : hlArea.id);
   // barks age out whatever else is going on
   for (let i = hlBarks.length - 1; i >= 0; i--) {
     const b = hlBarks[i];
@@ -47366,6 +47523,7 @@ function hlTick(dt, wdt) {
   const A = hlAreaDef();
   hlArea.t += dt;
   if (hlArea.death) hlArea.death.t += dt;
+  if (A.id === 'house') hlHouseRun(dt);     // Act II: THE QUIET, and the floor
   if (hlArea.end) {
     hlArea.end.t += dt;
     if (hlArea.end.t >= HL_END_T) { hlArea = null; chalQuit(); enterVigil(); }
@@ -47386,7 +47544,8 @@ function hlTick(dt, wdt) {
 }
 const hlPileMul = e => (hlPile && e.type !== 'gourd' ? 1 + PILE_STEP * hlPile : 1);
 
-/* Somewhere you can find it: in front of you, not on top of you. */
+/* Somewhere you can find it: in front of you, not on top of you. The errand's
+   piece is the area's: a cold gourd in THE PATCH, a marked sheet in THE HOUSE. */
 function hlColdSprout() {
   let x = P.x, y = P.y;
   for (let tries = 0; tries < 20; tries++) {
@@ -47395,6 +47554,7 @@ function hlColdSprout() {
     y = clamp(P.y + Math.sin(a) * d, arena.y0 + 60, arena.y1 - 60);
     if (len(x - P.x, y - P.y) > 240) break;
   }
+  if (hlArea.id === 'house') { hlMarkSprout(x, y); return; }
   const g = spawnEnemy('gourd', x, y, { elite: false });
   g.hlCold = true;
   hlArea.coldLive++;
@@ -47554,10 +47714,12 @@ function hlGourdReel(g, dt) {
 }
 /* the gourds a new wave opens, or he takes: lit or not, never the soul's */
 const hlPileGourds = () => enemies.filter(g => !g.dead && g.type === 'gourd' && !g.hacked && !g.hlCold);
-/* Gourds never hold a wave: the pile is whatever is left standing between them. */
+/* Gourds never hold a wave: the pile is whatever is left standing between them.
+   Nor does what the soul is after (a marked sheet runs on into the next), nor
+   a grey shape, which is nobody. */
 function hlWaveThreats() {
   let n = 0;
-  for (const e of enemies) if (isThreat(e) && e.type !== 'gourd') n++;
+  for (const e of enemies) if (isThreat(e) && e.type !== 'gourd' && e.type !== 'lastseen' && !e.hlCold) n++;
   return n;
 }
 function hlGourdRipe(e) {
@@ -47630,9 +47792,13 @@ function hlVineSeg(e) {
   return { x1: e.x, y1: e.y, x2, y2 };
 }
 
-/* On any death (from killEnemy): the cold gourds are pieces. */
+/* On any death (from killEnemy): the cold gourds and the marked sheets are
+   pieces; in THE HOUSE every death is light, and meter, and wreckage; and
+   STILL HERE counts. */
 function hlOnKill(e) {
   if (e.type === 'creeper' && e.hlVine) e.hlVine = null;
+  if (P.hlStill && ++P.hlStill.kills >= HL_STILL_NEED) hlStillUp();
+  if (hlHouseOn()) hlHouseKill(e);
   if (!e.hlCold || e.hlCounted) return;
   e.hlCounted = true;
   if (hlArea) hlArea.coldLive = Math.max(0, hlArea.coldLive - 1);
@@ -47640,7 +47806,7 @@ function hlOnKill(e) {
   if (!q || hlQDone(q.id)) return;
   const n = hlProgAdd(q.id);
   floatText(e.x, e.y - 30, n + ' / ' + q.need, '#a5f3fc', 18);
-  hlColdBreakFx(e, n, q.need);
+  if (e.hlMark) hlMarkTorn(e, n, q.need); else hlColdBreakFx(e, n, q.need);
   if (n >= q.need) {
     hlComplete(q.id);
     banner(q.n + '   ·   DONE', '#a5f3fc', 3.2);
@@ -48234,18 +48400,559 @@ function hlBark(e, text) {
   if (!text) return;
   while (hlBarks.length > 1) hlBarks.shift();
   hlBarks.push({ e, x: e.x, y: e.y, r: e.r, boss: e.boss, text, t: 0, life: 2.6 + text.length * 0.045 });
-  hlBarkFx(e, text);
+  (e.boss === 'deadgame' ? hlHouseBarkFx : hlBarkFx)(e, text);
+}
+
+/* ===========================================================================
+   ALL HALLOWS — BOOK I: THE LOST SOUL · ACT II
+   THE HOUSE: THE QUIET (its light), its three bodies (SHEET, LURKER,
+   POLTERGEIST) and DEAD GAME's grey shapes (LAST SEEN), DEAD GAME himself,
+   quests 3 and 4 (LAST MESSAGE, STILL HERE), and the medals SHEET and STILL
+   HERE, which work in any run.
+
+   The design is EVENT-DRAFTS.txt (CHAPTER II) and HALLOWEEN-PLAN.txt §7, on
+   the beta branch. It runs on Act I's frame: the area, the errand, the quest
+   runner, the soul, the word after.
+
+   Its art is its own. THE HOUSE never hands anything to an Act I draw hook:
+   hl-art.js draws THE PATCH's floor and THE BACKLOG's bar into those whatever
+   it is given. The render seams route the house to the ACT II hooks instead,
+   which are in "ALL HALLOWS · ACT I — art hooks" under ACT II, because the
+   lift only accepts hooks from that block.
+=========================================================================== */
+
+/* ------------------------------- the numbers -------------------------------
+   First drafts, for tuning in play. The art reads some (radii, timers). */
+// THE QUIET: the light's radius about the hull, in world px
+const QUIET_MAX   = 720;      // the room, alive
+const QUIET_MIN   = 64;       // the dark keeps closing until it is this close
+const QUIET_KICK  = 230;      // what a death throws the light back out by
+const QUIET_GRACE = 0.7;      // s after a death before it starts closing again
+const QUIET_CLOSE = 160;      // px/s: from the whole room to the hull in about four seconds
+const QUIET_OPEN  = 1800;     // px/s the light springs back out (the rule is the target; this is the motion)
+const QUIET_BLACK_MIN   = 40; // DEAD GAME's last phase: the dark comes right in to the hull,
+const QUIET_BLACK_CLOSE = 280;  // and fast. Only deaths light it
+// SHEET
+const SHEET_SHARE = 0.4;      // of the whole body's health, what the sheet soaks
+const SHEET_UNDER = [['grunt', 30], ['brute', 12], ['spitter', 16], ['dasher', 14], ['splitter', 10],
+                     ['bomber', 8], ['wraith', 10], ['healer', 6], ['phaser', 6], ['sentinel', 6],
+                     ['artillery', 6], ['turret', 4]];
+// the marked sheet (LAST MESSAGE): edged in the soul's cold light, and it runs
+const MARK_COL    = '#a5f3fc';
+const MARK_SPD    = 205;      // under the hull's 258: a dash catches it
+const MARK_FLEE_R = 480;      // it runs from you inside this
+const MARK_T      = 24;       // s before it gets away (it comes back on the next attempt)
+const MARK_HS     = 1.6;      // its health, against an ordinary sheet's
+const HL_LAST_WORDS = ['ez', 'wait', 'brb'];   // the lobby's last chat, in the order it is found
+const HL_WORD_T   = 5;        // s a torn sheet's word stays on the floor
+// LURKER
+const LURK_EDGE    = 50;      // it waits this far past the light's edge
+const LURK_REACH   = 230;     // and strikes only from this close to the hull
+const LURK_WIND    = 0.55;    // s of eyes before it goes
+const LURK_LUNGE   = 760;     // px/s across the light
+const LURK_LUNGE_T = 0.36;
+const LURK_CD      = [3.2, 4.6];
+const LURK_BURN    = 2;       // what it takes while it is in the light
+const LURK_FLEE    = 1.5;     // and how fast it gets out of it
+// POLTERGEIST
+const POLT_WANT   = 320;      // the distance it keeps
+const POLT_REACH  = 600;      // how far it reaches for something to throw
+const POLT_LIFT   = 0.95;     // s from lifting a thing to throwing it
+const POLT_LOCK   = 0.3;      // s before the throw that its aim is fixed
+const POLT_HOLD   = 44;       // px above it that it holds what it lifted
+const POLT_SPD    = 440, POLT_R = 12, POLT_DMG = 1.25;
+const POLT_CD     = [3.0, 4.4];
+const HL_WRECK_MAX = 24;      // what the house keeps on its floor for it
+const HL_WRECK_T   = 30;      // s a wreck lies there
+// DEAD GAME
+const ONLINE_START = 0.75;    // the meter as he arrives
+const ONLINE_LINE  = 0.4;     // solid at and above this
+const ONLINE_HYST  = 0.04;    // a ghost goes solid again only this far above it
+const ONLINE_KILL  = 0.12;    // any death puts this on
+const ONLINE_DRAIN = 0.035;   // per s, always: a death every three seconds or so holds it
+const ONLINE_DRAIN_DARK = 0.05;
+const DG_HEAL      = 0.015;   // of his health per s, as a ghost
+const DG_DARK      = 0.3;     // below this the house goes dark, for good
+const DG_SOUL      = 0.5;     // and here he says it, for the soul
+const DG_WANT      = [260, 420];   // the distance he keeps while he is solid
+const DG_ATK       = [2.0, 2.8];   // s between threads
+const DG_THREAD_N  = 7, DG_THREAD_GAP = 0.1, DG_THREAD_SPD = 260, DG_THREAD_LAG = 0.35, DG_THREAD_TELL = 0.35;
+const DG_CULL_CD   = [15, 19];     // s between culls
+const DG_CULL_MIN  = 4;            // adds near him before he bothers
+const DG_CULL_WARN = 1.4;          // s from "They left." to the ring
+const DG_CULL_SPD  = 520, DG_CULL_R = 780;   // the ring takes what is near him, not the whole house
+const LASTSEEN_T   = 14;           // s a grey shape stands
+// the medals
+const SHEET_LONGER   = 0.35;  // SHEET: s of the dash's intangibility added
+const SHEET_RECHARGE = 1.25;  // …and the dash recharges this much slower
+const HL_STILL_T = 8, HL_STILL_NEED = 10, HL_STILL_DMG = 0.5, HL_STILL_UP = 0.3;   // STILL HERE
+const HL_STILL_COL = '#e2e8f0';
+
+const hlHouseOn = () => hlAreaOn() && hlArea.id === 'house';
+/* THE QUIET's radius about the hull now; everywhere else the light is not a rule */
+const hlQuietR = () => (hlHouseOn() ? hlArea.litR : Infinity);
+const hlLitAt = (x, y) => len(x - P.x, y - P.y) < hlQuietR();
+
+/* The house's share of the area run, made when it starts (hlAreaStart). All of
+   it is plain data on hlArea, so it travels with the run like the rest. */
+function hlHouseStart(a) {
+  a.lit = QUIET_MAX; a.litR = QUIET_MAX; a.quietT = 0; a.black = false;
+  a.wrecks = []; a.words = []; a.online = 0;
+}
+/* A new wave: somebody has been round and reset the timer. */
+function hlHouseWave() { hlArea.lit = Math.max(hlArea.lit, QUIET_MAX); hlArea.quietT = 0; }
+
+/* ---- per frame, in THE HOUSE (from hlTick) ---- */
+function hlHouseRun(dt) {
+  const a = hlArea;
+  /* THE QUIET. The light closes in while nothing dies; a death throws it back
+     out (hlHouseKill). When the area ends the lights come back up. */
+  a.quietT += dt;
+  if (a.end) a.lit = QUIET_MAX;
+  else if (a.quietT > QUIET_GRACE)
+    a.lit = Math.max(a.black ? QUIET_BLACK_MIN : QUIET_MIN, a.lit - (a.black ? QUIET_BLACK_CLOSE : QUIET_CLOSE) * dt);
+  a.litR = a.litR < a.lit ? Math.min(a.lit, a.litR + QUIET_OPEN * dt) : a.lit;
+  // the floor's wreckage, and the words torn off the marked sheets, age out
+  for (let i = a.wrecks.length - 1; i >= 0; i--) if ((a.wrecks[i].t += dt) > HL_WRECK_T) a.wrecks.splice(i, 1);
+  for (let i = a.words.length - 1; i >= 0; i--) if ((a.words[i].t += dt) > HL_WORD_T) a.words.splice(i, 1);
+}
+
+/* ---- spawning: what a house body needs before its first step (spawnEnemy) ---- */
+function hlPickUnder() {
+  let tot = 0; for (const p of SHEET_UNDER) tot += p[1];
+  let r = simRand() * tot;
+  for (const p of SHEET_UNDER) { r -= p[1]; if (r <= 0) return p[0]; }
+  return SHEET_UNDER[0][0];
+}
+function hlSpawned(e, opts) {
+  switch (e.type) {
+    case 'sheet': {
+      if (opts.hlMark) {                   // LAST MESSAGE: nothing under it but a word
+        e.hlMark = true; e.hlCold = true; e.hlMarkT = 0;
+        e.dmg = 0; e.spd = MARK_SPD; e.xp = 2;
+        break;
+      }
+      /* Re-read off what is under it: the sheet soaks SHEET_SHARE of the whole,
+         and moves and hurts somewhere between a sheet and the thing it covers. */
+      const u = opts.hlUnder || hlPickUnder(), U = ETYPE[u], S = ETYPE.sheet;
+      e.hlUnder = u;
+      e.r = Math.max(e.r, (U.r + 5) * (e.elite ? 1.28 : 1));
+      e.maxHp *= U.hp * SHEET_SHARE / (1 - SHEET_SHARE) / S.hp; e.hp = e.maxHp;
+      e.dmg *= U.dmg / S.dmg;
+      e.spd *= clamp((S.spd + U.spd) / 2 / S.spd, 0.6, 1.6);
+      break;
+    }
+    case 'lurker':
+      e.state = 0; e.cd = simRnd(LURK_CD[1], LURK_CD[0]);
+      break;
+    case 'poltergeist':
+      e.hlThrowDmg = e.dmg * POLT_DMG;
+      e.dmg = 0;                           // it never touches you itself
+      e.cd = simRnd(POLT_CD[1], POLT_CD[0]) * 0.6;
+      break;
+    case 'lastseen': {                     // the grey shape of the one he took
+      const o = opts.hlAs;
+      if (o) { e.r = o.r; e.sides = o.sides; e.ang = o.ang; e.hlAsType = o.type; }
+      e.hlSeenT = 0;
+      break;
+    }
+  }
+}
+
+/* ---- the house's bodies (updateEnemies' switch). sp is this frame's speed. ---- */
+function hlHouseAI(e, dt, ux, uy, d, sp, dx, dy) {
+  switch (e.type) {
+    /* SHEET: a shuffle toward you, swaying. Contact is the thing underneath.
+       The marked one runs instead, and gets away if it is let. */
+    case 'sheet': {
+      e.wob += dt * 2.2;
+      if (!e.hlMark) {
+        const s = Math.sin(e.wob) * 0.35;
+        steer(e, (ux - uy * s) * sp, (uy + ux * s) * sp, 2.4, dt);
+        e.ang = Math.atan2(e.vy, e.vx);
+        break;
+      }
+      e.hlMarkT += dt;
+      if (e.hlMarkT >= MARK_T) { hlMarkLost(e); break; }
+      let tx = d < MARK_FLEE_R ? -ux : Math.cos(e.wob * 0.4), ty = d < MARK_FLEE_R ? -uy : Math.sin(e.wob * 0.4);
+      // it slides along a wall rather than into a corner
+      const m = 150;
+      if (e.x < arena.x0 + m) tx += 1.3; else if (e.x > arena.x1 - m) tx -= 1.3;
+      if (e.y < arena.y0 + m) ty += 1.3; else if (e.y > arena.y1 - m) ty -= 1.3;
+      const tl = len(tx, ty) || 1;
+      steer(e, tx / tl * sp, ty / tl * sp, 3.2, dt);
+      e.ang = Math.atan2(e.vy, e.vx);
+      break;
+    }
+    /* LURKER: lives past the edge of the light. In the dark it keeps just
+       outside it; close enough, it opens its eyes and goes, straight across.
+       Caught in the light it runs and burns (double, in hlTake). */
+    case 'lurker': {
+      if (e.hacked) {                      // one of yours: it is not afraid of anything
+        e.hlLit = true;
+        steer(e, ux * sp, uy * sp, 4, dt); e.ang = Math.atan2(dy, dx);
+        break;
+      }
+      const R = hlQuietR(), lit = len(e.x - P.x, e.y - P.y) < R;
+      e.hlLit = lit;
+      e.cd -= dt;
+      if (e.state === 1) {                 // its eyes: it has picked its moment
+        steer(e, 0, 0, 8, dt);
+        e.ang = Math.atan2(dy, dx);
+        e.atkT -= dt;
+        if (e.atkT <= 0) { e.state = 2; e.atkT = LURK_LUNGE_T; e.hlLungeAng = e.ang; hlLurkStrikeFx(e); }
+        break;
+      }
+      if (e.state === 2) {                 // across the light, at you
+        e.vx = Math.cos(e.hlLungeAng) * LURK_LUNGE; e.vy = Math.sin(e.hlLungeAng) * LURK_LUNGE;
+        e.atkT -= dt;
+        if (e.atkT <= 0) { e.state = 0; e.cd = simRnd(LURK_CD[1], LURK_CD[0]); }
+        break;
+      }
+      if (lit) {                           // caught in it: out, fast
+        if (!e.hlBurning) { e.hlBurning = true; hlLurkBurnFx(e); }
+        steer(e, -ux * sp * LURK_FLEE, -uy * sp * LURK_FLEE, 6, dt);
+        e.ang = Math.atan2(e.vy, e.vx);
+        break;
+      }
+      e.hlBurning = false;
+      // round the edge of the light, just outside it
+      const want = R + LURK_EDGE, push = d < want ? -0.8 : d > want + 40 ? 1 : 0, side = (e.id % 2 ? 0.6 : -0.6);
+      steer(e, (ux * push - uy * side) * sp, (uy * push + ux * side) * sp, 3, dt);
+      e.ang = Math.atan2(dy, dx);
+      if (e.cd <= 0 && d - P.r < LURK_REACH && !P.down) { e.state = 1; e.atkT = LURK_WIND; hlLurkWindFx(e); }
+      break;
+    }
+    /* POLTERGEIST: keeps off, drifting, and never touches you. It lifts what
+       is lying on the floor (the house's wreckage, or a piece of the wall) and
+       throws it at you. */
+    case 'poltergeist': {
+      e.wob += dt * 1.3;
+      const push = d < POLT_WANT - 50 ? -0.8 : d > POLT_WANT + 80 ? 0.8 : 0;
+      steer(e, (ux * push + Math.cos(e.wob) * 0.5) * sp, (uy * push + Math.sin(e.wob * 1.3) * 0.5) * sp, 2, dt);
+      e.ang += dt * 0.6;
+      const L = e.hlLift;
+      if (L) {
+        L.t += dt;
+        const k = clamp(L.t / POLT_LIFT, 0, 1), s = k * k * (3 - 2 * k);
+        L.x = lerp(L.x0, e.x, s); L.y = lerp(L.y0, e.y - POLT_HOLD, s);
+        if (L.t < POLT_LIFT - POLT_LOCK) L.aim = Math.atan2(e.y + dy - L.y, e.x + dx - L.x);
+        if (L.t >= POLT_LIFT) {
+          const c = Math.cos(L.aim), sn = Math.sin(L.aim);
+          const b = eshoot(e, L.aim, POLT_SPD, e.hlThrowDmg, POLT_R, L.x - c * e.r, L.y - sn * e.r);
+          b.hlKind = 'thrown'; b.hlThing = L.w; b.life = 2.6;
+          e.hlLift = null;
+          e.cd = simRnd(POLT_CD[1], POLT_CD[0]);
+          hlPoltThrowFx(e, b);
+        }
+        break;
+      }
+      e.cd -= dt;
+      if (e.cd <= 0 && d < 760) {
+        const w = hlPoltPick(e);
+        if (w) { e.hlLift = { w, x0: w.x, y0: w.y, x: w.x, y: w.y, t: 0, aim: Math.atan2(dy, dx) }; hlPoltLiftFx(e, e.hlLift); }
+        else e.cd = 1.2;
+      }
+      break;
+    }
+    /* LAST SEEN: stands where somebody stood, and then it does not. */
+    case 'lastseen': {
+      e.vx = 0; e.vy = 0;
+      e.hlSeenT += dt;
+      if (e.hlSeenT >= LASTSEEN_T) hlSeenGone(e, false);
+      break;
+    }
+  }
+}
+/* The nearest thing on the floor in reach, taken off the floor; failing that,
+   a piece of the nearest wall. A copy: what is lifted is no longer lying there. */
+function hlPoltPick(e) {
+  const W8 = hlHouseOn() ? hlArea.wrecks : null;
+  if (W8 && W8.length) {
+    let best = -1, bd = POLT_REACH;
+    for (let i = 0; i < W8.length; i++) {
+      const w = W8[i], dd = len(w.x - e.x, w.y - e.y);
+      if (dd < bd) { bd = dd; best = i; }
+    }
+    if (best >= 0) return W8.splice(best, 1)[0];
+  }
+  const dl = e.x - arena.x0, dr = arena.x1 - e.x, du = e.y - arena.y0, dn = arena.y1 - e.y;
+  const m = Math.min(dl, dr, du, dn);
+  if (m > POLT_REACH) return null;
+  const x = m === dl ? arena.x0 + 6 : m === dr ? arena.x1 - 6 : e.x;
+  const y = m === du ? arena.y0 + 6 : m === dn ? arena.y1 - 6 : e.y;
+  return { x, y, r: 11, sides: 4, ang: simRnd(TAU), col: stage.wall, type: 'wall', t: 0 };
+}
+function hlSeenGone(e, shot) {
+  e.dead = true;                           // not a kill: it pays nothing and lights nothing
+  hlSeenGoneFx(e, shot);
+}
+/* The marked sheet, somewhere you can find it: ahead of you, not on you. */
+function hlMarkSprout(x, y) {
+  const e = spawnEnemy('sheet', x, y, { elite: false, hlMark: true, hs: MARK_HS });
+  hlArea.coldLive++;
+  hlMarkSproutFx(e);
+}
+function hlMarkLost(e) {
+  e.dead = true;
+  if (hlArea) hlArea.coldLive = Math.max(0, hlArea.coldLive - 1);
+  banner('IT GOT AWAY', MARK_COL, 2.4);
+  hlMarkLostFx(e);
+}
+/* A marked sheet torn: the word under it, in the order they are found. */
+function hlMarkTorn(e, n, need) {
+  const text = HL_LAST_WORDS[clamp(n - 1, 0, HL_LAST_WORDS.length - 1)];
+  if (hlArea && hlArea.words) hlArea.words.push({ x: e.x, y: e.y, text, n, t: 0 });
+  banner('“' + text + '”', MARK_COL, 2.8);
+  hlMarkTearFx(e, text, n, need);
+}
+/* An ordinary sheet torn: whatever was under it is out, moving the way the
+   sheet was. Called while the sheet's death is being paid, so it is not kin. */
+function hlSheetTear(e) {
+  const u = spawnEnemy(e.hlUnder, e.x, e.y, { elite: e.elite });
+  u.vx = e.vx; u.vy = e.vy;
+  u.hlOut = true;
+  hlSheetTearFx(e, u);
+}
+
+/* ---- every death in the house (hlOnKill): the light, his meter, the floor ---- */
+function hlHouseKill(e) {
+  const a = hlArea;
+  a.lit = Math.min(QUIET_MAX, Math.max(a.lit, a.litR) + QUIET_KICK);
+  a.quietT = 0;
+  const g = a.boss;
+  if (g && !g.dead && e !== g) a.online = Math.min(1, a.online + ONLINE_KILL);
+  if (e.type !== 'boss' && !e.hlMark) {
+    a.wrecks.push({ x: e.x, y: e.y, r: e.r, sides: e.sides, ang: e.ang, col: e.col, type: e.type, t: 0 });
+    if (a.wrecks.length > HL_WRECK_MAX) a.wrecks.shift();
+  }
+  if (e.type === 'sheet' && e.hlUnder) hlSheetTear(e);
+}
+
+/* ---- damage that lands differently in the house (damageEnemy). 0 = nothing
+   lands at all. ---- */
+const hlTakes = e => e.type === 'lurker' || e.type === 'lastseen' || e.boss === 'deadgame';
+function hlTake(e, dmg) {
+  if (e.type === 'lastseen') {             // a shape, not a body: it comes apart, and pays nothing
+    e.hp -= dmg; e.flash = Math.min(1, e.flash + 0.5);
+    if (HL.fight && HL.fight.seenHits !== undefined) HL.fight.seenHits++;
+    if (e.hp <= 0) hlSeenGone(e, true);
+    return 0;
+  }
+  if (e.boss === 'deadgame' && e.phased) return 0;   // a ghost: fire passes it, and blasts and chains find nothing
+  if (e.type === 'lurker' && !e.hacked && hlLitAt(e.x, e.y)) return dmg * LURK_BURN;
+  return dmg;
+}
+/* Not for THE HACKER: what the soul is after, and what is only a shape. */
+const hlNoHack = e => !!(e.hlMark || e.type === 'lastseen');
+/* Drawn at all? A lurker past the light is not (its eyes are, on the screen). */
+const hlHidden = e => e.type === 'lurker' && !e.hacked && !e.hlLit && hlHouseOn();
+
+/* ================================ DEAD GAME =================================
+   The commenter who calls the game dead after every update, and is here every
+   single day to say so. Cares too much to leave, too proud to play.
+
+   ONLY SOLID WHILE THE ROOM IS ALIVE. The meter, ONLINE (hlArea.online): every
+   death raises it, anybody's, and it drains all the time. At or above the line
+   he is solid and can be hurt; below it he is a ghost (e.phased, so fire goes
+   through him), he drifts, he mends, and he says so.
+
+   THEY LEFT: every so often he takes his own back. He says so, and a grey ring
+   goes out from him; every one of his it reaches is gone, without dying, so it
+   is not a death for the meter or the light. A grey shape stands where each
+   one was (LAST SEEN): harmless, worth nothing, and in the dark it looks like
+   something to shoot.
+
+   Solid, he answers with a thread of replies, one after another, each aimed a
+   little behind the last. Below DG_DARK the house goes dark for good: the
+   light comes right in to the hull and only deaths throw it out.
+=========================================================================== */
+function bossDeadGame(e, dt, ux, uy, d, ph) {
+  const a = hlHouseOn() ? hlArea : null;   // outside the house he has no room to read
+  if (!e.hlInit) {
+    e.hlInit = true;
+    e.lockPhase = 0;                       // the shell's phase novas are not his
+    e.hlSayT = simRnd(9, 6); e.hlCullT = simRnd(DG_CULL_CD[1], DG_CULL_CD[0]) * 0.6;
+    e.hlFadeT = 0; e.atkT = 2.4;
+    if (a && !a.onlineSet) { a.online = ONLINE_START; a.onlineSet = true; }
+    hlBark(e, HL_BARK.deadgame.enter);
+  }
+  const F = HL.fight && HL.fight.ghostT !== undefined ? HL.fight : null;
+  if (a) {
+    a.online = Math.max(0, a.online - (a.black ? ONLINE_DRAIN_DARK : ONLINE_DRAIN) * dt);
+    if (!a.end) spawnBudget = Math.max(spawnBudget, 2);    // his fight runs on deaths: the house keeps sending
+  }
+  const online = a ? a.online : 1;
+  // solid or a ghost, with a little give so it does not flicker on the line
+  const ghost = e.phased ? online < ONLINE_LINE + ONLINE_HYST : online < ONLINE_LINE;
+  if (ghost !== !!e.phased) {
+    e.phased = ghost;
+    if (ghost) { e.hlThread = null; if (e.hlFadeT <= 0) { e.hlFadeT = 6; hlBark(e, simPick(HL_BARK.deadgame.fade)); } }
+    hlDeadGhostFx(e, ghost);
+  }
+  e.hlFadeT -= dt;
+  if (F) { if (ghost) F.ghostT += dt; else F.solidT += dt; }
+
+  const frac = e.hp / e.maxHp;
+  if (!e.hlSoulSaid && frac <= DG_SOUL) { e.hlSoulSaid = true; hlBark(e, HL_BARK.deadgame.soul); }
+  if (a && !a.black && frac <= DG_DARK) {
+    a.black = true;
+    if (F) F.dark = true;
+    banner('THE LIGHTS GO OUT', '#94a3b8', 3.2);
+    hlBark(e, HL_BARK.deadgame.dark);
+    hlDarkFx(e);
+  }
+  e.hlSayT -= dt;
+  if (e.hlSayT <= 0) { e.hlSayT = simRnd(13, 9); hlBark(e, simPick(HL_BARK.deadgame.idle)); }
+
+  // where he is: off at a commenter's distance, or adrift and mending
+  if (ghost) {
+    e.wob += dt * 0.5;
+    steer(e, (Math.cos(e.wob) * 0.6 - ux * 0.3) * e.spd, (Math.sin(e.wob * 0.8) * 0.6 - uy * 0.3) * e.spd, 0.8, dt);
+    e.hp = Math.min(e.maxHp, e.hp + e.maxHp * DG_HEAL * dt);
+  } else {
+    const push = d < DG_WANT[0] ? -0.6 : d > DG_WANT[1] ? 0.7 : 0;
+    steer(e, (ux * push - uy * 0.45) * e.spd, (uy * push + ux * 0.45) * e.spd, 1.4, dt);
+  }
+  e.ang = Math.atan2(uy, ux);            // he faces you, whatever he is doing
+
+  // THEY LEFT: called, then the ring
+  const C = e.hlCull;
+  if (C) {
+    C.t += dt;
+    if (!C.go) {
+      C.x = e.x; C.y = e.y;
+      if (C.t >= C.T) { C.go = true; C.r = 0; if (F) F.culls++; hlCullFx(e, C); }
+    } else {
+      C.r += DG_CULL_SPD * dt;
+      for (const o of enemies) {
+        if (o.dead || o === e || o.hacked || o.type === 'boss' || o.type === 'lastseen') continue;
+        if (len(o.x - C.x, o.y - C.y) <= C.r) hlCull(o);
+      }
+      if (C.r >= DG_CULL_R) e.hlCull = null;
+    }
+  } else {
+    e.hlCullT -= dt;
+    if (e.hlCullT <= 0) {
+      let n = 0;
+      for (const o of enemies) if (isThreat(o) && o !== e && o.type !== 'lastseen' && len(o.x - e.x, o.y - e.y) < DG_CULL_R) n++;
+      if (n >= DG_CULL_MIN) {
+        e.hlCull = { t: 0, T: DG_CULL_WARN, go: false, x: e.x, y: e.y, r: 0 };
+        e.hlCullT = simRnd(DG_CULL_CD[1], DG_CULL_CD[0]);
+        hlBark(e, HL_BARK.deadgame.cull);
+        hlCullCallFx(e);
+      } else e.hlCullT = 2;
+    }
+  }
+
+  // solid: a thread of replies, each round aimed a little behind the last
+  const Th = e.hlThread;
+  if (Th) {
+    Th.t -= dt;
+    if (Th.t <= 0) {
+      Th.t += DG_THREAD_GAP;
+      Th.ang = angLerp(Th.ang, Math.atan2(uy, ux), DG_THREAD_LAG);
+      const b = eshoot(e, Th.ang, DG_THREAD_SPD, e.dmg * 0.5, 7);
+      b.hlKind = 'reply'; b.hlN = Th.i;
+      if (++Th.i >= Th.n) e.hlThread = null;
+    }
+  } else if (!ghost && !(C && !C.go) && e.atkT <= 0) {
+    e.hlThread = { n: DG_THREAD_N + (a && a.black ? 3 : 0), i: 0, t: DG_THREAD_TELL,
+                   ang: Math.atan2(uy, ux) + simRnd(0.5, -0.5) };
+    e.atkT = simRnd(DG_ATK[1], DG_ATK[0]);
+    hlThreadFx(e, e.hlThread);
+  }
+}
+/* One of his, taken back: gone without dying, and a grey shape where it stood. */
+function hlCull(o) {
+  o.dead = true;
+  if (o.type === 'creeper') o.hlVine = null;
+  if (HL.fight && HL.fight.culledAt !== undefined) HL.fight.culledAt = elapsed;
+  const s = spawnEnemy('lastseen', o.x, o.y, { elite: false, hlAs: o });
+  hlCulledFx(o, s);
+}
+/* He has arrived (hlAreaWave, wave five of THE HOUSE). */
+function hlHouseArrive(boss) {
+  HL.fight = { ghostT: 0, solidT: 0, culls: 0, culledAt: -99, dark: false, seenHits: 0 };
+  hlArea.online = ONLINE_START; hlArea.onlineSet = true;
+  hlArea.lit = QUIET_MAX; hlArea.quietT = 0;
+}
+/* what to say something about after a death in his fight, most basic first */
+function hlDeadTheme(e, F) {
+  if (F.ghostT > 8 && F.ghostT > F.solidT * 1.5) return 'ghost';   // the room kept going quiet
+  if (elapsed - F.culledAt < 4) return 'cull';                      // just after he took them back
+  if (e.hp / e.maxHp < 0.12) return 'close';
+  if (F.dark) return 'dark';
+  if (F.seenHits >= 12) return 'decoy';
+  return 'general';
+}
+
+/* ---- the medals, in any run (Act II's two) ----
+   SHEET: the dash keeps you intangible SHEET_LONGER longer and passes through
+   bodies while it lasts (P.hlSheetT: the contact check reads it); the dash
+   recharges SHEET_RECHARGE slower. It adds to the intangibility, never to the
+   dash itself, so THE BACKLOG's finishes (P.dashT) are exactly as they were.
+   STILL HERE: once a run, the blow that would end it leaves you a ghost
+   instead: untouchable, at half damage, for HL_STILL_T. HL_STILL_NEED deaths in
+   that time and you stand back up; fewer, and it ends the way it would have. */
+const hlDashRate = () => (HL.eq.sheet ? 1 / SHEET_RECHARGE : 1);
+function hlSheetDash() {
+  P.iframe += SHEET_LONGER;
+  P.hlSheetT = P.iframe;
+  hlSheetDashFx();
+}
+/* per pilot, every step it flies (updatePlayer) */
+function hlMedalTick(dt) {
+  if (P.hlSheetT > 0) P.hlSheetT -= dt;
+  const S = P.hlStill;
+  if (!S) return;
+  S.t -= dt;
+  if (S.t <= 0) hlStillEnd();
+}
+/* From reviveOrDie, after everything the run itself has to save you. */
+function hlStillCatch() {
+  if (!HL.eq.stillhere || P.hlStillUsed || P.hlStill) return false;
+  P.hlStillUsed = true;
+  P.hlStill = { t: HL_STILL_T, kills: 0 };
+  P.hp = 1;
+  P.hurtFlash = 0;
+  banner('STILL HERE', HL_STILL_COL, 2.4);
+  hlStillFx();
+  return true;
+}
+function hlStillUp() {
+  P.hlStill = null;
+  P.hp = Math.max(P.hp, P.maxHp * HL_STILL_UP);
+  P.iframe = Math.max(P.iframe, 1.2);
+  banner('BACK UP', HL_STILL_COL, 2.2);
+  hlStillUpFx();
+}
+function hlStillEnd() {
+  P.hlStill = null;
+  P.hp = 0;
+  hlStillGoneFx();
+  reviveOrDie();
 }
 
 /* ============================ the render seams ==============================
    Where the hooks are called from. The world pass is inside the camera
    transform; the screen pass is not. */
 function hlOwnsBody(e) { return !!(HL_ETYPES[e.type] || HL_BOSSES[e.boss]); }
+/* THE HOUSE's bodies, bosses and rounds go to the ACT II hooks; the rest to Act I's. */
+const hlHouseBody = e => e.type === 'sheet' || e.type === 'lurker' || e.type === 'poltergeist' ||
+                         e.type === 'lastseen' || e.boss === 'deadgame';
+function hlDrawBody(e, ea) { (hlHouseBody(e) ? drawHlHouseBody : drawHlBody)(e, ea); }
+function hlDrawRound(b) { (b.hlKind === 'thrown' || b.hlKind === 'reply' ? drawHlHouseRound : drawHlEBullet)(b); }
 function hlDrawFloor() {
-  if (hlAreaOn()) drawHlAreaFloor(hlAreaDef());
+  if (hlHouseOn()) drawHlHouseFloor(hlAreaDef());
+  else if (hlAreaOn()) drawHlAreaFloor(hlAreaDef());
 }
 function hlDrawWorldUnder() {
   if (inVigil) drawVigilWorld();
+  if (hlHouseOn()) {                       // what is lying on the floor, and what was written under the sheets
+    for (const w of hlArea.wrecks) drawHlHouseWreck(w);
+    for (const w of hlArea.words) drawHlHouseWord(w);
+  }
   if (hlAreaOn() || inVigil) hlPartsDraw('lit');
   if (hlHeld.length) for (const p of hlHeld) if (p.kind === 'slam') hlQuietDraw(p, drawHlSlam);
 }
@@ -48253,24 +48960,63 @@ function hlDrawWorldOver() {
   if (!(inVigil || hlAreaOn())) return;
   /* The light pass: only if the art has lit the room this frame. */
   hlL.lights.length = 0; hlL.occ.length = 0;
-  if (hlLights(inVigil ? 'vigil' : hlArea.id)) { hlWrLightsTap(); hlLightRender(); }   // + a prize skin's own light
+  const lit = hlHouseOn() ? hlHouseLights(hlArea) : hlLights(inVigil ? 'vigil' : hlArea.id);
+  if (lit) { hlWrLightsTap(); hlLightRender(); }   // + a prize skin's own light
 }
 function hlDrawWorldGlow() {
+  if (P.hlStill) drawHlStill(P);           // STILL HERE, in any run
   if (!(inVigil || hlAreaOn())) return;
   for (const p of hlHeld) if (p.kind === 'sweep') hlQuietDraw(p, drawHlSweep);
   for (const e of enemies) if (!e.dead && e.hlVine) drawHlVine(e, e.hlVine);
   hlPartsDraw('glow');
-  drawHlGlow(inVigil ? 'vigil' : hlArea.id);
-  if (hlArea && hlArea.death) drawHlBossDeath(hlArea.death);
-  for (const b of hlBarks) drawHlBark(b);
+  if (hlHouseOn()) {
+    drawHlHouseGlow(hlArea);
+    if (hlArea.death) drawHlHouseDeath(hlArea.death);
+  } else {
+    drawHlGlow(inVigil ? 'vigil' : hlArea.id);
+    if (hlArea && hlArea.death) drawHlBossDeath(hlArea.death);
+  }
+  for (const b of hlBarks) (b.boss === 'deadgame' ? drawHlHouseBark : drawHlBark)(b);
 }
 /* over the world, in plain paint: the telegraph marks (drawHlTele) */
 function hlDrawWorldTele() {
+  if (hlHouseOn()) {
+    if (!hlArea.end) drawHlHouseTele(hlArea.boss && !hlArea.boss.dead ? hlArea.boss : null, hlArea);
+    return;
+  }
   if (!hlAreaOn() || hlArea.end || !(hlHeld.length || hlArea.boss)) return;
   drawHlTele(hlArea.boss && !hlArea.boss.dead ? hlArea.boss : null, HL.teach);
 }
+/* THE QUIET, over the finished world and under the HUD (render, beside the
+   challenges' fog). This is the rule, not the look: the dark past the light
+   is painted here whatever the art does, so a house that is only lit by the
+   light pass can never stop being dark. drawHlQuiet then dresses its edge. */
+function hlQuietView() {
+  const x = (P.x - cam.x) * camZoom + W / 2 + cam.sx, y = (P.y - cam.y) * camZoom + H / 2 + cam.sy;
+  return { x, y, r: hlArea.litR * camZoom, k: clamp((hlArea.litR - QUIET_MIN) / (QUIET_MAX - QUIET_MIN), 0, 1),
+           closing: hlArea.quietT > QUIET_GRACE && hlArea.lit > (hlArea.black ? QUIET_BLACK_MIN : QUIET_MIN),
+           black: hlArea.black };
+}
+function hlQuietFog() {
+  if (!hlHouseOn() || state === 'dead') return;
+  const q = hlQuietView(), R = Math.max(8, q.r);
+  const g = ctx.createRadialGradient(q.x, q.y, R * 0.72, q.x, q.y, R * 1.7);
+  g.addColorStop(0, 'rgba(3,3,7,0)');
+  g.addColorStop(0.3, 'rgba(3,3,7,0.9)');
+  g.addColorStop(1, 'rgba(3,3,7,0.985)');
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  drawHlQuiet(q);
+}
 function hlDrawScreen() {
-  if (hlAreaOn()) drawHlAreaHud(hlAreaDef(), hlArea);
+  if (state === 'play' && P.hlStill) drawHlStillHud(P.hlStill);   // STILL HERE, in any run
+  if (hlHouseOn()) {
+    drawHlHouseHud(hlAreaDef(), hlArea);
+    const e = hlArea.boss;
+    if (e && !e.dead && !hlArea.end) drawHlOnlineHud(hlArea.online, ONLINE_LINE, !e.phased, hlArea.black);
+  } else if (hlAreaOn()) drawHlAreaHud(hlAreaDef(), hlArea);
   if (hlAreaOn() && hlArea.id === 'patch' && !hlArea.end) {
     // the gourds' line, until he has them all; then the line is his unfinished pile
     const e = hlArea.boss;
@@ -48773,6 +49519,319 @@ function hlSkinPlayer(s) { return false; }        // true: drawn, skip the stock
 function hlSkinBullet(b, c, s) { return false; }  // true: drawn, skip the stock round
 function hlSkinPart(p, t, rad, s) { return false; }
 function hlSkinEnemy(e, ea, s) {}
+
+/* ===========================================================================
+   ACT II — THE HOUSE: art hooks
+   PLACEHOLDERS, in this block because the lift only accepts hooks from it.
+   THE HOUSE never calls an Act I draw hook (hl-art.js draws THE PATCH into
+   those whatever it is handed): the render seams send it here instead.
+   Same rules as Act I's: draw, never decide; time from uiTime or what you
+   are handed; step anything that moves in hlHouseArtTick; leave ctx as you
+   found it; Fx hooks are called once, at the moment.
+
+   THE ORDER, in a frame of THE HOUSE
+     world   drawHlHouseFloor(A)                the floor's dressing
+             drawHlHouseWreck(w), drawHlHouseWord(w)   on the floor
+             bodies: drawHlHouseBody(e, ea)     (a lurker past the light is
+                                                not drawn at all: hlHidden)
+             hlHouseLights(area) → true         THE LIGHT PASS, if you light it
+             — additive —
+             rounds: drawHlHouseRound(b)        'thrown' and 'reply'
+             drawHlHouseGlow(area)
+             drawHlHouseDeath(d)                him, going (area.death)
+             drawHlHouseBark(b)                 his lines
+             — plain paint —
+             drawHlHouseTele(e, area)           the telegraphs
+     screen  THE QUIET's dark (the logic paints it: hlQuietFog), then
+             drawHlQuiet(q)                     its edge
+             his bar: drawHlDeadBar(e, x, y, w, area)
+             drawHlHouseHud(A, area)            the area's line, the marked
+                                                sheets, a lurker's eyes
+             drawHlOnlineHud(on, line, solid, black)   in his fight
+     STILL HERE, in any run: drawHlStill(p) (world, additive), drawHlStillHud(s)
+
+   WHAT TO READ
+     area (hlArea, THE HOUSE)  litR (the light's radius now, world px), lit
+             (where it is going), quietT (s since the last death), black (the
+             last phase: dark for good), online (0..1, his meter), wrecks,
+             words, boss, end, death, n (wave 1–5)
+     sheet   e.hlUnder (what is under it: an ETYPE key; it is a secret until
+             torn, so draw it as a shape at most), e.wob (its sway),
+             e.hlMark (the soul's: cold-edged, runs) with e.hlMarkT of MARK_T
+             before it gets away. Torn: hlSheetTearFx(e, u), u.hlOut set on
+             what came out.
+     lurker  e.hlLit (in the light: drawn, burning, running), e.state 0
+             lurking · 1 eyes (LURK_WIND) · 2 across the light
+             (e.hlLungeAng), e.atkT, e.hlBurning
+     poltergeist  e.hlLift { w, x0, y0, x, y, t, aim }: what it holds (w is
+             a wreck: x, y, r, sides, ang, col, type — 'wall' for a piece of
+             wall), t of POLT_LIFT, aim fixed from POLT_LIFT − POLT_LOCK
+     lastseen e.hlAsType (what it was), e.hlSeenT of LASTSEEN_T
+     DEAD GAME  e.boss 'deadgame'; e.phased (a ghost), e.hlCull { t, T, go,
+             x, y, r } (THEY LEFT: called, then the ring), e.hlThread { n, i,
+             t, ang } (the replies; i 0 with t > 0 is the tell), e.hlSoulSaid
+     rounds  b.hlKind 'thrown' (b.hlThing: the wreck it was) | 'reply' (b.hlN:
+             its place in the thread)
+   =========================================================================== */
+/* ---- once, at the moment ---- */
+function hlHouseEnterFx(A) {}
+function hlHouseEndFx(why) {}
+function hlHouseDeathFx(e) { burst(e.x, e.y, 60, '#cbd5e1', 420, 4, 0.9); }
+function hlHouseBarkFx(e, text) {}
+/* once a frame in THE HOUSE: cloth (the sheets), ropes (his thread), art timers */
+function hlHouseArtTick(dt) {}
+function hlSheetTearFx(e, u) { burst(e.x, e.y, 18, '#e2e8f0', 220, 3, 0.45); Audio_.tone(260, 0.08, 'sawtooth', 0.05, 120); }
+function hlMarkSproutFx(e) { ringFx(e.x, e.y, 6, 70, MARK_COL, 0.5, 3); }
+function hlMarkTearFx(e, text, n, need) { burst(e.x, e.y, 24, MARK_COL, 240, 3, 0.6); Audio_.gem(); }
+function hlMarkLostFx(e) { burst(e.x, e.y, 14, MARK_COL, 160, 2.4, 0.5); }
+function hlLurkWindFx(e) { Audio_.tone(90, LURK_WIND, 'sine', 0.05, 140); }
+function hlLurkStrikeFx(e) {}
+function hlLurkBurnFx(e) { burst(e.x, e.y, 8, '#c7d2fe', 160, 2.2, 0.35); }
+function hlPoltLiftFx(e, L) {}
+function hlPoltThrowFx(e, b) { Audio_.tone(200, 0.08, 'square', 0.05, 340); }
+function hlSeenGoneFx(e, shot) { burst(e.x, e.y, shot ? 10 : 6, '#64748b', 120, 2, 0.4); }
+/* he went solid (ghost false) or a ghost (true) */
+function hlDeadGhostFx(e, ghost) { ringFx(e.x, e.y, e.r, e.r * 1.8, ghost ? '#475569' : '#e2e8f0', 0.35, 3); }
+/* the last phase: the house goes dark for good */
+function hlDarkFx(e) { Audio_.tone(70, 0.9, 'sine', 0.1, 40); }
+function hlCullCallFx(e) { Audio_.tone(150, DG_CULL_WARN, 'sine', 0.06, 110); }
+function hlCullFx(e, C) { Audio_.boom(); }
+/* one of his taken back (o), and the grey shape left in its place (s) */
+function hlCulledFx(o, s) {}
+function hlThreadFx(e, Th) {}
+/* the medals: SHEET's longer dash, STILL HERE taken, stood back up, and not */
+function hlSheetDashFx() {}
+function hlStillFx() { ringFx(P.x, P.y, 8, 160, HL_STILL_COL, 0.6, 4); Audio_.tone(330, 0.5, 'sine', 0.08, 120); }
+function hlStillUpFx() { burst(P.x, P.y, 40, HL_STILL_COL, 320, 3.4, 0.7); Audio_.levelup(); }
+function hlStillGoneFx() {}
+
+/* ---- the world ---- */
+function drawHlHouseFloor(A) {}
+/* what the house keeps on its floor (w: x, y, r, sides, ang, col, type, t of HL_WRECK_T) */
+function drawHlHouseWreck(w) {
+  ctx.save();
+  ctx.globalAlpha = 0.22 * clamp((HL_WRECK_T - w.t) / 3, 0, 1);
+  ctx.strokeStyle = w.col; ctx.lineWidth = 1.5;
+  poly(w.x, w.y, w.r * 0.8, w.sides, w.ang);
+  ctx.stroke();
+  ctx.restore();
+}
+/* a torn marked sheet's word (w: x, y, text, n, t of HL_WORD_T) */
+function drawHlHouseWord(w) {
+  ctx.save();
+  ctx.globalAlpha = clamp(Math.min(w.t / 0.3, (HL_WORD_T - w.t) / 1), 0, 1);
+  ctx.textAlign = 'center';
+  ctx.font = "600 18px 'JetBrains Mono', ui-monospace, monospace";
+  ctx.fillStyle = MARK_COL;
+  ctx.fillText(w.text, w.x, w.y + 6);
+  ctx.restore();
+}
+/* the lights of the house this frame (hlLightBegin, hlLight, hlOcc*); true to
+   run the pass. Never the only thing that makes it dark: the fog is the rule. */
+function hlHouseLights(area) { return false; }
+function drawHlHouseGlow(area) {}
+function drawHlHouseDeath(d) {}
+function drawHlHouseBody(e, ea) {
+  ctx.save();
+  const ghost = e.boss === 'deadgame' && e.phased;
+  ctx.globalAlpha = ea * (ghost ? 0.35 : e.type === 'lastseen' ? 0.45 * clamp((LASTSEEN_T - (e.hlSeenT || 0)) / 2, 0, 1) : 1);
+  const col = e.hlMark ? MARK_COL : e.col;
+  ctx.lineWidth = e.type === 'boss' ? 3.4 : 2.2;
+  ctx.fillStyle = rgba(col, 0.16 + e.flash * 0.46);
+  ctx.strokeStyle = e.flash > 0.5 ? '#ffffff' : col;
+  if (ghost || e.type === 'lastseen') ctx.setLineDash([6, 5]);
+  if (e.boss === 'deadgame') {
+    // a speech bubble with a tail, and the thread trailing off it
+    const w = e.r * 2.2, h = e.r * 1.5;
+    roundRect(e.x - w / 2, e.y - h / 2, w, h, 10); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(e.x - w * 0.2, e.y + h / 2); ctx.lineTo(e.x - w * 0.34, e.y + h / 2 + 16); ctx.lineTo(e.x - w * 0.02, e.y + h / 2); ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 1; i <= 4; i++) {
+      const a = e.ang + Math.PI + Math.sin(uiTime * 1.4 + i) * 0.4;
+      ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * (e.r + i * 16), e.y + Math.sin(a) * (e.r + i * 16), 5 - i * 0.7, 0, TAU); ctx.stroke();
+    }
+  } else {
+    poly(e.x, e.y, e.r, e.sides, e.ang);
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (e.hlMark) {                          // how long before it gets away
+    ctx.strokeStyle = rgba(MARK_COL, 0.9); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - (e.hlMarkT || 0) / MARK_T)); ctx.stroke();
+  }
+  if (e.type === 'lurker' && e.state === 2) {   // across the light
+    ctx.strokeStyle = rgba('#c7d2fe', 0.6); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x - Math.cos(e.hlLungeAng) * 60, e.y - Math.sin(e.hlLungeAng) * 60); ctx.stroke();
+  }
+  const L = e.hlLift;
+  if (L) {                                 // what it is holding up
+    const w = L.w;
+    ctx.globalAlpha = ea;
+    ctx.strokeStyle = w.col; ctx.fillStyle = rgba(w.col, 0.25); ctx.lineWidth = 2;
+    poly(L.x, L.y, w.r, w.sides, (w.ang || 0) + L.t * 3);
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = rgba('#a78bfa', 0.4); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(L.x, L.y); ctx.stroke();
+  }
+  ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.textAlign = 'center'; ctx.fillStyle = rgba('#e2e8f0', 0.8);
+  ctx.fillText(e.boss === 'deadgame' ? 'DEAD GAME' + (ghost ? ' · GHOST' : '')
+               : e.type === 'lastseen' ? 'LAST SEEN'
+               : e.hlMark ? 'SHEET · MARKED' : e.type.toUpperCase(), e.x, e.y - e.r - 10);
+  ctx.restore();
+}
+/* the house's rounds: 'thrown' (b.hlThing, the wreck it was) and 'reply' */
+function drawHlHouseRound(b) {
+  ctx.save();
+  if (b.hlKind === 'thrown') {
+    const w = b.hlThing || { sides: 4, col: '#a78bfa', r: b.r };
+    ctx.strokeStyle = w.col; ctx.fillStyle = rgba(w.col, 0.35); ctx.lineWidth = 2;
+    poly(b.x, b.y, Math.max(b.r, w.r * 0.8), w.sides, b.spin + uiTime * 8);
+    ctx.fill(); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#e2e8f0';
+    roundRect(b.x - b.r * 1.4, b.y - b.r, b.r * 2.8, b.r * 2, 3); ctx.fill();
+  }
+  ctx.restore();
+}
+/* his lines, in the world, following him */
+function drawHlHouseBark(b) {
+  const k = clamp(Math.min(b.t / 0.2, (b.life - b.t) / 0.4), 0, 1);
+  ctx.save();
+  ctx.globalAlpha = k;
+  ctx.textAlign = 'center';
+  ctx.font = "600 15px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText(b.text, b.x, b.y - b.r - 30);
+  ctx.restore();
+}
+/* The telegraphs, over the world in plain paint. e is DEAD GAME (null before
+   he comes and once he is down). What a poltergeist is about to throw, the
+   way his thread is about to go, and THEY LEFT: called, then the ring. A
+   lurker's tell is its eyes, on the screen (drawHlHouseHud), because it is
+   in the dark when it gives it. */
+function drawHlHouseTele(e, area) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const p of enemies) {
+    const L = !p.dead && p.type === 'poltergeist' && p.hlLift;
+    if (!L || L.t < POLT_LIFT - POLT_LOCK - 0.25) continue;
+    const k = clamp((L.t - (POLT_LIFT - POLT_LOCK - 0.25)) / 0.25, 0, 1);
+    ctx.strokeStyle = rgba('#a78bfa', 0.25 + 0.5 * k); ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(L.x + Math.cos(L.aim) * 180, L.y + Math.sin(L.aim) * 180); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (e) {
+    const Th = e.hlThread;
+    if (Th && Th.i === 0 && Th.t > 0) {
+      ctx.strokeStyle = rgba('#e2e8f0', 0.5); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(Th.ang) * 120, e.y + Math.sin(Th.ang) * 120); ctx.stroke();
+    }
+    const C = e.hlCull;
+    if (C && !C.go) {
+      const k = clamp(C.t / C.T, 0, 1);
+      ctx.strokeStyle = rgba('#94a3b8', 0.3 + 0.5 * k); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(C.x, C.y, e.r + 20 + 40 * (1 - k), 0, TAU); ctx.stroke();
+    } else if (C) {
+      ctx.strokeStyle = rgba('#94a3b8', 0.7 * (1 - C.r / DG_CULL_R)); ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(C.x, C.y, C.r, 0, TAU); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+/* STILL HERE: the hull, a ghost (p.hlStill { t of HL_STILL_T, kills of HL_STILL_NEED }) */
+function drawHlStill(p) {
+  const S = p.hlStill;
+  ctx.save();
+  ctx.strokeStyle = rgba(HL_STILL_COL, 0.7); ctx.lineWidth = 2;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 10, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(S.t / HL_STILL_T, 0, 1)); ctx.stroke();
+  ctx.restore();
+}
+
+/* ---- the screen ---- */
+/* THE QUIET's edge, over the dark the logic has already painted: q is the
+   light on the screen { x, y, r (px), k 0..1 how wide, closing, black } */
+function drawHlQuiet(q) {
+  if (!q.closing) return;
+  ctx.save();
+  ctx.strokeStyle = rgba('#c4b5fd', 0.12); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+/* The area's line, the marked sheets (off the screen or in the dark: a cold
+   glint), a lurker's eyes while it winds up in the dark, and the end. */
+function drawHlHouseHud(A, area) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = "700 11px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = A.stage.accent;
+  ctx.fillText(A.stage.name + '   ·   WAVE ' + Math.max(1, Math.min(5, area.n)) + ' / 5   ·   ' + hlChipGoal(), W / 2, 68);
+  const R = area.litR;
+  for (const e of enemies) {
+    if (e.dead) continue;
+    const sx = (e.x - cam.x) * camZoom + W / 2, sy = (e.y - cam.y) * camZoom + H / 2;
+    const on = sx > 0 && sx < W && sy > 0 && sy < H, dark = len(e.x - P.x, e.y - P.y) > R;
+    if (e.hlMark && (!on || dark)) {
+      let px = sx, py = sy;
+      if (!on) {
+        const a = Math.atan2(sy - H / 2, sx - W / 2);
+        px = W / 2 + Math.cos(a) * Math.min(W, H) * 0.42; py = H / 2 + Math.sin(a) * Math.min(W, H) * 0.42;
+      }
+      ctx.fillStyle = rgba(MARK_COL, 0.6 + 0.3 * Math.sin(uiTime * 5));
+      ctx.beginPath(); ctx.moveTo(px, py - 7); ctx.lineTo(px + 6, py); ctx.lineTo(px, py + 7); ctx.lineTo(px - 6, py); ctx.closePath(); ctx.fill();
+    }
+    if (e.type === 'lurker' && e.state === 1 && dark && on) {
+      ctx.fillStyle = '#e0e7ff';
+      const c = Math.cos(e.ang + Math.PI / 2) * 5, s = Math.sin(e.ang + Math.PI / 2) * 5;
+      ctx.beginPath(); ctx.arc(sx + c, sy + s, 2.2, 0, TAU); ctx.arc(sx - c, sy - s, 2.2, 0, TAU); ctx.fill();
+    }
+  }
+  if (area.end) {
+    ctx.font = "700 14px Barlow, 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(area.end.why === 'win' ? 'BACK TO THE VIGIL' : 'THE HOUSE LETS YOU GO', W / 2, H / 2 + 120);
+  }
+  ctx.restore();
+}
+/* ONLINE, under his bar: on 0..1, the line he is solid at, solid or not, and
+   whether the lights are out for good. */
+function drawHlOnlineHud(on, line, solid, black) {
+  const w = 220, x = W / 2 - w / 2, y = 46;
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,12,20,0.75)'; ctx.fillRect(x, y, w, 6);
+  ctx.fillStyle = solid ? '#e2e8f0' : '#475569'; ctx.fillRect(x, y, w * clamp(on, 0, 1), 6);
+  ctx.fillStyle = '#fca5a5'; ctx.fillRect(x + w * line - 1, y - 3, 2, 12);
+  ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = '0.24em';
+  ctx.textAlign = 'right'; ctx.fillStyle = '#94a3b8';
+  ctx.fillText('ONLINE', x - 10, y + 7);
+  ctx.textAlign = 'left'; ctx.fillStyle = solid ? '#e2e8f0' : '#64748b';
+  ctx.fillText(solid ? 'HERE' : 'GHOST' + (black ? '  ·  DARK' : ''), x + w + 10, y + 7);
+  ctx.letterSpacing = '0em';
+  ctx.restore();
+}
+/* his health bar (x, y, w; 14 tall), already drawn: where the lights go out
+   (DG_DARK), and a ghost's pallor over it */
+function drawHlDeadBar(e, x, y, w, area) {
+  ctx.save();
+  ctx.fillStyle = area.black ? 'rgba(148,163,184,0.3)' : '#e2e8f0';
+  ctx.fillRect(x + 2 + (w - 4) * DG_DARK - 1, y - 3, 2, 20);
+  if (e.phased) { ctx.fillStyle = 'rgba(8,12,20,0.45)'; roundRect(x, y, w, 14, 7); ctx.fill(); }
+  ctx.restore();
+}
+/* STILL HERE, on the screen: s { t, kills } */
+function drawHlStillHud(s) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = "700 13px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = '0.24em';
+  ctx.fillStyle = HL_STILL_COL;
+  ctx.fillText('STILL HERE   ·   ' + s.kills + ' / ' + HL_STILL_NEED + '   ·   ' + Math.max(0, s.t).toFixed(1), W / 2, H - 120);
+  ctx.letterSpacing = '0em';
+  ctx.restore();
+}
 /* ===================== end of ALL HALLOWS · ACT I art hooks ===================== */
 
 /* ========================= THE ONE YOU LET IN =============================
@@ -52293,6 +53352,8 @@ function drawEnemiesBody() {
        shape his BOSSES entry carries, so a stray triangle followed him around
        his own boss fight. */
     if (e.founder) continue;
+    // THE HOUSE: a lurker past the light is not drawn at all (its eyes are, on the screen)
+    if (hlHidden(e)) continue;
 
     // glow
     ctx.globalCompositeOperation = 'lighter';
@@ -52432,7 +53493,7 @@ function drawEnemiesBody() {
     }
 
     // ALL HALLOWS: its bodies are drawn by their own hooks
-    if (hlOwnsBody(e)) { drawHlBody(e, ea); continue; }
+    if (hlOwnsBody(e)) { hlDrawBody(e, ea); continue; }
 
     ctx.save();
     ctx.globalAlpha = ea;
@@ -53641,7 +54702,7 @@ function drawBullets() {
 function drawEBullets() {
   for (const b of ebullets) {
     if (!inView(b.x, b.y, b.r * 4)) continue;
-    if (b.hlKind) { b.hlPiece ? hlQuietDraw(b.hlPiece, drawHlEBullet, b) : drawHlEBullet(b); continue; }   // ALL HALLOWS: its rounds draw themselves
+    if (b.hlKind) { b.hlPiece ? hlQuietDraw(b.hlPiece, drawHlEBullet, b) : hlDrawRound(b); continue; }   // ALL HALLOWS: its rounds draw themselves
     if (FXO.bglow) drawGlow(b.x, b.y, b.r * 3, b.col, 0.55);
     motionStreak(b.x, b.y, b.vx, b.vy, b.r * 1.5, b.col, 0.85);
     const r = b.r;
@@ -55699,6 +56760,7 @@ function drawHUD() {
     ctx.strokeStyle = rgba(bcol, 0.5); ctx.lineWidth = 1;
     roundRect(x2, y2, w2, 14, 7); ctx.stroke();
     if (boss.boss === 'backlog' && hlAreaOn()) drawHlBossBar(boss, x2, y2, w2);   // ALL HALLOWS: where he binges
+    else if (boss.boss === 'deadgame' && hlHouseOn()) drawHlDeadBar(boss, x2, y2, w2, hlArea);   // and where the lights go
     // armour is invisible otherwise: the player just sees smaller numbers
     const unwCut = boss.boss === 'unwritten'
       ? (UNW_DR[P.weapon] !== undefined ? UNW_DR[P.weapon] : 0.95) : 0;
@@ -67457,6 +68519,7 @@ function hackable(e) {
   if (e.shadow > 0 || e.amalPart || e.virus || e.founder) return false;
   if (e.boss === 'unwritten' || e.boss === 'amalgam') return false;
   if (e.boss === 'root' || e.boss === 'founder' || e.boss === 'shopkeeper' || HL_BOSSES[e.boss]) return false;
+  if (hlNoHack(e)) return false;           // THE HOUSE: what the soul is after, and a grey shape
   return true;
 }
 
