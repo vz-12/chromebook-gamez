@@ -91764,7 +91764,7 @@ const DEV_SKIN_IDS = ['void-sovereign', 'redaction', 'redaction-open', 'draft',
    on top of any WELCOME BACK gave (PASS_PERKS). 'root-key' is ROOT's key
    by hand, as if ROOT had minted it (devRootKey). */
 const DEV_PERK_IDS = ['unlock-all', 'unlock-evo', 'unlock-event', 'comeback',
-                      'evo-ember', 'evo-runner', 'passes-20', 'root-key'];
+                      'evo-ember', 'evo-runner', 'passes-20', 'passes-10', 'root-key'];
 
 const Awards = {
   syncing: false,
@@ -92246,8 +92246,10 @@ function eraMark(played) {
    comebackHas() and can be asked before this line has run. */
 const COMEBACK_PASSES = 10;
 /* Every perk that carries passes, and how many. They add up: WELCOME BACK's
-   ten and a hand-given twenty are thirty, all spent from one passUsed. */
-const PASS_PERKS = { 'comeback': COMEBACK_PASSES, 'passes-20': 20 };
+   ten and a hand-given twenty are thirty, all spent from one passUsed.
+   'passes-10' is a hand-given ten, as compensation (first: hift0, 30 Nov
+   2026, a run the old plausibility ceiling turned away). */
+const PASS_PERKS = { 'comeback': COMEBACK_PASSES, 'passes-20': 20, 'passes-10': 10 };
 function comebackHas(p) {
   return ((p || Save.profile || {}).awards || []).some(a => a && a.perk === 'comeback');
 }
