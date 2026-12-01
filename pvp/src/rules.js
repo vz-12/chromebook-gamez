@@ -12,7 +12,11 @@
 /* The game's pilots, by the ids its save uses (CHARS in index.html). A pilot
    added to the game is added here too, until Phase 3 lets PvP read the
    game's own table. */
-export const PILOTS = { runner: 'VOIDRUNNER', ember: 'EMBER', hacker: 'THE HACKER', melee: 'THE VAGRANT' };
+export const PILOTS = { runner: 'VOIDRUNNER', ember: 'EMBER', hacker: 'THE HACKER', melee: 'THE VAGRANT', stitches: 'STITCHES' };
+/* The game's pilots that do not duel yet: their runs go on the boards like any
+   pilot's, but no loadout offers them and no bot flies them. STITCHES fights
+   with the bodies it has killed, which a duel has none of to give it. */
+export const DUEL_OUT = ['stitches'];
 // the two with nothing to unlock
 export const BASE_PILOTS = ['runner', 'ember'];
 

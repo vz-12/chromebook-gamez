@@ -36,7 +36,7 @@
    unrated. And a win against a bot never lifts a rating past `ceiling`:
    VOID, and the podium with it, are earned against people.
    ========================================================================= */
-import { PILOTS, BASE_PILOTS, LEAGUES } from './rules.js';
+import { PILOTS, BASE_PILOTS, LEAGUES, DUEL_OUT } from './rules.js';
 
 export const BOTS = {
   // a ticket waits this long with nobody to pair it before a bot is found for it
@@ -87,7 +87,7 @@ const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n / 2)), b => 
 export function botFor(ticket, rand = Math.random) {
   const skill = Math.round(skillOf(ticket.rating) * 100) / 100;
   const base = ticket.bracket === 'base';
-  const pool = base ? BASE_PILOTS : Object.keys(PILOTS);
+  const pool = base ? BASE_PILOTS : Object.keys(PILOTS).filter(id => !DUEL_OUT.includes(id));
   const pilot = pool[Math.floor(rand() * pool.length) % pool.length];
   const awake = !base && BOTS.awakens.includes(pilot) && (ticket.bracket !== 'casual' || skill >= BOTS.awakeFrom);
   const name = 'BOT ' + BOTS.names[Math.floor(rand() * BOTS.names.length) % BOTS.names.length];

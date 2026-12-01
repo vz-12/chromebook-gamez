@@ -1776,6 +1776,12 @@ addEventListener('mouseup', e => {
 });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => {
+  // STITCHES: the wheel goes through its shapes, a notch at a time (as E and R)
+  if (state === 'play' && P.weapon === 'body' && !inHub) {
+    e.preventDefault();
+    if (Math.abs(e.deltaY) > 1) inputPress(e.deltaY > 0 ? 'e' : 'r');
+    return;
+  }
   if (state === 'skin') {
     e.preventDefault();
     skinScroll = clamp(skinScroll + Math.sign(e.deltaY) * 42, 0, skinMaxScroll());
@@ -2163,7 +2169,22 @@ const CHARS = [
     hp: 124, speed: 292, dmg: 11, rate: 3.2,
     need: p => (p.rushBest || 0) >= RUSH_PEAK,
     needTxt: 'TOP THE BOSS RUSH',
-    lock: p => rushK(p.rushBest || 0) + '/' + rushK(RUSH_PEAK) + ' RUSH' }
+    lock: p => rushK(p.rushBest || 0) + '/' + rushK(RUSH_PEAK) + ' RUSH' },
+  /* STITCHES. The old devs' test dummy: no gun at all. It fights with its
+     body until something dies, and anything that has died this run is a shape
+     it can take, with that thing's own attack. Its cards are its own. Freed
+     rather than earned: five pieces up the light, then a fight for the rest
+     (see STITCHES; stFreed is a declaration, so boot may ask it). */
+  { id: 'stitches', n: 'STITCHES', weapon: 'body',
+    col: '#e7e0d0', bullet: '#fde68a',
+    tag: 'no gun · becomes what it kills',
+    d: 'Starts every run with nothing but its body. Anything it has killed once ' +
+       'this run is a shape it can take, attack and all: E and R change it. Its ' +
+       'cards are its own.',
+    hp: 160, speed: 262, dmg: 12, rate: 3.0,
+    need: p => stFreed(p),
+    needTxt: 'FIVE PIECES, UP THE LIGHT',
+    lock: p => stPieceN(p) + '/5 PIECES' }
 ];
 
 /* ---------------------------- the rush's ladder ----------------------------
@@ -2511,6 +2532,10 @@ function newPlayer() {
     imEvo: null, imEvoShots: [],                   // V, ENDLESS FORMS: what it has grown and its PROGRESS, and its growths' shots
     imIntro: null,                                 // its cut-in, while it runs: see IMAGO's cut-in
     imBeam: 0, imSw: 0, imSwNear: 0,               // PvP: the other pilot's beam and swing, watched for a graze (IMAGO IN A DUEL)
+    // STITCHES: the shapes it knows this run, the one it is in (-1 its own body), that shape's body by id, the stuffing's wait
+    stForms: [], stAt: -1, stPup: 0, stWait: 0, stHp0: -1, stTold: 0,
+    // and what its own cards make of it (ST_CARDS)
+    stBorrow: 1, stMend: 0, stTackle: 0, stRing: 0, stSlow: 0, stTrophy: 0, stFlinch: 0, stReach: 0, stBossMul: 1, stNoWait: 0,
     /* The kit, and the folded answer it is read back through. gb is left null
        rather than built here: newPlayer() runs once at module scope to make a
        throwaway P, thousands of lines above where gearBlank() is declared, and
@@ -3883,6 +3908,18 @@ const TALE_TEXT = {
     'The eyes first, because a thing looks before it is anything else. Then the horns. Then the mane, which is ' +
     'everything I spread, called home.\n\n' +
     'The seal on the floor is the seal in the mirror. It is the only thing I ever made that was not more of me.'
+  ],
+
+  /* ---- STITCHES (the plan's drafts, 30 Nov 2026). Page III opens as it is
+     freed, until its awakening is built ---- */
+  'p:stitches': [
+    'A pilot, of a kind. Every entry I have tried to make for it has turned out to be somebody else\'s.',
+
+    'the test dummy. ~~it doesn\'t do anything.~~\n\n' +
+    'it flinches now. before i fire.',
+
+    'Everything in here was tried on me first. I was hit so that you would not be, and put back up, and hit ' +
+    'again. I never fell, so nobody wrote me down. I only learned.'
   ],
 
   /* ---- THE VAGRANT, and RONIN ---- */
@@ -6753,6 +6790,7 @@ function killBody(e, ang) {
   e.dead = true;
   tale('kill', e);                       // FORGOTTEN TALES: read, never written back
   outsideEv('kill', e);                  // an outside pilot's kit hears every death (OUTSIDE PILOTS)
+  stLearn(e);                            // STITCHES: whatever dies is a shape it knows (to whoever landed it)
   if (upIn()) upCall('ev', 'kill', e);   // and in the rooms up the light (or apart), their module (THE WAY UP)
   hlOnKill(e);                           // ALL HALLOWS: the cold gourds are pieces
   hlWrKillTap(e, ang);                   // ALL HALLOWS: a prize skin answers the kill
@@ -7932,7 +7970,10 @@ const LANCE_DEAD = ['multi', 'para', 'u_scatter', 'u_bulk'];
    a decision. It is struck out for being too good rather than for being dead. */
 const MELEE_DEAD = ['multi', 'para', 'pierce', 'ric', 'home', 'back', 'long',
                     'frag', 'oc', 'pblank', 'u_scatter', 'u_bulk'];
+/* One pilot's own cards go to that pilot alone, and STITCHES is dealt nothing
+   but its own (ST_CARDS): the rest are written for a gun it does not have. */
 const weaponOK = u =>
+  (u.pilot ? P.charId === u.pilot : P.weapon !== 'body') &&
   !(P.weapon === 'laser' && LANCE_DEAD.includes(u.id)) &&
   !(P.weapon === 'blade' && MELEE_DEAD.includes(u.id));
 
@@ -33952,7 +33993,7 @@ const Codex = {
     // the event's bodies can only be met in October: never owed
     const e = Object.keys(CODEX_E).filter(k => codexOwed(k)).length +
               Object.keys(BOSSES).filter(k => !BOSSES[k].secret && !BOSSES[k].up).length;
-    return { e, u: UPGRADES.filter(x => !x.lock).length };
+    return { e, u: UPGRADES.filter(x => !x.lock && !x.pilot).length };   // one pilot's own cards are never owed (STITCHES)
   },
   have(c = Codex) {
     const n = Codex.need();
@@ -33961,7 +34002,7 @@ const Codex = {
     for (const k of Object.keys(BOSSES))
       if (!BOSSES[k].secret && !BOSSES[k].up && c.e.has(k)) e++;
     let u = 0;
-    for (const x of UPGRADES) if (!x.lock && c.u.has(x.id)) u++;
+    for (const x of UPGRADES) if (!x.lock && !x.pilot && c.u.has(x.id)) u++;
     return { e, u, needE: n.e, needU: n.u };
   },
   complete(c = Codex) {
@@ -34376,6 +34417,7 @@ const Tales = {
     o('b:amalgam', 1, p.amalgamDone); o('b:amalgam', 2, aw('ember'));
     o('b:root', 1, p.rootDone); o('b:root', 2, aw('hacker'));
     for (const a of TALE_AWAKE) { o('p:' + a.id, 0, aw(a.id)); o('p:' + a.id, 2, aw(a.id)); o('a:' + a.id, 0, aw(a.id)); }
+    o('p:stitches', 0, p.stitches); o('p:stitches', 2, p.stitches);   // STITCHES: freed, its own words (no awakening yet)
     // the route, from how deep the profile has been: sector i is waves 5i+1 to 5i+5
     const bw = p.bestWave | 0;
     ['grid', 'foundry', 'hive', 'vault', 'void'].forEach((s, i) => {
@@ -42670,7 +42712,9 @@ const Save = {
                   /* ACHIEVEMENTS: the day each goal was first seen done (null
                      until the record has been looked at once), and the ones
                      the panel has shown */
-                  ach: null, achSeen: [] }),
+                  ach: null, achSeen: [],
+                  // STITCHES: the pieces given back (0 to 4), and whether it is free
+                  stPieces: [], stitches: false }),
 
   readLocal() {
     try {
@@ -42768,6 +42812,9 @@ const Save = {
        replacement — the other store may know about a pilot this one has
        never flown. */
     out.awakened = Object.assign({}, a.awakened || {}, b.awakened || {});
+    // STITCHES: a piece given back is back on both, and free on either is free
+    out.stPieces = [...new Set([...(a.stPieces || []), ...(b.stPieces || [])])].filter(n => Number.isInteger(n) && n >= 0 && n < 5).sort((x, y) => x - y);
+    out.stitches = !!(a.stitches || b.stitches);
     out.outsiderIn = !!(a.outsiderIn || b.outsiderIn);
     out.hl = hlMerge(a.hl, b.hl);
     /* Notes read anywhere are read everywhere: the higher number wins, so
@@ -43138,6 +43185,7 @@ function resetGame() {
   runTake();                             // and its settings: see RUN
   aboveBegin();                          // and what may come for it (FROM ABOVE)
   upBegin();                             // and whether it may go up, and nothing up yet (THE WAY UP)
+  stRunBegin();                          // and whether it is the run that goes up to free STITCHES
   // and whether it is assisted (FIRST FLIGHT): only ever for one pilot on its own
   assist = runAssistNext && !MP.on && !LS.on ? { saved: false } : null;
   runAssistNext = false;
@@ -43238,6 +43286,9 @@ function gameOverRun(quiet) {
   /* ONE POINT OH: the fight is no run. Nothing is recorded, and the lock
      holds: a beat, then the first build's menu again. */
   if (opo) { opoLost(quiet); return; }
+  /* STITCHES: the fight for it is no run either. Nothing is recorded (won,
+     it ends at the menu by its own clock), and lost, a beat and the menu. */
+  if (RUN.stFree) { if (RUN.stDone) { lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, stFree: true, stWon: true }; St.outT = Math.min(St.outT || 0.05, 0.05); } else stLost(quiet); return; }
   if (!quiet) uiArm = DEAD_ARM;          // a press meant for the fight is not "again" (AFTER THE RUN)
   eraMark(true);                         // flown, whatever else this run was
   tale('dead');                          // what felled you, and what you carried to the end (FORGOTTEN TALES)
@@ -43381,6 +43432,8 @@ function playKey(k) {
     else if (P.charId === 'runner') imAbility(SU_KEYS.indexOf(k));
     return;
   }
+  // STITCHES: E and R go through the shapes it knows (the wheel sends them too)
+  if (P.weapon === 'body' && (k === 'e' || k === 'r')) { stTurn(k === 'e' ? 1 : -1); return; }
   // THE VAGRANT: E over something on the floor is a look at it
   if (k === 'e') { if (gearNear && !inHub) gearInspect(); return; }
   /* V is the kit's fourth while it is on, and the ROOT key's room.clear() the
@@ -43440,6 +43493,7 @@ function handleKey(k) {
   if (state === 'opolock') { OpoLock.focus(); return; }   // ONE POINT OH: the keys are the first build's, in its frame
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.key(k); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;   // and a lost fight is no run to start again: the lock takes it back
+  if (state === 'dead' && lastStats && lastStats.stFree) return;   // nor STITCHES' fight: it goes back to the menu by itself
   // co-op: this machine's keys are its own pilot's (its cards, its gear)
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), () => handleKey(k)); return; }
   if (state === 'tour') { tourKey(k); return; }   // FIRST FLIGHT: the HUD, part by part
@@ -43489,6 +43543,7 @@ function handleKey(k) {
     if (hlProOn()) { if (k === 'escape') hlProSkip(); return; }
     if (runCardUp()) { runCardKey(k); return; }   // a run left in progress is answered first (CONTINUE)
     if (tutCardUp()) { tutCardKey(k); return; }   // and FIRST FLIGHT's question, once PLAY has asked it
+    if (stCallUp()) { stCallKey(k); return; }      // STITCHES: who goes up for it
     if (k === 'q' && Survey.up()) { Survey.open(); return; }   // SURVEYS: the run just flown, asked about
     if (k === 'v' && hlOpenVigil()) return;
     if (k === 'h' && Save.profile.outsiderIn) { enterHub(); return; }
@@ -43505,8 +43560,10 @@ function handleKey(k) {
       let n = selectedChar;
       for (let k2 = 0; k2 < CHARS.length; k2++) {
         n = (n + 1) % CHARS.length;
-        if (charOpen(CHARS[n])) break;
+        if (charOpen(CHARS[n]) || (CHARS[n].id === 'stitches' && stReady(Save.profile))) break;
       }
+      // STITCHES, every piece back and not yet free: choosing it asks who goes up for it
+      if (!charOpen(CHARS[n])) { stCallOpen(); return; }
       applyChar(n);
       Save.profile.charIdx = selectedChar;
       Save.writeLocal(); Save.flush();
@@ -43612,6 +43669,8 @@ function handleKey(k) {
     inputPress(k); return;
   }
   if (vigilKey(k)) return;               // ALL HALLOWS: the vigil's own keys first
+  // STITCHES: E and R change its shape, played on the next step
+  if (state === 'play' && P.weapon === 'body' && !inHub && (k === 'e' || k === 'r')) { inputPress(k); return; }
   // THE VAGRANT: E over something on the floor is a look at it
   if (k === 'e' && state === 'play' && gearNear && !inHub) { inputPress(k); return; }
   if (k === 'e' && inHub) {
@@ -43756,6 +43815,7 @@ function handleClick() {
   if (state === 'opolock') { OpoLock.focus(); return; }   // nor in ONE POINT OH's lock
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.click(mouse.x, mouse.y); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;
+  if (state === 'dead' && lastStats && lastStats.stFree) return;   // STITCHES' fight: back to the menu by itself
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), handleClick); return; }
   if (state === 'tour') { tourClick(); return; }   // FIRST FLIGHT
   if (choice) {
@@ -43787,6 +43847,7 @@ function handleClick() {
     if (hlProOn()) return;                 // ALL HALLOWS: the knock
     if (runCardUp()) { runCardClick(); return; }   // CONTINUE
     if (tutCardUp()) { tutCardClick(); return; }   // FIRST FLIGHT
+    if (stCallUp()) { stCallClick(); return; }     // STITCHES
     if (Felled.click()) return;            // an admin's: a tyrant fallen, its card and its list (FELLED)
     if (Survey.cardClick()) return;        // a survey on offer, and an admin's results (SURVEYS)
     if (hlHatchUp() && inRect(mouse.x, mouse.y, hlHatchRect())) { hlOpenVigil(); return; }
@@ -44239,6 +44300,7 @@ function update(dt) {
   cam.sy = rnd(1, -1) * 26 * tr;
   drawFlashT = Math.max(0, drawFlashT - dt);
   rsCardTick(dt);          // his ending outlives his body, and ends at the menu
+  stOutTick(dt);           // STITCHES: its fight, lost or won, ends at the menu
   // the link is kept alive on its own clock, whatever the game is doing
   netTick(dt);
   if (MP.lostT > 0) MP.lostT -= dt;
@@ -44463,6 +44525,7 @@ function update(dt) {
   if (replay.length > 260) replay.shift();
   if (unwritten) unwUpdate(wdt);         // THE UNWRITTEN steers its halves, then the room moves them
   updateEnemies(wdt);
+  stAfter(wdt);                          // STITCHES: a shape that charged took its hull along, and is put back on it
   if (PVP) PVP.as(null);                 // the world is no pilot's again (PvP mode)
   hlTick(dt, wdt);           // ALL HALLOWS: the areas, THE BACKLOG's pile, the barks
   pilotsEach(() => odRingHold(wdt));   // COMBO 1's wall, once the room has moved
@@ -44768,6 +44831,9 @@ function updatePlayer(dt) {
       P.fireT = 1 / (bladeRate() * rateMul);
       bladeStart();
     }
+  } else if (P.weapon === 'body') {
+    // STITCHES: no gun. Its body lands on what it touches, and a shape's own attack is its shape's (see STITCHES)
+    stTick(dt, firing && P.diaryT <= 0, rateMul);
   } else if (P.suAsc && P.diaryT <= 0) {
     // ROOT: no gun. The mane jabs instead, faster as the hull's fire rate is raised
     if (firing && P.fireT <= 0) {
@@ -44988,7 +45054,7 @@ function updateEnemies(dt) {
     e.hitCd = Math.max(0, e.hitCd - dt);
     /* Turned: it runs its own script below, aimed at the room instead of at
        you. hackTick picks what it is fighting and bleeds the hack. */
-    const hk = e.hacked ? hackTick(e, dt) : HK_RUN;
+    const hk = e.stitch ? stPuppetTick(e, dt) : e.hacked ? hackTick(e, dt) : HK_RUN;   // a STITCHES shape: held on its hull
     if (hk === HK_GONE) { cull.push(i); continue; }
     if (hk === HK_HOLD) continue;
     // armour budget: refills at `armor` per second, banks at most a quarter of
@@ -63027,6 +63093,7 @@ function render() {
   hlDrawWorldGlow();          // ALL HALLOWS: sweeps, vines, barks, glows
   hlWrWorldGlow();            // ALL HALLOWS: a prize skin's glow pass
   ctx.globalCompositeOperation = 'source-over';
+  drawStitchesFx();           // STITCHES: a shape learned or taken, a touch, a piece
   pilotsDraw(drawRoninExecWorld);   // RONIN's C: the counter and the executions, over everything in the room
   hlDrawWorldTele();          // ALL HALLOWS: what you can finish, and what is about to go
   aboveDrawWorld();           // a spear coming down, and one landed, over everything in the room (FROM ABOVE)
@@ -63085,6 +63152,7 @@ function render() {
   }
   drawChalHud();
   drawHackHud();
+  drawStitchesHud();          // STITCHES: the shape it is in, and how many it knows
   drawConsole();
   drawSuScreen();       // SUPERUSER's turn, as it begins in a run
   drawSuAscScreen();    // and ROOT's, as V is pressed
@@ -63157,6 +63225,7 @@ function render() {
   if (state === 'codex') drawCodex();
   if (state === 'dead') {
     if (lastStats && lastStats.opo) drawOpoLost();   // ONE POINT OH: a lost fight is no run, and the lock holds
+    else if (lastStats && lastStats.stFree) stDrawLost();   // STITCHES: nor is the fight for it
     else { drawDead(); hlDrawDead(); aboveDrawDead(); }   // ALL HALLOWS: the word after his fight; and what ended the run, if it came from above
   }
   if (!bare) lsDrawHint();   // lockstep: who is choosing, who paused
@@ -77495,7 +77564,7 @@ function drawEnemiesBody() {
     ctx.globalCompositeOperation = 'lighter';
     drawGlow(e.x, e.y, e.r * (e.type === 'boss' ? 3.4 : 2.3), e.col,
              (0.34 + e.flash * 0.3) * ea * (1 - (e.eaten || 0) * 0.55));
-    if (e.hacked) drawGlow(e.x, e.y, e.r * 3.2, HACK_COL, 0.26);
+    if (e.hacked && !e.stitch) drawGlow(e.x, e.y, e.r * 3.2, HACK_COL, 0.26);
     if (e.elite) drawGlow(e.x, e.y, e.r * 3, COL.elite, 0.22 * ea);
     if (e.virus) drawGlow(e.x, e.y, e.r * 5.2, VIRUS_COL, 0.3 + Math.sin(uiTime * 9) * 0.12);
     if (e.shadow > 0) drawGlow(e.x, e.y, e.r * 3.6, VIRUS_COL, 0.24);
@@ -77504,8 +77573,9 @@ function drawEnemiesBody() {
     /* Turned. The body already wears your colour, so what marks it is the
        hardware holding it: a collar clamped around the shell, four struts
        driven into it, and the hold left on the collar drawn as an arc — the
-       hold decays, and you should be able to watch it run out. */
-    if (e.hacked) {
+       hold decays, and you should be able to watch it run out. A STITCHES
+       shape is no taken body: it is the hull, and wears its seams instead. */
+    if (e.hacked && !e.stitch) {
       const R = e.r + 9;
       const hold = clamp(e.hp / (e.maxHp * (e.type === 'boss' ? 0.35 : 0.6)), 0, 1);
       const seed = e.hackId || 0;
@@ -78277,6 +78347,7 @@ function drawLance() {
 function hullPath(id) {
   ctx.beginPath();
   if (outsideHas(id, 'hull')) { outsideCall(id, 'hull'); return; }   // an outside pilot draws its own (OUTSIDE PILOTS)
+  if (id === 'stitches') { stOutline(); return; }   // STITCHES: the dummy's own outline (ST_ART's to redraw)
   if (id === 'hacker') {
     // a splayed fork: two prongs and an open bay where a barrel would be
     ctx.moveTo(18, 0);
@@ -78668,6 +78739,8 @@ function drawPlayer() {
   if (roninShown() && vraRoninOwns()) { drawRoninHull(); return; }
   // IMAGO: a full reskin while it is on, the moth from the rite, and the skin comes back after
   if (imShown()) { drawImagoHull(); return; }
+  // STITCHES: the dummy, or the seams round the shape it has taken (its look is ST_ART's)
+  if (P.weapon === 'body') { drawStitchesHull(P.hurtFlash > 0 ? '#fecaca' : COL.player, P.hurtFlash > 0 ? 'rgba(239,68,68,0.5)' : null); return; }
   if (SkinFx.on) SkinFx.under();
   // ALL HALLOWS: a prize that is its own hull draws it, and the stock one is skipped
   if (hlWrSwapTap()) { SkinFx.player(); return; }
@@ -82039,6 +82112,7 @@ function drawMenuCodex() {
 }
 // a pilot tapped in the row: what C does, but to the one tapped. A locked one only says no; its badge says why
 function menuPickPilot(i) {
+  if (CHARS[i] && CHARS[i].id === 'stitches' && stReady(Save.profile)) { stCallOpen(); return; }   // every piece back: who goes up for it
   if (!charOpen(CHARS[i])) { Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
   applyChar(i);
   Save.profile.charIdx = selectedChar;
@@ -82108,6 +82182,8 @@ function renderMenu() {
     }
     // an outside pilot draws its own place in the row (OUTSIDE PILOTS)
     if (ch.outside && outsideHas(ch.id, 'hangar')) { outsideDrawFor(ch.id, 'hangar', on, shut); ctx.restore(); return; }
+    // STITCHES, not yet free: its dark place, the pieces under it (see STITCHES)
+    if (ch.id === 'stitches' && shut) { ctx.restore(); stDrawSlot(hx, selY, on); return; }
     ctx.rotate(-Math.PI / 2);
     ctx.globalAlpha = shut ? 0.14 : (on ? 1 : 0.32);
     ctx.lineWidth = 2.2;
@@ -82415,6 +82491,7 @@ function renderMenu() {
   drawRunNote();         // CONTINUE: a word about a saved run
   if (runCardUp()) drawRunCard();   // and the run itself, waiting, over everything
   else if (tutCardUp()) drawTutCard();   // FIRST FLIGHT: assisted, or not
+  else if (stCallUp()) drawStCall();     // STITCHES: who goes up for it
   drawVignette();
 }
 
@@ -92105,7 +92182,7 @@ function devUnlockAll() {
     p.deepFracture, p.freeplay, p.keeperMet, p.keeperDone, p.trueEnd, p.clears,
     !!p.outsiderIn, (p.chal || []).length, (p.codexE || []).length, (p.codexU || []).length,
     (p.codexM || []).length, (p.codexB || []).length, (p.codexZ || []).length, (p.codexG || []).length,
-    p.rushBest || 0]);
+    p.rushBest || 0, !!p.stitches, (p.stPieces || []).length]);
 
   p.planetarium = true;      // reward rooms
   p.altPath = true;          // THE FRACTURE
@@ -92122,6 +92199,8 @@ function devUnlockAll() {
   p.outsiderIn = true;
   p.clears = Math.max(p.clears || 0, 2);
   p.rushBest = Math.max(p.rushBest || 0, RUSH_PEAK);  // and so THE VAGRANT flies
+  p.stPieces = [0, 1, 2, 3, 4];                       // and every piece of STITCHES back, so its fight can be had
+  p.stitches = true;                                  // and it flies
   const add = (have, all) => [...new Set([...(have || []), ...all])];
   p.chal = add(p.chal, CHALLENGES.map(c => c.id));   // and their rewards
   p.codexE = add(p.codexE, [...Object.keys(CODEX_E), ...Object.keys(BOSSES)]);
@@ -92135,7 +92214,7 @@ function devUnlockAll() {
     p.deepFracture, p.freeplay, p.keeperMet, p.keeperDone, p.trueEnd, p.clears,
     !!p.outsiderIn, p.chal.length, p.codexE.length, p.codexU.length,
     p.codexM.length, p.codexB.length, p.codexZ.length, p.codexG.length,
-    p.rushBest || 0]);
+    p.rushBest || 0, !!p.stitches, (p.stPieces || []).length]);
   if (before === after) return false;
   Codex.load();                       // the sets are read from the profile
   Tales.sync(false);                  // and every page I they open: unlocked is met, never finished
@@ -96726,6 +96805,7 @@ function upFelled(e) {
   Felled.saw(e);                         // a tyrant's: told (FELLED)
   if (e.boss === 'nullcore' && stage === STAGES[4] && !rushOn() && !Chal.on) upOpen = true;
   if (upIn() && UP.bosses.has(e.boss)) { upDue = true; upCall('ev', 'boss', e); }
+  if (upIn()) stFelled(e);               // STITCHES: a piece back, or the room that frees it won
 }
 // a wave begins (startWave): a sector's boss puts its light out; a room's waves are the module's
 function upWave(boss) {
@@ -96875,6 +96955,7 @@ function upAwayBoss() {
 // each play step (update): the lift's clock, the module's step, and the light
 function upTick(dt, wdt) {
   if (upLiftT >= 0 && (upLiftT += dt) >= UP_LIFT) upLiftT = -1;
+  stFreeTick();                          // STITCHES: the run that goes up for it, taken to its room at its first wave
   if (upBossT >= 0 && (upBossT -= dt) <= 0) { upBossT = -1; if (upAt >= 0) upAwayBoss(); }
   // this machine's dev server only: the run taken to its room apart once its first wave is on
   if (upDevGo >= 0 && wave >= 1 && state === 'play' && !bossAlive && upLiftT < 0) {
@@ -101575,7 +101656,7 @@ function threatCount() {
 function hackedCount(boss) {
   let n = 0;
   for (const e of enemies)
-    if (!e.dead && e.hacked && !e.hackKin && (boss ? e.type === 'boss' : e.type !== 'boss')) n++;
+    if (!e.dead && e.hacked && !e.hackKin && !e.stitch && (boss ? e.type === 'boss' : e.type !== 'boss')) n++;
   return n;
 }
 function kinCount() {
@@ -101596,7 +101677,8 @@ const hackPow = () => {
   const w = Math.max(1, wave);
   return hpCurve(w) / (1 + (w - 1) * 0.05);
 };
-const hackDmg = dmg => dmg * HACK_FIRE * hackPow();
+// a STITCHES shape's blows are its pilot's share instead (stShare)
+const hackDmg = dmg => (hackBy && hackBy.stitch ? stShare(hackBy, dmg) : dmg * HACK_FIRE * hackPow());
 
 // run f as body e: whatever it spawns, fires or sets alight is yours
 function hackAs(e, f) {
@@ -101817,7 +101899,7 @@ function hackShot(e, ang, spd, dmg, r = 5, ox, oy) {
     vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
     r, dmg, crit: false, pierce: 0, ric: 0, life: 2.6,
     hits: null, frag: 0, px: x0, py: y0, dist: 0,
-    mine: false, hacked: true, col: HACK_COL
+    mine: false, hacked: true, col: e.stitch ? ST.PIN : HACK_COL
   };
   bullets.push(b);
   return b;
@@ -101851,12 +101933,16 @@ function hackHitByBullet(b) {
       if (off < 1.3) {
         const t = nearestEnemy(e.x, e.y, 900);
         const back = (t ? Math.atan2(t.y - e.y, t.x - e.x) : inc) + simRnd(0.25, -0.25);
-        hackShot(e, back, 330, hackDmg(Math.max(b.dmg, e.dmg)), 6);
+        hackShot(e, back, 330, e.stitch ? stShare(e, Math.max(b.dmg, e.dmg)) : hackDmg(Math.max(b.dmg, e.dmg)), 6);
         burst(b.x, b.y, 5, HACK_COL, 220, 2.4, 0.28);
         Audio_.tone(1250, 0.05, 'sine', 0.05, 700);
         return true;
       }
     }
+    /* A STITCHES shape keeps the faces above (a redactor's cone, a sentinel's
+       face, a prism's mirror), but it is the hull: what gets past them is the
+       hull's to take, not the shape's. */
+    if (e.stitch) continue;
     damageEnemy(e, b.dmg, false, b.x, b.y, { silent: true, enemy: true, noChain: true });
     burst(b.x, b.y, 6, b.col, 190, 2.2, 0.3);
     return true;
@@ -101922,6 +102008,635 @@ function drawHackHud() {
   }
   ctx.restore();
 }
+
+/* ===========================================================================
+   STITCHES
+   The old devs' test dummy, and the fifth pilot. It has no gun. A run starts
+   with nothing but its body, which lands on whatever it touches, harder on a
+   dash. Anything that has died once this run, however it died and whoever
+   landed the blow, is a shape it may take: E and R (or the wheel) go through
+   the shapes it knows, its own body first, and the trigger held is that
+   shape's own attack. A boss's too.
+
+   A shape is a body of that kind kept on the hull: one of yours, as THE
+   HACKER's are (hacked, so what its script makes is yours: eshoot, the ground
+   it lights, its blasts, what it calls up), marked e.stitch, never hurt,
+   never counted, held where the hull is. Its script runs only while the
+   trigger is held, aimed at what is nearest the aim (or at the aim itself),
+   and a move that carries the body faster than it walks (a charge, a lunge,
+   a blink) carries the hull with it. A boss's shape fights with its last
+   phase, as one THE HACKER takes does, for less (ST.BOSS). A shape whose
+   script is not the game's to run (the module's, and the bosses that end in
+   a set piece) is drawn and throws a fan of pins instead (stRuns).
+
+   The shapes are the run's and plain data on the pilot (P.stForms, P.stAt,
+   and P.stPup, the shape's body by id), so a snapshot carries them.
+
+   Its cards are its own (ST_CARDS, in UPGRADES with `pilot: 'stitches'`):
+   no other hull is dealt one, and it is dealt nothing else (weaponOK).
+
+   FREED, NOT EARNED. Five pieces of it are kept up the light: a room of the
+   climb that says `piece: n` (THE WAY UP) gives piece n back the first time
+   its boss falls, to the profile, for good. Its place in the pilot row is
+   dark with the pieces under it; with all five it glows, and choosing it
+   asks who goes up to fight for it, in the room apart that says
+   `frees: 'stitches'`. That run is no run: nothing is recorded (it has been
+   up), a death goes straight back to the menu, and the room's boss felled
+   frees it (Save.profile.stitches). Its awakening is to come.
+
+   The look is placeholder: every drawing goes through ST_ART by name, as the
+   kits' do, so the art can be put in without touching the rules.
+   ========================================================================= */
+const ST = {
+  COL: '#e7e0d0', SEAM: '#f59e0b', PIN: '#fde68a', DARK: '#2a2620',
+  REACH: 6,          // px past touching that its body still lands
+  DASH: 2.6,         // a dash into something: the body, times this
+  KNOCK: 260,        // and how hard a dash throws it
+  WAIT: 3.0,         // s without a hit before its stuffing grows back
+  MEND: 0.05,        // of its health a second, growing back
+  FIRE: 3,           // a shape's blows, times this (and hackPow, as THE HACKER's)
+  BOSS: 0.5,         // a boss's shape, times this as well
+  PACE: 3,           // a shape's script comes round this much sooner (its cd and atkT run down faster)
+  BOSS_PACE: 1.6,    // and a boss's
+  BODY: 1.2,         // in a shape, its body lands that shape's own touch too, times this
+  FOE_R: 20,         // how big a shape is held (its own size, capped)
+  BOSS_R: 30,
+  CARRY: 330,        // px/s: a shape moving faster than this carries the hull
+  CARRY_MAX: 150,    // px in one step, at most
+  SIGHT: 260,        // px round the aim a shape picks a body out of
+  PIN_RATE: 2.2,     // a shape that cannot run its own: pins a second
+};
+// the five pieces, by the number a room gives (THE WAY UP's `piece`)
+const ST_PIECES = [
+  { n: 'ITS BULLSEYE' },
+  { n: 'ITS STUFFING' },
+  { n: 'ONE WING' },
+  { n: 'THE OTHER WING' },
+  { n: 'ITS EYES' },
+];
+const ST_PIECE_N = ST_PIECES.length;
+// declarations, not consts: CHARS asks them during boot (charOpen), far above here
+function stFreed(p) { return !!(p && p.stitches); }
+function stPieceN(p) {
+  const have = p && Array.isArray(p.stPieces) ? p.stPieces : [];
+  let n = 0;
+  for (let i = 0; i < 5; i++) if (have.includes(i)) n++;
+  return n;
+}
+function stReady(p) { return !stFreed(p) && stPieceN(p) >= 5; }
+
+/* ------------------------------- its cards -------------------------------- */
+const ST_CARDS = [
+  { id: 'st_fill',   n: 'Thick Stuffing',    max: 6, rar: 'common', d: '+22 max health',
+    f: p => { p.maxHp += 22; p.hp += 22; } },
+  { id: 'st_seam',   n: 'Double Seams',      max: 6, rar: 'common', d: '+20% body damage',
+    f: p => { p.dmg *= 1.2; } },
+  { id: 'st_borrow', n: 'Borrowed Strength', max: 6, rar: 'common', d: '+20% damage from every shape',
+    f: p => { p.stBorrow *= 1.2; } },
+  { id: 'st_quick',  n: 'Quick Hands',       max: 4, rar: 'common', d: 'Its body lands 18% more often',
+    f: p => { p.fireRate *= 1.18; } },
+  { id: 'st_light',  n: 'Light Fill',        max: 4, rar: 'common', d: '+8% move speed',
+    f: p => { p.speed *= 1.08; } },
+  { id: 'st_reach',  n: 'Long Arms',         max: 3, rar: 'common', d: 'Its body reaches 8 px further, and picks up from further',
+    f: p => { p.stReach += 8; p.pickupR += 12; } },
+  { id: 'st_mend',   n: 'Darning',           max: 4, rar: 'rare',   d: 'Stuffing grows back 0.6 s sooner and 35% faster',
+    f: p => { p.stMend++; } },
+  { id: 'st_pad',    n: 'Padding',           max: 3, rar: 'rare',   d: '-9% damage taken',
+    f: p => { p.frailty *= 0.91; } },
+  { id: 'st_tackle', n: 'Tackle',            max: 3, rar: 'rare',   d: 'A dash into something lands half again as hard, and throws it',
+    f: p => { p.stTackle++; } },
+  { id: 'st_lunge',  n: 'Lunge',             max: 2, rar: 'rare',   d: '+1 dash',
+    f: p => { p.dashMax++; p.dashCh++; } },
+  { id: 'st_change', n: 'Quick Change',      max: 3, rar: 'rare',   d: 'Changing shape throws a ring of pins out of you',
+    f: p => { p.stRing++; } },
+  { id: 'st_thread', n: 'Loose Threads',     max: 3, rar: 'rare',   d: 'What its body touches is slowed',
+    f: p => { p.stSlow++; } },
+  { id: 'st_flinch', n: 'Flinch',            max: 2, rar: 'epic',   d: 'A hit taken sends pins back at the nearest thing',
+    f: p => { p.stFlinch++; } },
+  { id: 'st_trophy', n: 'Trophy Case',       max: 1, rar: 'epic',   d: '+4% to everything it does for every shape it knows',
+    f: p => { p.stTrophy = 1; } },
+  { id: 'st_proving', n: 'The Proving',      max: 1, rar: 'legend', d: 'A boss\'s shape hits twice as hard',
+    f: p => { p.stBossMul = 2; } },
+  { id: 'st_whole',  n: 'Good As New',       max: 1, rar: 'legend', d: 'Its stuffing grows back with no wait at all',
+    f: p => { p.stNoWait = 1; } },
+];
+for (const u of ST_CARDS) { u.pilot = 'stitches'; UPGRADES.push(u); }
+CHIP_POOL.body = ST_CARDS.map(u => u.id);
+
+/* ------------------------------- the shapes ------------------------------- */
+// what a kill is, as a shape: a kind of body, or a boss ('b:' and its key); null for what is no shape
+function stKey(e) {
+  if (!e || e.stitch) return null;
+  if (e.type === 'boss') return e.boss && BOSSES[e.boss] && !e.shadow && !e.amalPart ? 'b:' + e.boss : null;
+  return ETYPE[e.type] ? e.type : null;
+}
+function stName(k) {
+  if (!k) return 'ITS OWN BODY';
+  if (k.startsWith('b:')) { const b = BOSSES[k.slice(2)]; return b ? b.name : k.slice(2).toUpperCase(); }
+  const c = CODEX_E[k];
+  return (c && c.n) || k.toUpperCase();
+}
+function stLook(k) {
+  if (k.startsWith('b:')) { const b = BOSSES[k.slice(2)]; return b ? { col: b.col, sides: b.sides, r: b.r } : null; }
+  const t = ETYPE[k];
+  return t ? { col: t.col, sides: t.sides, r: t.r } : null;
+}
+/* Whether a shape runs its own script: the game's own bodies and bosses, less
+   what THE HACKER cannot take either (a set piece of a boss, an egg, a blast
+   already spent, cloth, the soul's) and anything a module runs. */
+function stRuns(k) {
+  if (!k) return false;
+  if (k.startsWith('b:')) {
+    const b = k.slice(2);
+    if (!BOSSES[b] || UP.bosses.has(b) || HL_BOSSES[b]) return false;
+    return !['unwritten', 'amalgam', 'onepointoh', 'root', 'founder', 'shopkeeper'].includes(b);
+  }
+  if (!ETYPE[k] || UP.foes.has(k) || HL_ETYPES[k]) return false;
+  return !['egg', 'bomber', 'gourd', 'sheet', 'lastseen'].includes(k);
+}
+// the shape's body, if it has one
+function stPup(p) {
+  if (!p || !p.stPup) return null;
+  for (const e of enemies) if (e.id === p.stPup && !e.dead) return e;
+  return null;
+}
+const stTrophy = p => 1 + (p.stTrophy ? 0.04 * p.stForms.length : 0);
+
+/* A kill, learned (killBody): by whoever landed it, if that is STITCHES. A
+   death is a death however it came, so its own pins, a shape's blows, a
+   burn and a blast all teach it. */
+function stLearn(e) {
+  if (P.weapon !== 'body') return;
+  const k = stKey(e);
+  if (!k || P.stForms.includes(k)) return;
+  P.stForms.push(k);
+  floatText(e.x, e.y - e.r - 16, 'LEARNED  ' + stName(k), ST.PIN, 13);
+  stFx('learned', { x: e.x, y: e.y, r: e.r, k });
+  Audio_.tone(660, 0.16, 'triangle', 0.06, 990);
+  if (P.stForms.length === 1 && !P.stTold) {
+    P.stTold = 1;
+    banner('A SHAPE LEARNED', ST.COL, 2.4);
+    bannerSub = isTouch && !Pad.active ? 'TAP THE SHAPE BUTTON TO TAKE IT' : 'E  ·  TAKE ITS SHAPE   (R BACK, OR THE WHEEL)';
+  }
+}
+
+/* Into shape i of the ones it knows (-1: its own body). The old shape's body
+   goes; the new one is made where the hull is, one of yours from the start. */
+function stWear(i) {
+  if (P.weapon !== 'body') return;
+  if (i >= P.stForms.length) i = -1;
+  if (i < -1) i = P.stForms.length - 1;
+  stDoff(P);
+  P.stAt = i;
+  const k = i >= 0 ? P.stForms[i] : null;
+  if (k && stRuns(k)) {
+    const boss = k.startsWith('b:');
+    const was = hackBy;
+    hackBy = null;
+    let e;
+    try { e = spawnEnemy(boss ? 'boss' : k, P.x, P.y, boss ? { boss: k.slice(2), elite: false } : { elite: false }); }
+    finally { hackBy = was; }
+    e.stitch = 1; e.stPid = PILOT.on;
+    e.hacked = true; e.hackKin = false; e.hackId = ++hackSerial;
+    if (PVP) e.hackPid = PVP.owner();
+    e.hackCd = 0; e.hackTgt = null;
+    e.maxHp = 1e9; e.hp = 1e9; e.xp = 0; e.score = 0; e.elite = false;
+    e.armor = 0; e.absorb = 0; e.dr = 0;
+    e.r = Math.min(e.r, boss ? ST.BOSS_R : ST.FOE_R);
+    hackReset(e);
+    e.cd = 0.15; e.atkT = Math.min(e.atkT || 0, 0.3);
+    e.stx = P.x; e.sty = P.y;
+    P.stPup = e.id;
+  }
+  floatText(P.x, P.y - 38, stName(k), ST.PIN, 13);
+  stFx('change', { x: P.x, y: P.y, k });
+  Audio_.tone(k ? 520 : 300, 0.12, 'triangle', 0.06, k ? 780 : 200);
+  if (P.stRing && k) stPins(6 + 2 * P.stRing, 0.7, -1);   // Quick Change
+}
+function stDoff(p) {
+  const e = stPup(p);
+  if (e) e.dead = true;                  // let go: swept up with the dead (never killed, so nothing is paid)
+  p.stPup = 0;
+}
+// E, R and the wheel: the next shape, or the one before
+function stTurn(d) {
+  if (P.weapon !== 'body' || !P.stForms.length || P.hp <= 0) return;
+  stWear(P.stAt + d);
+}
+
+/* Pins: its own rounds, thrown when a shape cannot fight as itself (n in a
+   fan at the aim, or a ring when ang is -1), at mul of its body's damage. */
+function stPins(n, mul, ang) {
+  const ring = ang === -1;
+  const a0 = ring ? 0 : (ang === undefined ? P.ang : ang);
+  for (let i = 0; i < n; i++) {
+    const a = ring ? a0 + i * TAU / n : a0 + (i - (n - 1) / 2) * 0.11;
+    fireBullet(P.x + Math.cos(a) * (P.r + 4), P.y + Math.sin(a) * (P.r + 4), a, mul * stTrophy(P), { sm: 0.8, foreign: true, noFrag: true });
+  }
+}
+
+/* A shape's blows, as yours (hackDmg asks while one of them runs its script). */
+function stShare(e, dmg) {
+  const p = pilotP(e.stPid | 0) || P;
+  return dmg * ST.FIRE * hackPow() * (p.stBorrow || 1) * stTrophy(p)
+       * (e.type === 'boss' ? ST.BOSS * (p.stBossMul || 1) : 1);
+}
+
+/* Each step, for the pilot being stepped (updatePlayer): the body landing on
+   what it touches, the stuffing growing back, a hit flinched from, and the
+   trigger for a shape that throws pins. */
+function stTick(dt, firing, rateMul) {
+  const p = P;
+  // the shape's body went (the sector changed under it, a room's set piece swept it): its own body again
+  if (p.stAt >= 0 && p.stPup && !stPup(p)) {
+    const k = p.stForms[p.stAt];
+    if (stRuns(k)) stWear(p.stAt); else p.stPup = 0;
+  }
+  // the stuffing: a hit resets the wait, and after it the hull grows back
+  const hit = p.stHp0 >= 0 && p.hp < p.stHp0 - 0.01;
+  if (hit) {
+    p.stWait = 0;
+    if (p.stFlinch) {
+      const t = nearestEnemy(p.x, p.y, 520);
+      if (t) stPins(2 + p.stFlinch * 2, 0.5, Math.atan2(t.y - p.y, t.x - p.x));
+    }
+  } else p.stWait += dt;
+  const wait = p.stNoWait ? 0 : Math.max(0.6, ST.WAIT - p.stMend * 0.6);
+  if (p.stWait >= wait && p.hp > 0 && p.hp < p.maxHp && !p.down)
+    p.hp = Math.min(p.maxHp, p.hp + p.maxHp * ST.MEND * (1 + p.stMend * 0.35) * dt);
+  p.stHp0 = p.hp;
+  // its body: whatever it touches, each body on its own clock
+  if (p.hp > 0 && !p.down) {
+    const dash = p.dashT > 0;
+    const reach = p.r + ST.REACH + p.stReach;
+    const gap = 1 / Math.max(0.5, p.fireRate * rateMul);
+    // in a shape, its body lands as that shape touches too: a HULK's is heavy, a SHARD's is quick to come
+    const pup = stPup(p), touch = pup && pup.dmg > 0 ? stShare(pup, pup.dmg) * ST.BODY : 0;
+    for (const e of enemies) {
+      if (!isThreat(e) || e.phased || e.invuln) continue;
+      const d = len(e.x - p.x, e.y - p.y);
+      if (d > reach + e.r) continue;
+      if (e.stHitT != null && elapsed - e.stHitT < (dash ? 0.12 : gap)) continue;
+      e.stHitT = elapsed;
+      const crit = simRand() < p.crit;
+      const dmg = (p.dmg * stanceMul() * stTrophy(p) + touch) * (dash ? ST.DASH * (1 + 0.5 * p.stTackle) : 1) * (crit ? p.critMult : 1);
+      damageEnemy(e, dmg, crit, p.x, p.y);
+      if (p.stSlow && !e.dead) { e.slow = Math.max(e.slow || 0, Math.min(0.75, 0.25 * p.stSlow)); e.slowT = Math.max(e.slowT || 0, 1.5); }
+      if (dash && !e.dead && e.type !== 'boss') {
+        const a = Math.atan2(e.y - p.y, e.x - p.x), k = ST.KNOCK * (1 + 0.5 * p.stTackle);
+        e.vx += Math.cos(a) * k; e.vy += Math.sin(a) * k;
+      }
+      stFx('touch', { x: (e.x + p.x) / 2, y: (e.y + p.y) / 2, dash: dash ? 1 : 0 });
+    }
+  }
+  // a shape with no script of its own: pins, while the trigger is held
+  if (p.stAt >= 0 && !p.stPup && firing && p.fireT <= 0) {
+    const k = p.stForms[p.stAt], boss = k && k.startsWith('b:');
+    p.fireT = 1 / (ST.PIN_RATE * rateMul);
+    if (boss) stPins(10, 0.3 * (p.stBossMul || 1), -1);
+    else stPins(3, 0.45);
+  }
+}
+
+/* What a shape's body does before its script (updateEnemies, in place of
+   hackTick): held where its pilot is, whole, rid of anything on it, and run
+   only while the trigger is down, at what the pilot aims at. */
+function stPuppetTick(e, dt) {
+  const p = pilotP(e.stPid | 0);
+  if (!p || p.stPup !== e.id || p.weapon !== 'body') { e.dead = true; return HK_GONE; }
+  e.hp = e.maxHp;
+  e.x = p.x; e.y = p.y; e.stx = p.x; e.sty = p.y;
+  e.slow = 0; e.slowT = 0; e.burn = 0; e.burnT = 0; e.psn = 0; e.psnT = 0; e.leak = 0; e.leakT = 0;
+  e.stagger = 0; e.nerfT = 0; e.woundT = 0; e.branded = false;
+  const on = state === 'play' && p.hp > 0 && !p.down && !(p.diaryT > 0) && !!(p.in && (p.in.trig || p.in.auto));
+  if (!on) { e.vx = 0; e.vy = 0; e.hackTgt = null; e.ang = p.ang; return HK_HOLD; }   // held: it faces the aim (a sentinel's face, a redactor's cone)
+  // a shape's script comes round sooner than the body's own did, and sooner still with Quick Hands
+  const pace = (e.type === 'boss' ? ST.BOSS_PACE : ST.PACE) * Math.max(1, p.fireRate / (p.rate0 || 3)) - 1;
+  if (e.cd > 0) e.cd = Math.max(0, e.cd - dt * pace);
+  if (e.atkT > 0) e.atkT = Math.max(0, e.atkT - dt * pace);
+  const ax = p.in.ax, ay = p.in.ay;
+  e.hackTgt = nearestEnemy(ax, ay, ST.SIGHT) ||
+              { id: -1, x: ax, y: ay, vx: 0, vy: 0, r: 12, hp: 1, maxHp: 1, dead: false, hacked: false, type: 'grunt' };
+  return HK_RUN;
+}
+/* After every body has moved (update): a shape that moved faster than it
+   walks took its pilot with it; then it is put back on the hull, and an aim
+   at nothing is let go of (it is no body, and nothing of the run may keep it). */
+function stAfter(dt) {
+  for (const e of enemies) {
+    if (!e.stitch || e.dead) continue;
+    if (e.hackTgt && e.hackTgt.id === -1) e.hackTgt = null;
+    const p = pilotP(e.stPid | 0);
+    if (!p) continue;
+    const dx = e.x - e.stx, dy = e.y - e.sty, d = len(dx, dy);
+    if (dt > 0 && d / dt > ST.CARRY && p.hp > 0 && !p.down) {
+      const k = Math.min(1, ST.CARRY_MAX / d);
+      p.x = clamp(p.x + dx * k, arena.x0 + p.r, arena.x1 - p.r);
+      p.y = clamp(p.y + dy * k, arena.y0 + p.r, arena.y1 - p.r);
+    }
+    e.x = p.x; e.y = p.y; e.stx = e.x; e.sty = e.y;
+  }
+}
+
+/* ------------------------------ freeing it -------------------------------- */
+// a room's boss down (upFelled): its piece back, the first time; and the room apart that frees it
+function stFelled(e) {
+  if (!e || !UP.bosses.has(e.boss) || freeRun) return;
+  if (upIdx >= 0 && stage && Number.isInteger(stage.piece) && stage.boss === e.boss) {
+    const n = stage.piece, p = Save.profile;
+    if (n >= 0 && n < ST_PIECE_N && p && !stFreed(p)) {
+      const have = Array.isArray(p.stPieces) ? p.stPieces : [];
+      if (!have.includes(n)) {
+        p.stPieces = have.concat([n]).sort((a, b) => a - b);
+        Save.writeLocal(); Save.flush();
+        const got = stPieceN(p);
+        banner(ST_PIECES[n].n, ST.COL, 3.4);
+        bannerSub = got >= ST_PIECE_N ? 'EVERY PIECE  ·  IT IS WAITING ON THE MENU' : 'A PIECE OF SOMETHING  ·  ' + got + ' / ' + ST_PIECE_N;
+        stFx('piece', { x: e.x, y: e.y, n });
+        Audio_.levelup();
+      }
+    }
+  }
+  if (RUN.stFree && upAt >= 0 && UP_AWAY[upAt] && UP_AWAY[upAt].frees === 'stitches' && !RUN.stDone) {
+    RUN.stDone = 1;
+    const p = Save.profile;
+    p.stitches = true;
+    Save.writeLocal(); Save.flush();
+    banner('STITCHES', ST.COL, 4.5);
+    bannerSub = 'FREE  ·  A PILOT, OF A KIND';
+    stFx('freed', { x: e.x, y: e.y });
+    St.outT = 6;
+  }
+}
+
+const St = { card: false, btns: null, outT: 0, prev: -1, msg: '', msgT: 0 };
+let stFreeNext = false;                  // the next run is the one that goes up for it (resetGame takes it)
+const stRoom = () => UP_AWAY.findIndex(r => r.frees === 'stitches');
+const stCallUp = () => St.card && state === 'menu';
+// the pilots that may go up for it: every one open, and none from outside
+const stCallList = () => CHARS.map((c, i) => i).filter(i => CHARS[i].id !== 'stitches' && !CHARS[i].outside && charOpen(CHARS[i]));
+function stCallOpen() {
+  St.card = true; St.btns = null;
+  Audio_.select();
+}
+// a pilot chosen: a fresh run, straight up into its room
+function stCallGo(i) {
+  if (!stCallList().includes(i)) return;
+  if (stRoom() < 0 || !upTake()) { St.msg = 'THE WAY UP IS NOT OPEN HERE: SIGN IN FIRST'; St.msgT = 3; Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
+  St.card = false;
+  St.prev = selectedChar;
+  stFreeNext = true;
+  runCharNext = i;
+  resetGame(); state = 'play';
+  Audio_.select();
+}
+function stCallKey(k) {
+  if (k === 'escape' || k === 'backspace') { St.card = false; Audio_.select(); return; }
+  const list = stCallList(), n = parseInt(k, 10);
+  if (n >= 1 && n <= list.length) stCallGo(list[n - 1]);
+}
+function stCallClick() {
+  const b = St.btns;
+  if (!b) return;
+  for (const r of b.pilots) if (inRect(mouse.x, mouse.y, r)) { stCallGo(r.i); return; }
+  if (!inRect(mouse.x, mouse.y, b.card)) St.card = false;
+}
+// resetGame: whether this run is the one that goes up for it
+function stRunBegin() {
+  RUN.stFree = stFreeNext ? 1 : 0; RUN.stIn = 0; RUN.stDone = 0;
+  stFreeNext = false;
+  St.outT = 0;
+}
+// upTick: the run taken into its room as soon as its first wave is on
+function stFreeTick() {
+  if (!RUN.stFree || RUN.stIn || state !== 'play' || wave < 1 || bossAlive || upLiftT >= 0) return;
+  RUN.stIn = 1;
+  const r = UP_AWAY[stRoom()];
+  // fresh, no cards: the sector it leaves is not paid as skipped (upLeaveSector pays the waves past this one)
+  wave = Math.ceil(Math.max(1, wave) / 5) * 5 - 1;
+  enemies = enemies.filter(e => e.hacked && !e.dead);   // and the first wave's bodies are not carried up with it
+  ebullets.length = 0;
+  if (!r || !upAway(r.mod, r.apart)) { St.msg = 'THE WAY UP IS NOT OPEN HERE'; St.msgT = 3; RUN.stFree = 0; quitToMenu(); return; }
+  pilotsEach(() => { P.xp = 0; });
+  credits = 0;
+}
+// a death in it (gameOverRun): no run, no screen; a beat, and the menu
+function stLost(quiet) {
+  upCall('ev', 'dead', quiet);
+  lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, stFree: true };
+  if (!quiet) {
+    explode(P.x, P.y, 180, 0, COL.player);
+    burst(P.x, P.y, 90, COL.player, 460, 4, 1.1);
+    shake(1); Audio_.over();
+  }
+  St.outT = quiet ? 0.05 : 2.4;
+}
+// every frame (update): the way back to the menu, after a death or after freeing it
+function stOutTick(dt) {
+  if (St.msgT > 0) St.msgT -= dt;
+  if (!(St.outT > 0) || (St.outT -= dt) > 0) return;
+  St.outT = 0;
+  const freed = RUN.stDone;
+  RUN.stFree = 0;
+  if (state !== 'menu') {
+    if (state !== 'dead') { runSaveClear(); upCall('ev', 'down'); }
+    state = 'menu'; uiArm = 0.4;
+  }
+  const at = CHARS.findIndex(c => c.id === 'stitches');
+  applyChar(freed && at >= 0 ? at : (St.prev >= 0 ? St.prev : selectedChar));
+  if (freed) { Save.profile.charIdx = selectedChar; Save.writeLocal(); Save.flush(); }
+  St.prev = -1;
+}
+
+/* --------------------------------- drawing --------------------------------
+   Placeholder, every piece by name (ST_ART), so the art goes in without the
+   rules being touched: a hook given a function in ST_ART draws in place of
+   the one here. Each is called with the canvas saved and put back. */
+const ST_ART = {};
+const ST_FX = [];                         // one-shot looks: { n, t0, d, a } (the drawing's own; the run never reads it)
+function stFx(n, a) { ST_FX.push({ n, t0: uiTime, d: n === 'freed' ? 2.4 : n === 'piece' ? 1.6 : 0.45, a }); if (ST_FX.length > 60) ST_FX.shift(); }
+function stArt(name, fn, ...a) {
+  ctx.save();
+  try { (ST_ART[name] || fn)(...a); } catch (e) { if (ST_ART[name]) { console.error('STITCHES art ' + name + ':', e); delete ST_ART[name]; } }
+  finally { ctx.restore(); }
+}
+// the dummy's outline, in its own space (the menu's row draws it too)
+function stOutline() {
+  ctx.beginPath();
+  ctx.moveTo(15, 0);
+  ctx.bezierCurveTo(15, 9, 8, 14, 0, 14);
+  ctx.bezierCurveTo(-8, 14, -14, 9, -14, 0);
+  ctx.bezierCurveTo(-14, -9, -8, -14, 0, -14);
+  ctx.bezierCurveTo(8, -14, 15, -9, 15, 0);
+  ctx.closePath();
+}
+// the hull: canvas, seams, and the bullseye on its back; in a shape, only the seams round the shape
+function drawStitchesHull(col, fill) {
+  stArt('hull', () => {
+    ctx.translate(P.x, P.y);
+    if (P.stAt >= 0) {
+      ctx.rotate(uiTime * 0.8);
+      ctx.strokeStyle = rgba(ST.SEAM, 0.85); ctx.lineWidth = 2;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.arc(0, 0, P.r + 10, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      if (!P.stPup) {
+        const L = stLook(P.stForms[P.stAt]);
+        if (L) {
+          ctx.rotate(P.ang - uiTime * 0.8);
+          ctx.fillStyle = rgba(L.col, 0.35); ctx.strokeStyle = L.col; ctx.lineWidth = 2.2;
+          poly(0, 0, Math.min(L.r, ST.FOE_R + 4), L.sides || 6, 0); ctx.fill(); ctx.stroke();
+        }
+      }
+      return;
+    }
+    ctx.rotate(P.ang);
+    stOutline();
+    ctx.fillStyle = fill || rgba(ST.COL, 0.85); ctx.fill();
+    ctx.strokeStyle = col || ST.COL; ctx.lineWidth = 2.2; ctx.stroke();
+    // the bullseye, on its back
+    ctx.strokeStyle = '#b91c1c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(-6, 0, 6, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#b91c1c';
+    ctx.beginPath(); ctx.arc(-6, 0, 2.2, 0, TAU); ctx.fill();
+    // the seams
+    ctx.strokeStyle = ST.SEAM; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = -2; i <= 2; i++) { ctx.moveTo(9, i * 4 - 1.6); ctx.lineTo(12, i * 4 + 1.6); }
+    ctx.stroke();
+  });
+}
+// over the world: the one-shots (a shape learned or changed into, a touch, a piece, freed)
+function drawStitchesFx() {
+  if (!ST_FX.length) return;
+  for (let i = ST_FX.length - 1; i >= 0; i--) {
+    const f = ST_FX[i], k = (uiTime - f.t0) / f.d;
+    if (k >= 1 || k < 0) { ST_FX.splice(i, 1); continue; }
+    stArt('fx_' + f.n, () => {
+      const a = f.a;
+      ctx.globalAlpha = 1 - k;
+      if (f.n === 'touch') {
+        ctx.strokeStyle = a.dash ? ST.PIN : ST.COL; ctx.lineWidth = a.dash ? 3 : 1.6;
+        ctx.beginPath(); ctx.arc(a.x, a.y, 4 + k * (a.dash ? 26 : 12), 0, TAU); ctx.stroke();
+      } else if (f.n === 'learned') {
+        ctx.strokeStyle = ST.PIN; ctx.lineWidth = 2;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath(); ctx.arc(a.x, a.y, a.r + 8 + k * 30, 0, TAU); ctx.stroke();
+      } else if (f.n === 'change') {
+        ctx.strokeStyle = ST.SEAM; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(a.x, a.y, 10 + k * 60, 0, TAU); ctx.stroke();
+      } else if (f.n === 'piece' || f.n === 'freed') {
+        ctx.strokeStyle = ST.COL; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(a.x, a.y, 20 + k * (f.n === 'freed' ? 420 : 160), 0, TAU); ctx.stroke();
+      }
+    });
+  }
+}
+// the HUD: the shape it is in, and how many it knows
+function drawStitchesHud() {
+  if (state !== 'play' || P.weapon !== 'body') return;
+  stArt('hud', () => {
+    const n = P.stForms.length;
+    const x = W / 2, y = H - 74;
+    ctx.textAlign = 'center';
+    ctx.font = "700 12px 'Chakra Petch', Barlow, system-ui, sans-serif";
+    ctx.fillStyle = P.stAt >= 0 ? ST.PIN : ST.COL;
+    ctx.fillText((P.stAt >= 0 ? stName(P.stForms[P.stAt]) : 'ITS OWN BODY') + (n ? '   ' + (P.stAt + 2) + ' / ' + (n + 1) : ''), x, y);
+    ctx.font = "500 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = '#64748b';
+    ctx.fillText(n ? 'E NEXT  ·  R BACK  ·  ' + n + ' SHAPE' + (n === 1 ? '' : 'S') + ' KNOWN' : 'KILL SOMETHING TO LEARN ITS SHAPE', x, y + 14);
+  });
+}
+// its place in the pilot row while it is not free: dark, the pieces under it, glowing when they are all back
+function stDrawSlot(hx, y, on) {
+  const p = Save.profile, got = stPieceN(p), ready = got >= ST_PIECE_N;
+  stArt('slot', () => {
+    ctx.translate(hx, y);
+    if (ready) {
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(0, 0, 46, ST.COL, 0.3 + 0.18 * Math.sin(uiTime * 3));
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.save();
+    ctx.rotate(-Math.PI / 2);
+    stOutline();
+    ctx.fillStyle = ready ? rgba(ST.COL, 0.35) : 'rgba(10,12,18,0.9)';
+    ctx.strokeStyle = ready ? ST.COL : '#27303d'; ctx.lineWidth = 2.2;
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+    // the five, under it
+    for (let i = 0; i < ST_PIECE_N; i++) {
+      const has = (p.stPieces || []).includes(i);
+      const px = (i - 2) * 9, py = 26;
+      ctx.fillStyle = has ? (ready ? ST.PIN : ST.COL) : '#1c2430';
+      ctx.beginPath(); ctx.arc(px, py, 2.8, 0, TAU); ctx.fill();
+    }
+    ctx.textAlign = 'center';
+    ctx.font = "700 8px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.fillStyle = ready ? ST.PIN : '#2b3a4f';
+    ctx.fillText(ready ? 'CHOOSE IT' : got ? got + '/' + ST_PIECE_N + ' PIECES' : '?', 0, 40);
+  });
+}
+// the card that asks who goes up for it (the menu's, as FIRST FLIGHT's is)
+function drawStCall() {
+  const list = stCallList();
+  const w = Math.min(520, W - 32), h = 250 + Math.ceil(list.length / 4) * 0;
+  const x = (W - w) / 2, y = clamp(H / 2 - h / 2, 12, H - h - 12);
+  const btns = { card: { x, y, w, h }, pilots: [] };
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,5,10,0.74)'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(10,11,14,0.97)'; roundRect(x, y, w, h, 12); ctx.fill();
+  ctx.strokeStyle = rgba(ST.COL, 0.55); ctx.lineWidth = 1.5; roundRect(x, y, w, h, 12); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const cx = W / 2;
+  drawEyebrow('STITCHES', cx, y + 24, ST.COL);
+  ctx.font = "700 19px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.fillStyle = '#e7e5e4';
+  ctx.fillText('EVERY PIECE IS BACK', cx, y + 52);
+  ctx.font = "500 12px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = '#a8a29e';
+  ctx.fillText('The rest of it is still up there. Choose who goes up to bring it down.', cx, y + 78);
+  const bw = Math.min(104, (w - 40) / Math.max(1, list.length) - 10), by = y + 104;
+  list.forEach((i, j) => {
+    const c = CHARS[i], bx = cx + (j - (list.length - 1) / 2) * (bw + 10) - bw / 2;
+    const r = { x: bx, y: by, w: bw, h: 78, i };
+    btns.pilots.push(r);
+    const hot = inRect(mouse.x, mouse.y, r);
+    ctx.fillStyle = hot ? rgba(c.col, 0.16) : 'rgba(15,18,24,0.9)';
+    roundRect(r.x, r.y, r.w, r.h, 8); ctx.fill();
+    ctx.strokeStyle = rgba(c.col, hot ? 0.9 : 0.4); ctx.lineWidth = 1.2;
+    roundRect(r.x, r.y, r.w, r.h, 8); ctx.stroke();
+    ctx.save();
+    ctx.translate(r.x + r.w / 2, r.y + 28); ctx.rotate(-Math.PI / 2);
+    hullPath(c.id); ctx.strokeStyle = c.col; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+    ctx.font = "700 10px Barlow, 'Segoe UI', system-ui, sans-serif"; ctx.fillStyle = c.col;
+    ctx.fillText(c.n, r.x + r.w / 2, r.y + 56);
+    ctx.font = "700 9px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = '#64748b';
+    ctx.fillText(String(j + 1), r.x + r.w / 2, r.y + 70);
+  });
+  ctx.font = "500 10.5px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = '#78716c';
+  ctx.fillText('Fresh, no cards, two dashes. A death sends you back here. Nothing is recorded.', cx, y + 204);
+  ctx.fillStyle = St.msgT > 0 ? '#fca5a5' : '#57534e';
+  ctx.fillText(St.msgT > 0 ? St.msg : (isTouch && !Pad.active ? 'TAP A PILOT  ·  TAP OUTSIDE TO GO BACK' : '1 - ' + list.length + '  ·  ESC TO GO BACK'), cx, y + 226);
+  ctx.restore();
+  St.btns = btns;
+}
+// a death in its room: no report, only the way back
+function stDrawLost() {
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,4,8,0.6)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = "700 22px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.fillStyle = ST.COL;
+  ctx.fillText('KNOCKED BACK DOWN', W / 2, H / 2 - 8);
+  ctx.font = "500 12px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = '#78716c';
+  ctx.fillText('The pieces are still yours. Try again from the menu.', W / 2, H / 2 + 20);
+  ctx.restore();
+}
+/* ============================ end of STITCHES ============================ */
 
 /* ===========================================================================
    ESCALATION

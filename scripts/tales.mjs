@@ -63,7 +63,7 @@ const g = loadGame(IDX, { w: 1280, h: 720 });
 g.run(SETUP);
 take(g.run(`(() => { ${KIT}
   const L = talesAll();
-  chk(L.length === 114, 'every entry: 46 enemies (4 specialists, 14 of THE WAY UP\\'s), 18 bosses (5 of its) and 4 people fought as bosses, 4 pilots and 4 awakenings, 10 sectors and 5 rooms, 7 people, 12 signs and 4 trines', L.length);
+  chk(L.length === 115, 'every entry: 46 enemies (4 specialists, 14 of THE WAY UP\\'s), 18 bosses (5 of its) and 4 people fought as bosses, 5 pilots (STITCHES) and 4 awakenings, 10 sectors and 5 rooms, 7 people, 12 signs and 4 trines', L.length);
   chk(!L.some(e => /SERAPH/i.test(e.n)), 'no outside pilot is in it');
   chk(L.filter(e => e.pages.some(p => p.sealed)).map(e => e.key).sort().join() === 'a:melee,n:founder,p:ember', 'the sealed pages are hinted where the bible puts them');
   chk(Object.keys(TALE_TEXT).every(k => !TALE_TEXT[k][3]), 'no sealed text in the game');
