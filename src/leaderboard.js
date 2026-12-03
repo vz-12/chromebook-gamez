@@ -80,7 +80,9 @@ const isPid = v => typeof v === 'string' && /^[0-9a-f]{16,64}$/.test(v);
      anything else  one perk id: 'unlock-all', 'evo-ember', 'evo-runner',
                     'passes-20' (twenty challenge passes), 'passes-10'
                     (ten, the compensation grant), 'root-key'
-                    (ROOT's key, carried from the next run until spent), …
+                    (ROOT's key, carried from the next run until spent),
+                    'stitches' (STITCHES freed: its five pieces and the
+                    pilot, nothing else), …
                     — and only one the game's DEV_PERK_IDS lists
                     (index.html), or it drops it
    DEV_PIDS below speak the same language.

@@ -91864,9 +91864,12 @@ const DEV_SKIN_IDS = ['void-sovereign', 'redaction', 'redaction-open', 'draft',
    'evo-<pilot>' wakes that one pilot's evolution (devPerksApply), where
    unlock-evo wakes them all. 'passes-<n>' is n challenge passes by hand,
    on top of any WELCOME BACK gave (PASS_PERKS). 'root-key' is ROOT's key
-   by hand, as if ROOT had minted it (devRootKey). */
+   by hand, as if ROOT had minted it (devRootKey). 'stitches' is STITCHES
+   freed by hand, every piece back and the pilot open, and nothing else
+   unlock-all would open (devFreeStitches). */
 const DEV_PERK_IDS = ['unlock-all', 'unlock-evo', 'unlock-event', 'comeback',
-                      'evo-ember', 'evo-runner', 'passes-20', 'passes-10', 'root-key'];
+                      'evo-ember', 'evo-runner', 'passes-20', 'passes-10', 'root-key',
+                      'stitches'];
 
 const Awards = {
   syncing: false,
@@ -92275,6 +92278,7 @@ function devPerksApply() {
   for (const a of Awards.list())
     if (a.perk && a.perk.startsWith('evo-')) changed = devWakeOne(a.perk.slice(4)) || changed;
   if (devPerk('root-key')) changed = devRootKey() || changed;
+  if (devPerk('stitches')) changed = devFreeStitches() || changed;
   return changed;
 }
 
@@ -92288,6 +92292,23 @@ function devRootKey() {
   const p = Save.profile;
   if (!p || p.keyEver) return false;
   p.keyEver = true;
+  Save.writeLocal(); Save.flush();
+  return true;
+}
+
+/* STITCHES, freed by hand ('stitches'): the five pieces back, so its slot
+   is drawn whole, and the pilot open, as if its room's boss had fallen
+   (stFelled). Only those two, the same pair unlock-all writes for it, so the
+   rest of the save is the player's own. Additive and written only on a
+   change, like devUnlockAll; nothing here ever takes it back. */
+function devFreeStitches() {
+  const p = Save.profile;
+  if (!p) return false;
+  const have = (Array.isArray(p.stPieces) ? p.stPieces : []).filter(n => Number.isInteger(n) && n >= 0 && n < 5);
+  if (p.stitches && [0, 1, 2, 3, 4].every(n => have.includes(n))) return false;
+  p.stPieces = [...new Set([...have, 0, 1, 2, 3, 4])].sort((a, b) => a - b);
+  p.stitches = true;
+  try { Tales.sync(false); } catch (e) { /* not ready: the next load opens its pages */ }
   Save.writeLocal(); Save.flush();
   return true;
 }

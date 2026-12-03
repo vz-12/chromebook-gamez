@@ -149,5 +149,27 @@ for (const k of ['b:unwritten', 'b:amalgam', 'b:root', 'b:founder', 'b:onepointo
 }
 run('stWear(-1)');
 
+console.log('freed by hand');
+// the 'stitches' perk: every piece and the pilot, and nothing else of the save
+{
+  const r = JSON.parse(run(`(() => {
+    const p = Save.profile, keep = Save.profile.awards;
+    p.stitches = false; p.stPieces = [1, 1, 7, 'x']; p.planetarium = false; p.trueEnd = false;
+    const shut = charOpen(CHARS.find(c => c.id === 'stitches'));
+    p.awards = Awards.clean([{ perk: 'stitches', via: 'account' }]);
+    const kept = p.awards.map(a => a.perk);
+    const first = devPerksApply();
+    const open = charOpen(CHARS.find(c => c.id === 'stitches'));
+    const out = { shut, kept, first, open, pieces: p.stPieces, again: devPerksApply(),
+                  planetarium: p.planetarium, trueEnd: p.trueEnd };
+    p.awards = keep;
+    return JSON.stringify(out);
+  })()`));
+  ok(!r.shut && r.kept.includes('stitches'), 'the perk is one the game keeps', r);
+  ok(r.first && r.open && JSON.stringify(r.pieces) === '[0,1,2,3,4]', 'STITCHES flies, every piece back', r);
+  ok(r.again === false, 'given twice, written once', r);
+  ok(r.planetarium === false && r.trueEnd === false, 'nothing else unlock-all would open', r);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
