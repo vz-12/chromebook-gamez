@@ -71,6 +71,7 @@ const HARNESS = `(() => {
   const STEP = 1 / 60;
   Save.profile.gfxSeen = GFX_VER;
   if (typeof RUSH_PEAK !== 'undefined') Save.profile.rushBest = RUSH_PEAK;   // THE VAGRANT unlocked
+  Save.profile.stitches = true;                                              // and STITCHES freed
   const SAVE0 = JSON.stringify(Save.profile), FX0 = JSON.stringify(FXO);
   const restore = () => { const o = JSON.parse(SAVE0); for (const k of Object.keys(Save.profile)) delete Save.profile[k]; Object.assign(Save.profile, o); Codex.load(); };   // the codex too: runs write sightings into it
   const r = v => typeof v === 'number' ? (Number.isFinite(v) ? +v.toPrecision(12) : String(v)) : (v === undefined ? null : v);
@@ -147,6 +148,8 @@ const HARNESS = `(() => {
         else if (P.charId === 'melee' && !(P.roninT > 0)) roninFire(false);
         else if (P.charId === 'runner') { P.imGraze = IM_MAX; press.push('f'); }   // IMAGO
       }
+      // STITCHES: a new shape every two and a half seconds, and now and then one back
+      if (P.charId === 'stitches' && k % 150 === 70) press.push(k % 1050 === 70 ? 'r' : 'e');
       // RONIN's V: low enough for it to light (the cycle of presses below then takes it), and now and
       // then a grave one blow from breaking
       if (P.charId === 'melee' && P.roninT > 0 && k % 900 === 300) P.hp = Math.min(P.hp, P.maxHp * 0.25);
@@ -300,6 +303,9 @@ const S = [
   { name: 'imago',      char: 'runner', seed: 123, steps: 18000, kit: true },   // IMAGO in a run: GRAZE, [F], Z's bombs, X, C's guns, V's growths
   { name: 'ember',      char: 'ember',  seed: 102, steps: 18000, kit: true },
   { name: 'hacker',     char: 'hacker', seed: 103, steps: 18000, kit: true },
+  // STITCHES: every shape known from the start and taken in turn, the ones that run their own script and the kits
+  { name: 'stitches',   char: 'stitches', seed: 134, steps: 18000, kit: true,
+    starter: "P.stForms = [...Object.keys(ETYPE).filter(k => k !== 'boss'), ...Object.keys(BOSSES).map(b => 'b:' + b)]" },
   { name: 'vagrant',    char: 'melee',  seed: 104, steps: 18000, kit: true },
   { name: 'rush',       char: 'ember',  seed: 105, steps: 36000, kit: true, starter: 'startRush()' },
   { name: 'keeper',     char: 'runner', seed: 106, steps: 7200,  starter: 'startKeeperFight()' },
