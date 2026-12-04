@@ -79,7 +79,11 @@ run(`P.stForms = ${JSON.stringify(forms)};`);
 const quiet = new Set(['lastseen', 'b:curator']);   // a decoy; a boss whose first move is slow to come round
 for (let i = 0; i < forms.length; i++) {
   const k = forms[i];
-  run(`__errs.length = 0; state = 'play'; wave = 3; betweenWaves = 1e9; spawnBudget = 0;
+  /* Each shape on a stream of its own, seeded from its name: a shape's result
+     never depends on how many shapes came before it (adding THE FIRST SNOW's
+     six once shifted two bosses' rolls over the line). */
+  const seed = [...k].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+  run(`simRngState = ${seed}; __errs.length = 0; state = 'play'; wave = 3; betweenWaves = 1e9; spawnBudget = 0;
        enemies = enemies.filter(e => e.stitch && !e.dead); ebullets.length = 0; bullets.length = 0; hazards.length = 0; mortars.length = 0;
        P.x = WORLD.w / 2; P.y = WORLD.h / 2; P.hp = P.maxHp; stWear(${i});
        { const t = spawnEnemy('brute', P.x + 240, P.y); t.hp = t.maxHp = 1e6; t.spd = 0; t.dmg = 0; t.cd = 1e9; globalThis.__t = t;

@@ -1,0 +1,31 @@
+# THE FIRST SNOW — art hooks
+
+The winter event's logic is in `index.html` (search `THE FIRST SNOW`). Everything it draws goes through an `fsArt*` function with a plain stand-in. Write a function with the same name in an art drop and it replaces the stand-in; the logic never draws anything else.
+
+| Hook | Where it draws | What it gets | Return |
+| --- | --- | --- | --- |
+| `fsArtBody(e, ea)` | world space, each horde body, every frame | the body `e` (below), its alpha `ea` | `true` = drawn (the stand-in returns true) |
+| `fsArtFloor(t)` | world, under everything: the snow on a room's floor | `t` = uiTime | — |
+| `fsArtTree(x, y, t)` | world, under: THE TWELVE DAYS' pear tree, at the arena's centre | its foot | — |
+| `fsArtRing(R, t)` | world, over the bodies: a golden ring of fire closing in | `R` = `{ x, y, r, gap, t }`; the gap is `FS_RING_GAP` wide, centred on `gap` | — |
+| `fsArtLights(t)` | world, over: lights along the arena's walls | — | — |
+| `fsArtSnow(t, menu)` | screen (CSS px): snow falling over the run, and over the menu when `menu` | — | — |
+| `fsArtDoor(r, hover)` | the menu's door, bottom right | its rect, and whether the mouse is on it | `true` = drawn (else the stand-in) |
+| `fsArtMenu(t)` | over the menu, under the door: the strung lights, the iced logo, the aurora | — | — |
+
+## A horde body, `e`
+
+- `e.type`: `puff`, `leaper`, `prowler`, `crawler`, `mauler` (the film's BRUTE), `stalker`.
+- Always: `x, y, r, ang, col` (its blue), `hp, maxHp, flash, elite, t` (seconds alive), `state`.
+- `puff`: `fsNest` (a nest: big, still, laying), `fsCling` (riding the hull), `fsHop` (1 at a hop, falling to 0), `fsStun`.
+- `leaper`: `state` 1 = the crouch, 2 = in the air, 3 = landed and stunned; `fsZ` = height above the floor while in the air (draw the shadow at `x, y`, the body `fsZ` higher).
+- `prowler`: `state` 0 circling, 1 low, about to pounce, 2 the pounce, 3 sliding, open, 4 holding the hull down; `fsRage` once its mate is dead.
+- `crawler`: `wob` (its skitter's clock), `fsCalls` (a calling one).
+- `mauler`: `state` 1 the wind-up, 2 the charge.
+- `stalker`: `fsArm` 0 to 1, how far the reaching arm is out; `state` 3 = reeling; `fsPartridge` = day one's, under the pear tree.
+
+## The rest
+
+- The film is `first-snow.mp4` beside index.html: the 720p copy (17.4 MB) of THE FIRST SNOW. The 1080p master is over Cloudflare's 25 MiB limit for one file.
+- `CUR` holds the currency's name, symbol and colour (a placeholder, GLINT, until it is named).
+- Test it locally: `npm run dev -- --var SNOW_ANYTIME:1`, then open `http://localhost:8787/?snow=1` (localhost only: forces the event on).

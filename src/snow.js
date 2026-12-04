@@ -106,7 +106,9 @@ export const snowPlausible = r =>
 function daysOf(ev, upTo) {
   const out = [];
   const end = upTo < ev.to ? upTo : ev.to;
-  for (let t = Date.parse(ev.from + 'T00:00:00Z'); ; t += 864e5) {
+  // a local test with the window lifted (SNOW_ANYTIME) before the first day still counts its own day
+  const from = anytime() && upTo < ev.from ? upTo : ev.from;
+  for (let t = Date.parse(from + 'T00:00:00Z'); ; t += 864e5) {
     const d = utcDay(t);
     if (d > end) break;
     out.push(d);

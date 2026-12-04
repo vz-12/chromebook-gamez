@@ -308,6 +308,8 @@ const S = [
     starter: "P.stForms = [...Object.keys(ETYPE).filter(k => k !== 'boss'), ...Object.keys(BOSSES).map(b => 'b:' + b)]" },
   { name: 'vagrant',    char: 'melee',  seed: 104, steps: 18000, kit: true },
   { name: 'rush',       char: 'ember',  seed: 105, steps: 36000, kit: true, starter: 'startRush()' },
+  // THE FIRST SNOW: THE TWELVE DAYS, its days, the horde, the golden rings, a prowler's hold (forced on: the event has dates)
+  { name: 'snow',       char: 'runner', seed: 135, steps: 14400, starter: 'FS.force = true; startSnow()' },
   { name: 'keeper',     char: 'runner', seed: 106, steps: 7200,  starter: 'startKeeperFight()' },
   // THE UNWRITTEN from IT CLOSES, so every beat is on the page (the ink, the seam, the tears, the draft,
   // the rush), and from the start again each time it rewinds
