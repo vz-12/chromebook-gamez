@@ -1,0 +1,115 @@
+/* ===========================================================================
+   GET /api/wallet — the currency: what a profile, or an account, holds.
+
+   VOIDRUNNER's first currency that lasts between runs (introduced with THE
+   FIRST SNOW, December 2026). It will pay for a cosmetics shop with rotating
+   stock and a modification shop for the hulls; neither is built yet. Its
+   name is the game's (CUR in index.html): this file only knows amounts.
+
+   ONLY THE SERVER WRITES IT. Every payment is a row here, and a balance is
+   the sum of its rows. The game reads the balance and never adds to it, so
+   nothing in a save, in localStorage or in a hand-written request can make
+   any. There is no POST: payments are made by the Worker's own code (pay(),
+   from snow.js and its cron) and by hand (`npm run pay`).
+
+   ONE ROW PER REASON. A reason ('first-snow-2026:run') pays a profile once,
+   and once across an account: pay() is given the account's other profiles
+   and pays nobody who already holds that reason. So a payout can be run
+   twice, by a retry, a second cron or a second device, and pays once.
+
+   PIDS, AND ACCOUNTS. Every payment is addressed to a pid, the way podiums,
+   grants and the vigil are. An account's balance adds up all its profiles
+   (account_pids), so what a profile earned before it signed in is the
+   account's as soon as it does, on every device.
+
+   EARNED AND PAID. Every row says how it came: 'earned' in the game, or
+   'paid' — bought with money, through an exchange that does not exist yet.
+   Kept apart from the first row on, so that paid currency can be refunded or
+   taken back on a chargeback without touching what was earned.
+
+   SPENDING is not built. It will be a negative row written in the same batch
+   as the grant it buys, and refused when the balance would go below zero.
+   ========================================================================= */
+import { sessionOf, accountPids } from './auth.js';
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS wallet (
+     pid     TEXT    NOT NULL,      -- the profile paid
+     reason  TEXT    NOT NULL,      -- what for: once per reason, per profile and per account
+     amount  INTEGER NOT NULL,      -- paid in (spending, later: negative)
+     kind    TEXT    NOT NULL,      -- 'earned' | 'paid' (bought with money)
+     note    TEXT,                  -- the line the game's history shows
+     at      INTEGER NOT NULL,
+     PRIMARY KEY (pid, reason))`,
+  `CREATE INDEX IF NOT EXISTS wallet_at ON wallet (pid, at)`
+];
+// the same, for scripts/pay.mjs to put ahead of its own SQL: one line each, comments out
+export const WALLET_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';').join('\n');
+
+let ready = null;
+export function ensureWallet(db) {
+  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
+  return ready;
+}
+
+export const KINDS = ['earned', 'paid'];
+export const isPid = v => typeof v === 'string' && /^[0-9a-f]{16,64}$/.test(v);
+export const REASON = /^[a-z0-9][a-z0-9:._-]{0,79}$/;
+const HISTORY = 20;              // rows the game is shown
+const MAX_PAY = 1000000;         // no one payment is ever this large
+
+const reply = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+/* Pays `amount` to `pid` for `reason`, once. True when this call paid it,
+   false when the profile, or any of `others` (the rest of its account), had
+   already been paid for that reason. One statement, so two payouts racing
+   for the same reason cannot both land. */
+export async function pay(db, pid, amount, reason, { kind = 'earned', note = '', others = [] } = {}) {
+  if (!isPid(pid) || typeof reason !== 'string' || !REASON.test(reason) || !Number.isInteger(amount) ||
+      amount <= 0 || amount > MAX_PAY || !KINDS.includes(kind)) throw new Error('bad payment');
+  await ensureWallet(db);
+  const all = [...new Set([pid, ...others.filter(isPid)])];
+  const marks = all.map((_, i) => '?' + (i + 7)).join(', ');
+  const r = await db.prepare(
+    `INSERT OR IGNORE INTO wallet (pid, reason, amount, kind, note, at)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6
+     WHERE NOT EXISTS (SELECT 1 FROM wallet WHERE reason = ?2 AND pid IN (${marks}))`)
+    .bind(pid, reason, amount, kind, String(note || '').slice(0, 80), Date.now(), ...all).run();
+  return !!(r && r.meta && r.meta.changes);
+}
+
+/* What these profiles hold together: the balance, its earned and paid
+   shares, and the latest rows. */
+export async function walletOf(db, pids) {
+  const list = [...new Set(pids.filter(isPid))].slice(0, 200);
+  if (!list.length) return { balance: 0, earned: 0, paid: 0, rows: [] };
+  await ensureWallet(db);
+  const marks = list.map((_, i) => '?' + (i + 1)).join(', ');
+  const sums = await db.prepare(`SELECT kind, SUM(amount) AS n FROM wallet WHERE pid IN (${marks}) GROUP BY kind`)
+    .bind(...list).all();
+  const by = {};
+  for (const r of (sums && sums.results) || []) by[r.kind] = Number(r.n) || 0;
+  const rows = await db.prepare(
+    `SELECT reason, amount, kind, note, at FROM wallet WHERE pid IN (${marks}) ORDER BY at DESC LIMIT ${HISTORY}`)
+    .bind(...list).all();
+  const earned = by.earned || 0, paid = by.paid || 0;
+  return { balance: earned + paid, earned, paid,
+           rows: ((rows && rows.results) || []).map(r => ({ reason: r.reason, amount: r.amount, kind: r.kind,
+                                                           note: r.note || '', at: r.at })) };
+}
+
+/* The profile asking, and, signed in, every profile of its account. */
+export async function pidsOf(req, env, pid) {
+  const s = await sessionOf(req, env, { peek: true }).catch(() => null);
+  const mine = s ? await accountPids(env.DB, s.account.id).catch(() => []) : [];
+  return { account: s ? s.account : null, pids: [...new Set([...(isPid(pid) ? [pid] : []), ...mine])] };
+}
+
+export default async function wallet(req, env) {
+  if (req.method !== 'GET') return reply({ error: 'the wallet is paid by the game, never by a request' }, 405);
+  const pid = new URL(req.url).searchParams.get('pid');
+  const who = await pidsOf(req, env, pid);
+  if (!who.pids.length) return reply({ error: 'bad pid' }, 400);
+  return reply(await walletOf(env.DB, who.pids));
+}

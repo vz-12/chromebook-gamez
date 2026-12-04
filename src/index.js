@@ -28,10 +28,15 @@
                         down, and an admin told (felled.js)
      /api/survey        the menu's QUICK SURVEY: its questions, the answers, and
                         the results for an admin (survey.js, survey-bank.js)
+     /api/wallet        the currency: what a profile or account holds, read only;
+                        only the Worker pays it (wallet.js)
+     /api/snow          THE FIRST SNOW's two sides: join one, file a TWELVE DAYS
+                        run, read the standings (snow.js)
 
    Two cron triggers (wrangler.jsonc): once a day, closing a finished season
-   whether or not anybody is playing (season-close.js) and sweeping out
-   expired sign-ins (auth.js); and every 15 minutes,
+   whether or not anybody is playing (season-close.js), sweeping out
+   expired sign-ins (auth.js) and filing a finished event's verdict, its
+   winners paid (snow.js); and every 15 minutes,
    merging in the old Netlify leaderboard store (sync.js) and then folding
    the boards into their rows (boards.js).
    ========================================================================= */
@@ -48,6 +53,8 @@ import parts from './parts.js';
 import patreon from './patreon.js';
 import felled from './felled.js';
 import survey from './survey.js';
+import wallet from './wallet.js';
+import snow, { snowVerdicts } from './snow.js';
 import boards, { foldBoards } from './boards.js';
 import { pruneAuth } from './auth.js';
 import seasonClose from './season-close.js';
@@ -66,7 +73,8 @@ const ROUTES = { '/api/leaderboard': leaderboard, '/api/room': room, '/api/turn'
                  '/api/account': account, '/api/account/save': account, '/api/account/look': looks,
                  '/api/boards': boards, '/api/vault': vault, '/api/tales': tales, '/api/live': live, '/api/film': film,
                  '/api/parts': parts, '/api/patreon': patreon, '/api/patreon/link': patreon, '/api/patreon/back': patreon,
-                 '/api/patreon/hook': patreon, '/api/felled': felled, '/api/survey': survey };
+                 '/api/patreon/hook': patreon, '/api/felled': felled, '/api/survey': survey,
+                 '/api/wallet': wallet, '/api/snow': snow };
 
 export default {
   async fetch(req, env, ctx) {
@@ -92,6 +100,7 @@ export default {
     if (event.cron === SEASON_CLOSE_CRON) {
       ctx.waitUntil(seasonClose(env));
       ctx.waitUntil(pruneAuth(env).catch(e => console.error('pruneAuth', e && e.stack || e)));
+      ctx.waitUntil(snowVerdicts(env).catch(e => console.error('snowVerdicts', e && e.stack || e)));
     } else {
       ctx.waitUntil(syncFromNetlify(env).catch(e => console.error('sync', e && e.stack || e))
         .then(() => foldBoards(env)).catch(e => console.error('foldBoards', e && e.stack || e)));
