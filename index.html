@@ -1702,6 +1702,7 @@ addEventListener('keydown', e => {
   if (Parts.on) { e.preventDefault(); Parts.key(e); return; }   // THE PARTS: its keys are its own
   // the account panel is a form over the canvas: its keys are its own (ACCOUNTS)
   if (AcctUI.on) { if (e.key === 'Escape') AcctUI.close(); return; }
+  if (Bug.on) { if (e.key === 'Escape') Bug.close(); return; }      // and so is REPORT A BUG's (BUG REPORTS)
   if (Show.on) { Show.key(e); return; }                              // THE SHOWING's theater has the screen, and its keys
   if (Door.up()) return;                                             // THE DOOR's card has the menu: nothing gets past it
   if (state === 'name') { nameKey(e); return; }
@@ -43511,6 +43512,7 @@ function ui(act, i) {
 }
 function handleKey(k) {
   if (state === 'pvp') return;            // PvP mode's own screen takes no keys of the game's
+  if (Bug.on) return;                     // REPORT A BUG's form is up: a pad's buttons reach nothing under it (BUG REPORTS)
   if (state === 'opolock') { OpoLock.focus(); return; }   // ONE POINT OH: the keys are the first build's, in its frame
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.key(k); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;   // and a lost fight is no run to start again: the lock takes it back
@@ -43704,6 +43706,7 @@ function handleKey(k) {
   }
   if (state === 'pause' && k === 'x') { openCodex('pause'); return; }
   if (state === 'pause' && k === 's') { openSettings('pause'); return; }
+  if (state === 'pause' && k === 'b') { Bug.open('pause'); return; }   // REPORT A BUG (BUG REPORTS)
   if (state === 'pause' && k === 'o' && assist) { ui('assistOff'); return; }   // FIRST FLIGHT: on your own from here
   if (state === 'gfx') {
     if (uiArm > 0) return;
@@ -43833,6 +43836,7 @@ function quitToMenu() {
 
 function handleClick() {
   if (state === 'pvp') return;            // nor clicks
+  if (Bug.on) return;                     // nor under REPORT A BUG's form
   if (state === 'opolock') { OpoLock.focus(); return; }   // nor in ONE POINT OH's lock
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.click(mouse.x, mouse.y); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;
@@ -43871,6 +43875,7 @@ function handleClick() {
     if (stCallUp()) { stCallClick(); return; }     // STITCHES
     if (Felled.click()) return;            // an admin's: a tyrant fallen, its card and its list (FELLED)
     if (Survey.cardClick()) return;        // a survey on offer, and an admin's results (SURVEYS)
+    if (Bug.cardClick()) return;           // an admin's bug reports (BUG REPORTS)
     if (hlHatchUp() && inRect(mouse.x, mouse.y, hlHatchRect())) { hlOpenVigil(); return; }
     if (Save.profile.outsiderIn && inRect(mouse.x, mouse.y, menuHoleRect())) { enterHub(); return; }
     if (inRect(mouse.x, mouse.y, menuLanRect())) { openLan(); return; }
@@ -43929,6 +43934,7 @@ function handleClick() {
   if (state === 'pause') {
     if (inRect(mouse.x, mouse.y, pauseSetRect())) { openSettings('pause'); return; }
     if (inRect(mouse.x, mouse.y, pauseCodexRect())) { openCodex('pause'); return; }
+    if (inRect(mouse.x, mouse.y, pauseBugRect())) { Bug.open('pause'); return; }   // BUG REPORTS
     if (inRect(mouse.x, mouse.y, pauseMenuRect())) {   // twice: the first only asks (drawPause)
       if (pauseQuitArm > 0) { pauseQuitArm = 0; handleKey('m'); } else pauseQuitArm = 2.5;
       return;
@@ -44306,6 +44312,7 @@ function frame(now) {
     // 40-minute run to one exception is never the right trade.
     frameErrors++;
     if (frameErrors <= 5) console.error('VOIDRUNNER frame error:', err);
+    if (frameErrors <= 20) { try { Bug.err('frame', err); } catch (e) {} }   // kept for a bug report (BUG REPORTS)
     acc = 0;
     /* and whatever the draw had saved and not restored is let go of, so the
        canvas state it was in the middle of (a blend, a clip, a transform) is
@@ -81798,6 +81805,7 @@ function drawPause() {
   ctx.fillText('this run is saved to your record before you leave', W / 2, mr.y + mr.h + 16);
   if (pauseQuitArm > 0) pauseQuitArm -= lastDT;
   drawPauseAssist();     // FIRST FLIGHT: the way to turn it off
+  drawPauseBug();        // REPORT A BUG, at the foot (BUG REPORTS)
 }
 
 /* The run report. Every line here is optional — a challenge win, a reward, a
@@ -82515,6 +82523,7 @@ function renderMenu() {
   drawMenuLab();        // an admin's: the way into the lab
   drawMenuFelled();     // and under it, a tyrant fallen (FELLED)
   drawMenuSurveys();    // a survey on offer, and an admin's results (SURVEYS)
+  drawMenuBugs();       // an admin's bug reports, and reports waiting to be sent (BUG REPORTS)
   drawSign();           // a fight to come, on air, or shown: THE SIGN, in the sky over the logo (ON AIR)
   /* He comes through once. The flag is spent when the break-in finishes,
      not when it starts, so quitting halfway does not lose it. */
@@ -86392,7 +86401,7 @@ function closeSettings() {
 }
 
 const SET_ROWS = 6;                      // volume, music, effects, sensitivity, autofire, screen shake
-const SET_N = SET_ROWS + 4;              // and the three doors, and DONE
+const SET_N = SET_ROWS + 5;              // and the four doors, and DONE
 function settingsRects() {
   const w = Math.min(520, W - 56), x = (W - w) / 2, gap = 9;
   // six rows and the doors fit a Chromebook's browser window (about 630 tall): the rows give first
@@ -86404,9 +86413,11 @@ function settingsRects() {
   const by = top + 64 + SET_ROWS * (rowH + gap) + 8;
   return { x, w, top, rowH, rows,
     gfx:  { x, y: by, w, h: 40, i: SET_ROWS },
-    log:  { x, y: by + 46, w, h: 40, i: SET_ROWS + 1 },
-    skin: { x, y: by + 92, w, h: 40, i: SET_ROWS + 2 },
-    done: { x: x + w / 2 - 92, y: by + 142, w: 184, h: 40, i: SET_ROWS + 3 } };
+    // WHAT CHANGED and REPORT A BUG share a row, so the panel is no taller (BUG REPORTS)
+    log:  { x, y: by + 46, w: (w - 8) / 2, h: 40, i: SET_ROWS + 1 },
+    bug:  { x: x + (w + 8) / 2, y: by + 46, w: (w - 8) / 2, h: 40, i: SET_ROWS + 2 },
+    skin: { x, y: by + 92, w, h: 40, i: SET_ROWS + 3 },
+    done: { x: x + w / 2 - 92, y: by + 142, w: 184, h: 40, i: SET_ROWS + 4 } };
 }
 
 /* The sensitivity slider. Its own rect and its own drag, so it and the volume
@@ -86590,6 +86601,22 @@ function drawSettings() {
                lb.x + lb.w - 16, lb.y + lb.h / 2);
   ctx.textAlign = 'center';
 
+  /* --- report a bug: beside it, on the same row (BUG REPORTS) --- */
+  const bb = g.bug, bbh = inRect(mouse.x, mouse.y, bb) || setSel === bb.i;
+  ctx.fillStyle = bbh ? 'rgba(251,146,60,0.16)' : 'rgba(255,255,255,0.05)';
+  roundRect(bb.x, bb.y, bb.w, bb.h, 7); ctx.fill();
+  ctx.strokeStyle = rgba(BUG_COL, bbh ? 0.7 : 0.28); ctx.lineWidth = 1.4;
+  roundRect(bb.x, bb.y, bb.w, bb.h, 7); ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.font = "700 13px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = bbh ? '#e2e8f0' : '#94a3b8';
+  ctx.fillText('REPORT A BUG', bb.x + 16, bb.y + bb.h / 2);
+  ctx.textAlign = 'right';
+  ctx.font = "600 11px 'JetBrains Mono', ui-monospace, monospace";
+  ctx.fillStyle = bbh ? BUG_COL : '#64748b';
+  ctx.fillText('\u2197', bb.x + bb.w - 16, bb.y + bb.h / 2);
+  ctx.textAlign = 'center';
+
   /* --- skins: cosmetic, and the panel says exactly how cosmetic --- */
   const sb = g.skin, sbh = inRect(mouse.x, mouse.y, sb) || setSel === sb.i;
   ctx.fillStyle = sbh ? 'rgba(103,232,249,0.16)' : 'rgba(255,255,255,0.05)';
@@ -86629,7 +86656,8 @@ function settingsKey(k) {
   if (k === 's' || k === 'escape' || k === 'enter') {
     if (k === 'enter' && setSel === SET_ROWS)     { openGfx('settings'); return; }
     if (k === 'enter' && setSel === SET_ROWS + 1) { openLog('settings'); return; }
-    if (k === 'enter' && setSel === SET_ROWS + 2) { openSkins('settings'); return; }
+    if (k === 'enter' && setSel === SET_ROWS + 2) { Bug.open('settings'); return; }   // BUG REPORTS
+    if (k === 'enter' && setSel === SET_ROWS + 3) { openSkins('settings'); return; }
     closeSettings(); return;
   }
   if (k === 'arrowdown') { setSel = (setSel + 1) % SET_N; Audio_.select(); return; }
@@ -86657,6 +86685,7 @@ function settingsClick() {
   }
   if (inRect(mouse.x, mouse.y, g.gfx))  { openGfx('settings'); return; }
   if (inRect(mouse.x, mouse.y, g.log))  { openLog('settings'); return; }
+  if (inRect(mouse.x, mouse.y, g.bug))  { Bug.open('settings'); return; }   // BUG REPORTS
   if (inRect(mouse.x, mouse.y, g.skin)) { openSkins('settings'); return; }
   if (inRect(mouse.x, mouse.y, g.done)) { closeSettings(); return; }
 }
@@ -97694,10 +97723,11 @@ const Survey = {
 };
 
 /* The left column, under CODEX: an admin's LAB, a tyrant felled, then these
-   two, each taking the next place down that is free. */
+   two, each taking the next place down that is free (an admin's BUG REPORTS,
+   menuBugsRect, sits between them). */
 function menuSurveyResultsRect() { return { x: 18, y: 454 + (felledUp() ? 40 : 0), w: 176, h: 34 }; }
 function menuSurveyRect() {
-  return { x: 18, y: labDoorUp() ? menuSurveyResultsRect().y + 40 : 414, w: 176, h: 34 };
+  return { x: 18, y: labDoorUp() ? menuSurveyResultsRect().y + 80 : 414, w: 176, h: 34 };
 }
 
 function drawMenuSurveys() {
@@ -97973,6 +98003,379 @@ function drawSurvey() {
   ctx.textBaseline = 'alphabetic';
 }
 /* ================================ end of SURVEYS ================================ */
+
+/* ===========================================================================
+   BUG REPORTS: a player says what went wrong, from the game itself
+   (src/bug.js; the reports at /bugs/ and `npm run bugs`)
+
+   REPORT A BUG is on the pause screen ([B], or its button) and in SETTINGS,
+   beside WHAT CHANGED, so it can be reached from a run or from the menu. It
+   is a form over the canvas, as the account panel is (ACCOUNTS): what kind
+   of bug, and what happened, in the player's own words. SEND files it with
+   where the game was (bugCtx: the screen, the run or the last one, its
+   seed), what it runs on, and the page's last few script errors (Bug.errs,
+   caught as they happen, the frame loop's included). Nothing in it names
+   the player; the form asks them not to write anything personal.
+
+   A report that cannot get through waits in this browser (BUG_OUT_KEY) and
+   goes again from the menu, a minute apart, as the surveys' answers do;
+   each has an id of its own, so one sent twice is kept once.
+
+   An admin's menu (the 'dev' perk) has BUG REPORTS under SURVEY RESULTS:
+   how many are open, and the way to /bugs/, where they are read and marked
+   off. Nothing here touches a run: no roll, nothing a snapshot carries (Bug
+   is SNAP_LOCAL_OBJS').
+   ========================================================================= */
+const BUG_URL = '/api/bug';
+const BUG_OUT_KEY = 'voidrunner_bug_out_v1';    // reports waiting to be sent
+const BUG_RETRY = 60 * 1000;          // ms between tries of reports that did not get through
+const BUG_TRIES = 8;                  // and how many before they are let go
+const BUG_COUNT_ASK = 10 * 60 * 1000; // ms between an admin's menu asking how many are open
+const BUG_TEXT_MIN = 4, BUG_TEXT_MAX = 1000;   // as src/bug.js keeps them
+const BUG_COL = '#fb923c';
+// what a report can be about (KINDS in src/bug.js), as the form offers them
+const BUG_KINDS = [['crash', 'CRASHED / FROZE'], ['stuck', 'STUCK / CAN\'T GO ON'], ['gameplay', 'GAMEPLAY / BALANCE'],
+                   ['visual', 'LOOKS WRONG'], ['sound', 'SOUND / MUSIC'], ['controls', 'CONTROLS'],
+                   ['save', 'SAVE / ACCOUNT'], ['other', 'SOMETHING ELSE']];
+
+/* Where the game is, for a report: the screen, and the run being flown (or,
+   off a run, the last one), what it runs on, and the errors caught. */
+function bugCtx(from) {
+  const L = lastStats;
+  const inRun = from === 'pause' || state === 'play' || state === 'pause' || (state === 'settings' && setFrom === 'pause');
+  const c = { screen: String(from || state || '').replace(/[^a-z]/g, '').slice(0, 16), run: '',
+              ver: String(GAME_VER), beta: !!BETA, device: Pad.active ? 'pad' : isTouch ? 'touch' : 'mouse',
+              size: Math.round(innerWidth) + 'x' + Math.round(innerHeight) + '@' + (Math.round((devicePixelRatio || 1) * 100) / 100),
+              fps: Math.round(fpsAvg) || 0, errors: Bug.errs.slice(-8) };
+  try { c.browser = String(navigator.userAgent || '').slice(0, 200); } catch (e) {}
+  try { let on = 0; for (const r of FX_ROWS) if (FXO[r.k]) on++; c.fx = on + '/' + FX_ROWS.length + ' effects'; } catch (e) {}
+  const mine = (() => { try { return coopMine(); } catch (e) { return P; } })();
+  if (inRun && !PVP) {
+    let boss = '';
+    for (const o of enemies)
+      if (o && !o.dead && o.type === 'boss' && !o.hacked && !o.shadow && o.boss && BOSSES[o.boss]) { boss = String(BOSSES[o.boss].name || ''); break; }
+    Object.assign(c, {
+      run: 'now', pilot: String((mine && mine.charId) || ''),
+      mode: freeRun ? 'freeplay' : Chal.on ? (Chal.on.rush ? 'rush' : Chal.on.daily ? 'daily' : Chal.on.hl ? 'event' : 'chal') : 'run',
+      sector: String((stage && stage.name) || '').slice(0, 40), boss: boss.slice(0, 40), wave: wave | 0,
+      level: (mine && mine.level) | 0, score: Math.max(0, Math.round(Number(score) || 0)), time: Math.round(Number(elapsed) || 0),
+      kills: (mine && mine.kills) | 0, seed: simSeed >>> 0, coop: !!(MP.on || LS.on || netLive()),
+      hard: !!(Save.profile && Save.profile.hardened)
+    });
+  } else if (L && !PVP) {
+    Object.assign(c, {
+      run: 'last', pilot: String((mine && mine.charId) || ''),
+      mode: L.freeplay ? 'freeplay' : L.rush ? 'rush' : L.daily ? 'daily' : L.chal ? (L.chal.hl ? 'event' : 'chal') : 'run',
+      sector: String(L.sector || '').slice(0, 40), wave: L.wave | 0, loop: L.loop | 0, level: L.level | 0,
+      score: Math.max(0, Math.round(Number(L.score) || 0)), time: Math.round(Number(L.time) || 0), kills: L.kills | 0,
+      died: state === 'dead'
+    });
+  }
+  return c;
+}
+
+const Bug = {
+  on: false, el: null, from: '', busy: false, view: '',
+  out: [], loaded: false, sending: false, tried: 0,
+  errs: [],                                  // the page's last few script errors, as lines
+  open_: null, week: null, countAsked: 0, countAsking: false,   // an admin's: open reports, and this week's
+
+  // a script error, kept for the next report: the last eight, each a line
+  err(where, e) {
+    try {
+      const msg = e && (e.stack || e.message) ? String(e.stack || e.message) : String(e);
+      const t = new Date(), hh = n => String(n).padStart(2, '0');
+      Bug.errs.push(hh(t.getHours()) + ':' + hh(t.getMinutes()) + ':' + hh(t.getSeconds()) + ' ' + where + ': ' +
+                    msg.replace(/\s+/g, ' ').slice(0, 280));
+      if (Bug.errs.length > 8) Bug.errs.splice(0, Bug.errs.length - 8);
+    } catch (x) {}
+  },
+
+  /* A report, kept here at once and sent: what kind, what was written, and
+     where the game was. The returned entry is told how it went (id: kept, as
+     that number; full: over today's limit; bad: refused). */
+  file(kind, text, ctx) {
+    const rep = { rid: surveyId(), pid: myPid(), kind: BUG_KINDS.some(k => k[0] === kind) ? kind : 'other',
+                  text: String(text || '').slice(0, BUG_TEXT_MAX), ctx: ctx || bugCtx(Bug.from), tries: 0 };
+    Bug.queue().push(rep);
+    Bug.keep();
+    return rep;
+  },
+
+  // reports that wait: kept in this browser until the Worker has them
+  queue() {
+    if (!Bug.loaded) {
+      Bug.loaded = true;
+      try {
+        const v = JSON.parse(localStorage.getItem(BUG_OUT_KEY) || '[]');
+        if (Array.isArray(v)) Bug.out = v.filter(x => x && typeof x === 'object' && typeof x.rid === 'string').concat(Bug.out);
+      } catch (e) {}
+    }
+    return Bug.out;
+  },
+  keep() {
+    Bug.out = Bug.out.slice(-10);
+    const plain = Bug.out.map(({ rid, pid, kind, text, ctx, tries }) => ({ rid, pid, kind, text, ctx, tries }));
+    try { if (plain.length) localStorage.setItem(BUG_OUT_KEY, JSON.stringify(plain)); else localStorage.removeItem(BUG_OUT_KEY); } catch (e) {}
+  },
+  /* In turn. Kept, over the limit or refused as malformed, it is done;
+     anything else (no network, the server down) waits for the next try,
+     until BUG_TRIES of them. */
+  async send() {
+    if (Bug.sending || !Bug.queue().length) return;
+    Bug.sending = true; Bug.tried = Date.now();
+    try {
+      for (const rep of Bug.out.slice()) {
+        const { rid, pid, kind, text, ctx } = rep;
+        let status = 0, d = null;
+        try {
+          const r = await fetch(BUG_URL, { method: 'POST', cache: 'no-store', credentials: 'same-origin', keepalive: true,
+                                           headers: { 'content-type': 'application/json' },
+                                           body: JSON.stringify({ rid, pid, kind, text, ctx }) });
+          status = r.status;
+          d = await r.json().catch(() => null);
+        } catch (e) { status = 0; }
+        if (!status) break;                                  // no network: everything waits
+        if (status >= 200 && status < 300) rep.id = (d && d.id) | 0 || -1;
+        else if (status === 429) rep.full = true;
+        else if (status === 400) rep.bad = true;
+        if (rep.id || rep.full || rep.bad || (rep.tries = (rep.tries || 0) + 1) >= BUG_TRIES)
+          Bug.out = Bug.out.filter(x => x !== rep);
+      }
+    } finally { Bug.sending = false; Bug.keep(); }
+  },
+
+  // each frame of the menu: reports that wait, and an admin's count
+  tick() {
+    const now = Date.now();
+    if (Bug.queue().length && !Bug.sending && now - Bug.tried > BUG_RETRY) Bug.send();
+    if (labDoorUp() && !Bug.countAsking && now - Bug.countAsked > BUG_COUNT_ASK) Bug.askCount();
+  },
+  async askCount() {
+    Bug.countAsking = true; Bug.countAsked = Date.now();
+    try {
+      const r = await fetch(BUG_URL + '?count=1', { cache: 'no-store', credentials: 'same-origin' });
+      const d = r.ok ? await r.json().catch(() => null) : null;
+      if (d && Number.isFinite(d.open)) { Bug.open_ = d.open; Bug.week = d.week | 0; }
+    } catch (e) {} finally { Bug.countAsking = false; }
+  },
+
+  /* ------------------------------ the form ------------------------------ */
+  build() {
+    const st = document.createElement('style');
+    st.textContent = BUG_CSS;
+    document.head.appendChild(st);
+    const el = document.createElement('div');
+    el.id = 'bugr'; el.hidden = true;
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Report a bug');
+    // typed here is the form's, never the game's
+    for (const t of ['keydown', 'keyup', 'keypress']) el.addEventListener(t, e => {
+      e.stopPropagation();
+      if (t !== 'keydown') return;
+      if (e.key === 'Escape') { e.preventDefault(); Bug.close(); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); Bug.submit(); }
+    });
+    el.addEventListener('mousedown', e => { if (e.target === el) Bug.close(); });
+    el.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('button[data-act]');
+      if (b && !Bug.busy) { if (b.dataset.act === 'close') Bug.close(); else if (b.dataset.act === 'again') Bug.show('form'); }
+    });
+    el.addEventListener('input', () => Bug.counter());
+    el.addEventListener('submit', e => { e.preventDefault(); Bug.submit(); });
+    document.body.appendChild(el);
+    Bug.el = el;
+  },
+  // from: where it was opened ('pause', 'settings'), for the report and for the way back
+  open(from) {
+    if (Bug.on) return;
+    if (!Bug.el) Bug.build();
+    Bug.from = from || state;
+    Bug.ctx = bugCtx(Bug.from);               // where the game was the moment it was asked for
+    Bug.on = true;
+    Bug.el.hidden = false;
+    Bug.show('form');
+    Audio_.select();
+  },
+  close() {
+    if (!Bug.on || Bug.busy) return;
+    Bug.on = false; Bug.view = '';
+    if (Bug.el) { Bug.el.hidden = true; Bug.el.innerHTML = ''; }
+    uiArm = 0.2;
+  },
+  show(view, id) {
+    Bug.view = view;
+    const el = Bug.el, q = sel => el.querySelector(sel) || {};   // {}: a page with no such node (the tests' DOM) writes nowhere
+    if (view === 'sent') {
+      el.innerHTML = '<form novalidate><button type="button" class="x" data-act="close" aria-label="Close">×</button>' +
+        '<h2>THANK YOU</h2><p class="sub big"></p><p class="fine"></p>' +
+        '<button class="go" type="button" data-act="close">BACK TO THE GAME</button>' +
+        '<div class="row"><button type="button" class="link" data-act="again">REPORT SOMETHING ELSE</button></div></form>';
+      q('.sub').textContent = id > 0 ? 'Report #' + id + ' is in. It will be read, and marked off once it is dealt with.'
+        : id === -2 ? 'The game can\'t reach its server right now, so your report is saved here. It will be sent on its own when it can.'
+        : 'Your report is in. It will be read, and marked off once it is dealt with.';
+      q('.fine').textContent = 'Seen it again? Send another, and say what you were doing that time.';
+      return;
+    }
+    el.innerHTML = '<form novalidate><button type="button" class="x" data-act="close" aria-label="Close">×</button>' +
+      '<h2>REPORT A BUG</h2><p class="sub">Something broken, stuck or wrong? Say what happened, and it goes straight to ' +
+      'the people who make the game.</p><fieldset><legend>WHAT KIND OF BUG</legend><div class="kinds"></div></fieldset>' +
+      '<label>WHAT HAPPENED<textarea name="text" rows="5" maxlength="' + BUG_TEXT_MAX + '" spellcheck="true" ' +
+      'placeholder="What were you doing, what went wrong, and what did you expect to happen?"></textarea></label>' +
+      '<div class="cnt"></div><p class="fine"></p><div class="msg" role="status"></div>' +
+      '<button class="go" type="submit">SEND REPORT</button></form>';
+    const box = el.querySelector('.kinds');
+    for (const [k, n] of box ? BUG_KINDS : []) {
+      const l = document.createElement('label');
+      l.className = 'k';
+      l.innerHTML = '<input type="radio" name="kind"><span></span>';
+      l.querySelector('input').value = k;
+      l.querySelector('span').textContent = n;
+      box.appendChild(l);
+    }
+    const c = Bug.ctx || {}, where = [];
+    if (c.run === 'now') where.push('the run you are in (' + [c.sector, c.wave ? 'wave ' + c.wave : ''].filter(Boolean).join(', ') + ')');
+    else if (c.run === 'last') where.push('your last run');
+    q('.fine').textContent = 'Sent with it: ' + (where.length ? where[0] + ', ' : '') +
+      'the game\'s version, your device, browser and screen size, and any errors the game hit. ' +
+      'Please don\'t write your name, email or anything else personal.';
+    Bug.counter();
+    /* Into the box once this key is done: B opens the form on its keydown,
+       and a box focused then would take that same press as a typed "b". */
+    const t = el.querySelector('textarea');
+    if (t && t.focus && !isTouch) setTimeout(() => { if (Bug.on && Bug.view === 'form') t.focus(); }, 0);
+  },
+  counter() {
+    const t = Bug.el && Bug.el.querySelector('textarea'), c = Bug.el && Bug.el.querySelector('.cnt');
+    if (t && c) c.textContent = t.value.length + ' / ' + BUG_TEXT_MAX;
+  },
+  say(msg) {
+    const m = Bug.el && Bug.el.querySelector('.msg');
+    if (m) m.textContent = msg || '';
+  },
+  async submit() {
+    if (!Bug.on || Bug.busy || Bug.view !== 'form') return;
+    const f = Bug.el.querySelector('form');
+    const text = String((f.elements.text && f.elements.text.value) || '').trim();
+    const pick = f.querySelector('input[name=kind]:checked');
+    if (text.length < BUG_TEXT_MIN) { Bug.say('SAY WHAT WENT WRONG FIRST'); return; }
+    Bug.busy = true;
+    for (const b of Bug.el.querySelectorAll('button')) b.disabled = true;
+    Bug.say('SENDING…');
+    const rep = Bug.file(pick ? pick.value : 'other', text, Bug.ctx);
+    try { await Bug.send(); } catch (e) {}
+    Bug.busy = false;
+    if (!Bug.on) return;
+    for (const b of Bug.el.querySelectorAll('button')) b.disabled = false;
+    if (rep.full) { Bug.say('THAT\'S AS MANY REPORTS AS ONE PLAYER CAN SEND TODAY · THANK YOU'); return; }
+    if (rep.bad) { Bug.say('THAT REPORT COULDN\'T BE SENT · SAY A LITTLE MORE AND TRY AGAIN'); return; }
+    Audio_.select();
+    Bug.show('sent', rep.id || -2);
+  },
+
+  /* ---------------------- an admin's door, on the menu ---------------------- */
+  cardClick() {
+    if (labDoorUp() && inRect(mouse.x, mouse.y, menuBugsRect())) {
+      window.open('/bugs/', '_blank', 'noopener');
+      Audio_.select();
+      return true;
+    }
+    return false;
+  }
+};
+// the frame loop's own errors, and the page's, kept for the next report
+try {
+  addEventListener('error', e => Bug.err('error', e && (e.error || (e.message + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')))));
+  addEventListener('unhandledrejection', e => Bug.err('promise', e && e.reason));
+} catch (e) {}
+
+// under SURVEY RESULTS, an admin's only
+function menuBugsRect() { return { x: 18, y: menuSurveyResultsRect().y + 40, w: 176, h: 34 }; }
+function drawMenuBugs() {
+  Bug.tick();
+  if (PVP || !labDoorUp()) return;
+  const r = menuBugsRect(), col = BUG_COL;
+  const hot = !AcctUI.on && !Bug.on && inRect(mouse.x, mouse.y, r);
+  ctx.save();
+  ctx.textAlign = 'left';
+  lanRect(r.x, r.y, r.w, r.h, 8);
+  ctx.fillStyle = hot ? 'rgba(251,146,60,0.14)' : 'rgba(8,13,22,0.72)';
+  ctx.fill();
+  ctx.strokeStyle = rgba(col, hot ? 0.9 : Bug.open_ ? 0.6 : 0.35);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.letterSpacing = '0.08em';
+  ctx.font = "700 11px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.fillStyle = col;
+  ctx.fillText('◆  BUG REPORTS', r.x + 12, r.y + 15);
+  ctx.letterSpacing = '0.1em';
+  ctx.font = "500 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = hot ? '#94a3b8' : Bug.open_ ? '#fdba74' : '#64748b';
+  const n = Bug.open_ === null ? 'WHAT PLAYERS REPORTED' : Bug.open_ + ' OPEN  ·  ' + Bug.week + ' THIS WEEK';
+  ctx.fillText(clipText(n + '  ↗', 30), r.x + 12, r.y + 27);
+  ctx.restore();
+  ctx.textAlign = 'center';
+}
+
+// the pause screen's way in, at its foot
+function pauseBugRect() { return { x: W / 2 - 100, y: H - 48, w: 200, h: 28 }; }
+function drawPauseBug() {
+  const r = pauseBugRect(), hot = inRect(mouse.x, mouse.y, r);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = hot ? 'rgba(251,146,60,0.16)' : 'rgba(255,255,255,0.03)';
+  roundRect(r.x, r.y, r.w, r.h, 7); ctx.fill();
+  ctx.strokeStyle = rgba(BUG_COL, hot ? 0.8 : 0.28); ctx.lineWidth = 1.2;
+  roundRect(r.x, r.y, r.w, r.h, 7); ctx.stroke();
+  ctx.letterSpacing = '0.08em';
+  ctx.font = "700 11px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = hot ? '#fed7aa' : '#94a3b8';
+  ctx.fillText(isTouch && !Pad.active ? 'REPORT A BUG' : 'REPORT A BUG   [B]', r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+  ctx.restore();
+}
+
+const BUG_CSS = `
+#bugr{position:fixed;inset:0;z-index:21;display:flex;align-items:center;justify-content:center;
+  padding:16px;background:rgba(4,6,12,.84);overflow:auto;touch-action:auto;cursor:auto;
+  font-family:Barlow,'Segoe UI',system-ui,sans-serif;color:#cbd5e1}
+#bugr[hidden]{display:none}
+#bugr form{position:relative;width:100%;max-width:460px;margin:auto;padding:22px 22px 16px;
+  background:rgba(8,13,22,.97);border:1px solid rgba(251,146,60,.34);border-radius:10px;
+  box-shadow:0 0 44px rgba(251,146,60,.07)}
+#bugr h2{font:800 17px 'Chakra Petch',Barlow,sans-serif;letter-spacing:.1em;color:#fb923c;text-align:center}
+#bugr .sub{font-size:13px;line-height:1.45;color:#94a3b8;text-align:center;margin:8px 0 6px}
+#bugr .sub.big{font-size:15px;color:#e2e8f0;margin:14px 0 4px}
+#bugr fieldset{border:0;margin-top:12px}
+#bugr legend,#bugr label{display:block;font:600 10px 'Chakra Petch',Barlow,sans-serif;letter-spacing:.14em;color:#64748b}
+#bugr label{margin-top:12px}
+#bugr .kinds{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+#bugr .k{margin:0;cursor:pointer}
+#bugr .k input{position:absolute;opacity:0;pointer-events:none}
+#bugr .k span{display:block;padding:7px 8px;border:1px solid rgba(148,163,184,.25);border-radius:7px;
+  background:rgba(2,6,14,.6);color:#94a3b8;font:700 10px 'Chakra Petch',Barlow,sans-serif;letter-spacing:.08em;text-align:center}
+#bugr .k:hover span{border-color:rgba(251,146,60,.55);color:#e2e8f0}
+#bugr .k input:checked+span{border-color:#fb923c;background:rgba(251,146,60,.16);color:#fed7aa}
+#bugr .k input:focus-visible+span{outline:2px solid #fb923c;outline-offset:2px}
+#bugr textarea{display:block;width:100%;margin-top:5px;padding:9px 10px;min-height:110px;resize:vertical;
+  background:rgba(2,6,14,.9);border:1px solid rgba(251,146,60,.38);border-radius:7px;color:#e2e8f0;outline:none;
+  font:500 14px/1.45 Barlow,'Segoe UI',system-ui,sans-serif;letter-spacing:normal}
+#bugr textarea:focus{border-color:#fb923c;box-shadow:0 0 0 2px rgba(251,146,60,.14)}
+#bugr .cnt{margin-top:3px;font:600 10px 'JetBrains Mono',ui-monospace,monospace;color:#475569;text-align:right}
+#bugr .fine{margin-top:8px;font-size:12px;line-height:1.45;color:#64748b;text-align:center}
+#bugr .msg{min-height:16px;margin-top:10px;font:700 11px 'JetBrains Mono',ui-monospace,monospace;
+  letter-spacing:.04em;color:#fdba74;text-align:center}
+#bugr .go{display:block;width:100%;margin-top:10px;padding:11px;border-radius:7px;cursor:pointer;
+  background:rgba(251,146,60,.15);border:1px solid rgba(251,146,60,.7);color:#fb923c;
+  font:700 12px 'Chakra Petch',Barlow,sans-serif;letter-spacing:.14em}
+#bugr .go:hover{background:rgba(251,146,60,.24)}
+#bugr .go:disabled,#bugr .link:disabled{opacity:.45;cursor:default}
+#bugr .row{display:flex;justify-content:center;margin-top:8px}
+#bugr .link{background:none;border:0;padding:6px 2px;cursor:pointer;color:#64748b;
+  font:600 10px 'Chakra Petch',Barlow,sans-serif;letter-spacing:.12em}
+#bugr .link:hover{color:#94a3b8}
+#bugr .x{position:absolute;top:8px;right:10px;background:none;border:0;cursor:pointer;
+  color:#64748b;font:400 22px/1 Barlow,sans-serif;padding:2px 6px}
+#bugr .x:hover{color:#e2e8f0}`;
+/* ================================ end of BUG REPORTS ================================ */
 
 /* ===========================================================================
    LINK DIAGNOSTIC
@@ -99610,6 +100013,7 @@ const SNAP_OBJS = ['RUN', 'runView', 'Chal', 'Rush', 'Daily', 'arena', 'con', 'V
 const SNAP_LOCAL_OBJS = new Set(['cam', 'mouse', 'keys', 'touchUI', 'inputQueue', 'partPool', 'fxSamples', '_matCache', 'Save', 'Board',
   'Codex', 'Tales', 'TA_TAGGED', '_taMix', '_taBack', 'Audio_', 'FXO', 'COL', 'Net', 'NetDiag', 'NetFix', 'NetTurn', 'MP', 'LS', 'Season', 'Awards', 'HUB_ORIGIN', 'HL_ART', 'SNAP', 'PILOT',
   'Account', 'AcctUI',                   // the account: who is signed in here, and its panel
+  'Bug',                                  // REPORT A BUG: its form, reports waiting to be sent, the errors kept (BUG REPORTS)
   'QOL',                                  // the run report's buttons and tip, SHARE, INSTALL (AFTER THE RUN)
   'Tut',                                  // FIRST FLIGHT's card and hints: the run's part of it is `assist`
   'Intro',                                // INTRO: a tab's first look, this machine's alone

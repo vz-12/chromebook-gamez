@@ -11,7 +11,8 @@ VOIDRUNNER — a single-file neon roguelite arena shooter, hosted on
 | `icon.svg`, `icon-*.png`, `manifest.webmanifest`, `og.jpg` | The game's icon, what makes it installable as an app, and the picture a pasted link shows. See "Sharing and installing" below. |
 | `leaderboard/` | The standalone leaderboard page at `/leaderboard/`: every board, every pilot, and a search. Its own small files, not part of the game's. |
 | `surveys/` | The admins' survey results page at `/surveys/`: what players answered in the menu's QUICK SURVEY, counted. See "Surveys" below. |
-| `src/` | The Worker: `/api/leaderboard` (boards, seasons, awards, vigil, dev logins), `/api/room` (LAN co-op signalling), `/api/turn` (the co-op relay), `/api/account` (accounts and cloud saves) and `/api/survey` (the menu's surveys). Never served to players. |
+| `bugs/` | The admins' bug reports page at `/bugs/`: what players sent from REPORT A BUG, to read and mark off. See "Bug reports" below. |
+| `src/` | The Worker: `/api/leaderboard` (boards, seasons, awards, vigil, dev logins), `/api/room` (LAN co-op signalling), `/api/turn` (the co-op relay), `/api/account` (accounts and cloud saves), `/api/survey` (the menu's surveys) and `/api/bug` (bug reports). Never served to players. |
 | D1 database `voidrunner` | Where the leaderboard, co-op rooms and accounts are stored. |
 | Cron trigger `5 0 * * *` | Closes a finished season at 00:05 UTC every day. |
 | Cron trigger `*/15 * * * *` | Merges in the old Netlify leaderboard store (see below). |
@@ -991,6 +992,77 @@ The test plays the whole loop on the real Worker and database: runs counted,
 the card only on the menu, answered by key and by click, the pass paid, the
 answers kept with their run, LATER, SKIP, offline, two devices merging, the
 results split and filtered, the CSV, and the tool's own SQL.
+
+## Bug reports (REPORT A BUG)
+
+Players say what went wrong from inside the game, and every report lands in
+one list that admins work through, so nothing has to be remembered.
+
+- **Where a player finds it** (BUG REPORTS in `index.html`): **REPORT A BUG**
+  at the foot of the pause screen (or **B** there), and in **SETTINGS** beside
+  WHAT CHANGED, so it can be reached from a run or from the menu. It is a form
+  over the game: what kind of bug (crashed, stuck, gameplay, looks wrong,
+  sound, controls, save, something else) and what happened, in the player's
+  own words. While it is up, every key and click is the form's. It asks them
+  not to write anything personal.
+- **What is sent with it:** where the game was the moment the form opened:
+  the screen, and the run being flown (pilot, mode, sector, boss, wave,
+  level, time, score, the run's **seed**, co-op, escalated) or, off a run,
+  the last one; the game's version and beta or not; mouse, touch or pad; the
+  browser's own name for itself, the window size, frames a second and how
+  many effects are on; and the last eight script errors the page hit
+  (`Bug.err`, the frame loop's included).
+- **What is kept** (`src/bug.js`, table `bug_reports`, made on first use):
+  the report and that context, cleaned to plain values, and a one-way hash
+  of the account, or of the save's profile id for a guest, so one player's
+  reports can be told apart without saying who. Sent twice, kept once. One
+  save is held to 6 a day and one address to 60. A report that cannot get
+  through waits in the browser and goes again from the menu.
+
+**Handling them.** Sign in to a dev account (`'dev'` perk) in the game. Its
+menu has **BUG REPORTS** under SURVEY RESULTS, with how many are open and how
+many came in this week. It opens `/bugs/` on the same address, which only
+answers admins:
+
+- tabs for **OPEN**, FIXED, WON'T FIX, DUPLICATE and ALL, each with its count;
+- each report whole: its kind, the words, the run as chips (pilot, sector,
+  wave, boss, time, seed), the device and browser, and the errors it caught;
+- **MARK FIXED**, **WON'T FIX**, **DUPLICATE** (or **OPEN AGAIN**), each with
+  one press, and a note beside it; the admin's name and the time are kept;
+- **DELETE** for spam, or a report with something personal written in it;
+- a search (words, a sector, a pilot, a version, or `#12`), the last 7, 30
+  or 90 days, and **DOWNLOAD CSV**.
+
+The view is kept in the address, and `/bugs/#12` opens report #12.
+
+**Told as they come in (optional).** Give the Worker a secret `BUG_WEBHOOK`
+and every new report is posted to it: a Discord or Slack incoming webhook's
+URL, or any URL that takes a plain-text POST (an ntfy.sh topic, for a
+phone). The post has the report's number, its kind, where it happened, the
+start of what was written and the link to it.
+
+```sh
+npx wrangler secret put BUG_WEBHOOK          # paste the webhook URL when asked
+```
+
+Or from here:
+
+```sh
+npm run bugs -- --remote                          # the open ones, newest first
+npm run bugs -- --status all --find warden --remote
+npm run bugs -- show 12 --remote                  # one whole: errors, run, browser
+npm run bugs -- fixed 12 --note "in 2.2" --remote # or wontfix, dupe, reopen
+npm run bugs -- note 12 waiting on a repro --remote
+npm run bugs -- delete 12 --remote
+npm run test:bugs                                 # a few seconds
+```
+
+The test plays it end to end on the real Worker and database: reports in
+from the pause screen and from SETTINGS with their run, the form holding the
+keys, the page's errors sent along, offline reports kept and sent once, the
+daily limits, the webhook, the admin's list, search, marking, notes,
+deleting, the CSV, the menu's door, and that filing one leaves the run
+exactly as it was.
 
 ## Achievements (the line through the game)
 
