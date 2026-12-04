@@ -146,6 +146,14 @@ console.log('· SIGNS');
   ok(J(g, `credits`) === 1100, 'TAURUS II: a wave pays 10% interest');
   g.run(`zGive('taurus', 3); credits = 2000; P.iframe = 0; hurtPlayer(99999);`);
   ok(J(g, `P.hp`) === J(g, `P.maxHp`) && J(g, `credits`) < 2000 && J(g, `state`) === 'play', 'TAURUS III: a killing blow is paid in credits, healed to full');
+  // and each time costs twice the last, so a hoard buys a few lives and never all of them
+  const bull1 = 2000 - J(g, `credits`);
+  g.run(`globalThis.__c0 = credits; P.iframe = 0; hurtPlayer(99999);`);
+  ok(J(g, `__c0 - credits`) === bull1 * 2 && J(g, `P.hp`) === J(g, `P.maxHp`), 'TAURUS III: the second costs twice the first', [bull1, J(g, `__c0 - credits`)]);
+  g.run(`credits = zBullCost() - 1; P.iframe = 0; hurtPlayer(99999);`);
+  ok(!(J(g, `P.hp`) > 0) && J(g, `credits`) > 0, 'TAURUS III: short of the price, the blow lands', [J(g, `P.hp`), J(g, `credits`)]);
+  g.run(`state = 'play'; P.hp = P.maxHp; skyTurns();`);
+  ok(J(g, `zBullCost()`) === bull1, 'TAURUS III: the price comes back down as the sky turns', [bull1, J(g, `zBullCost()`)]);
 
   // GEMINI
   enter(g);
@@ -168,7 +176,9 @@ console.log('· SIGNS');
   g.run(`P.iframe = 0; hurtPlayer(10);`);
   ok(hp(g, c) < 1e6 && J(g, `P.shield`) === 2, 'CANCER I: a breaking shield bursts');
   g.run(`zGive('cancer', 3); P.shield = 0; P.shieldMax = 0; P.iframe = 0; hurtPlayer(P.maxHp * 0.9);`);
-  ok(J(g, `P.hp`) === J(g, `P.maxHp`) && J(g, `P.zx.caraT`) > 0, 'CANCER III: under a quarter the shell shuts, healed to full');
+  ok(J(g, `P.hp`) === J(g, `P.maxHp`) * 0.5 && J(g, `P.zx.caraT`) > 0, 'CANCER III: under a quarter the shell shuts, healed to half');
+  g.run(`P.zx.caraT = 0; P.iframe = 0; hurtPlayer(P.maxHp * 0.9);`);
+  ok(J(g, `P.hp`) < J(g, `P.maxHp`) * 0.25, 'CANCER III: and only once a wave');
 
   // LEO
   enter(g);

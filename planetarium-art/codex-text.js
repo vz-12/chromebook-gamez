@@ -27,7 +27,8 @@
     'I am a V of stars with a red eye, and a small knot of sisters on my shoulder. I have stood in the same field of ' +
     'the sky since before anyone thought to draw me, and I have never spent a thing.\n\n' +
     'You kept what you had, and now it keeps you. When the blow comes that would end you, I pay for it, in gold, and ' +
-    'you get up whole. For as long as you can afford me, you do not die.'
+    'you get up whole. But I count, as Venus counts: each time I ask twice what I asked the last, until the sky ' +
+    'turns. Even a hoard runs dry.'
   ],
   'z:gemini': [
     'A sign. It files you twice: once where you stand, and once across the room, mirrored through its middle. ' +
@@ -55,7 +56,7 @@
     'I am the faintest of the twelve. My stars are four small points around a hive of light, and most nights nobody ' +
     'finds me at all.\n\n' +
     'That is the point of a shell. When the blow comes that would have finished you, I close over you: three seconds, ' +
-    'whole, untouchable. Then I open, and everything close enough to see it happen is sorry it did.'
+    'untouchable, and half of you mended. Then I open, and everything close enough to see it happen is sorry it did.'
   ],
   'z:leo': [
     'A sign. It burns everything near you and does not ask what. The Sun rules it, and it does not aim; ' +

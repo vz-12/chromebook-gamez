@@ -1,0 +1,175 @@
+/* VOIDRUNNER — the bug reports page. The survey page's void and cyan, with
+   the game's REPORT A BUG orange (BUG_COL) for what is still open, and a
+   colour each for how a report was marked off. A status is never said by
+   colour alone: each card carries its status in words too. */
+:root {
+  --bg: #05060a;
+  --card: #0c1321;
+  --card-hi: #111b2e;
+  --line: rgba(103, 232, 249, .18);
+  --line-hi: rgba(103, 232, 249, .55);
+  --cyan: #67e8f9;
+  --teal: #5eead4;
+  --ink: #e2e8f0;
+  --text: #cbd5e1;
+  --dim: #8090a6;
+  --faint: #334155;
+  --bad: #f87171;
+  /* the statuses */
+  --open: #fb923c;
+  --fixed: #4ade80;
+  --wontfix: #94a3b8;
+  --dupe: #a78bfa;
+  --radius: 12px;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --head: 'Chakra Petch', Barlow, system-ui, sans-serif;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+[hidden] { display: none !important; }
+html {
+  background: var(--bg);
+  background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(251, 146, 60, .07), transparent 70%);
+}
+body {
+  min-height: 100vh; color: var(--text); background: transparent;
+  font-family: Barlow, 'Segoe UI', system-ui, sans-serif; line-height: 1.45;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--cyan); }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+.top { max-width: 880px; margin: 0 auto; padding: 22px 16px 6px; text-align: center; position: relative; }
+.back {
+  position: absolute; left: 16px; top: 18px; text-decoration: none;
+  font: 600 11px var(--head); letter-spacing: .14em; color: var(--dim);
+}
+.back:hover { color: var(--cyan); }
+h1 {
+  font: 700 clamp(24px, 6vw, 38px) var(--head); letter-spacing: .14em; color: var(--ink);
+  text-shadow: 0 0 28px rgba(251, 146, 60, .35); margin-top: 18px;
+}
+.sub { font: 500 11px var(--mono); letter-spacing: .1em; color: var(--dim); margin-top: 4px; white-space: pre-wrap; }
+
+main { max-width: 880px; margin: 0 auto; padding: 8px 16px 48px; }
+
+/* the tabs: one per status, its count beside it */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; justify-content: center; }
+.tab {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px;
+  font: 700 11px var(--head); letter-spacing: .14em; color: var(--dim);
+}
+.tab:hover { border-color: var(--line-hi); color: var(--ink); }
+.tab.on { border-color: var(--open); color: var(--ink); background: rgba(251, 146, 60, .1); }
+.tab .n { font: 500 11px var(--mono); letter-spacing: 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+.tab.on .n { color: var(--open); }
+
+/* the controls: one row above the reports, wrapping on a narrow screen */
+.controls {
+  display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end;
+  margin-top: 12px; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--card); border: 1px solid var(--line);
+}
+.ctl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ctl.grow { flex: 1 1 240px; }
+.ctl span { font: 700 9px var(--head); letter-spacing: .18em; color: var(--dim); }
+.ctl select, .ctl input {
+  background: #0a1020; border: 1px solid var(--faint); border-radius: 8px;
+  padding: 6px 8px; font-size: 13px; color: var(--ink); width: 100%;
+}
+.ctl select { max-width: 200px; }
+.csv {
+  text-decoration: none; font: 700 10px var(--head); letter-spacing: .16em;
+  color: var(--teal); border: 1px solid rgba(94, 234, 212, .4); border-radius: 8px; padding: 8px 12px;
+}
+.csv:hover { background: rgba(94, 234, 212, .1); }
+
+.note { margin-top: 12px; font-size: 13px; color: var(--dim); }
+.note.bad { color: var(--bad); }
+.note.big {
+  text-align: center; padding: 40px 16px; border-radius: var(--radius);
+  background: var(--card); border: 1px solid var(--line); color: var(--text); font-size: 15px;
+}
+.note button, .more button {
+  margin-top: 12px; background: none; border: 1px solid var(--line-hi); border-radius: 8px;
+  padding: 6px 14px; color: var(--cyan); cursor: pointer; font: 700 11px var(--head); letter-spacing: .14em;
+}
+.more { text-align: center; }
+
+/* a report */
+.reports { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 14px; }
+.rep {
+  padding: 14px 16px 12px; border-radius: calc(var(--radius) + 2px); background: var(--card);
+  border: 1px solid var(--line); border-left: 4px solid var(--open); scroll-margin: 40px;
+}
+.rep.s-fixed { border-left-color: var(--fixed); }
+.rep.s-wontfix { border-left-color: var(--wontfix); }
+.rep.s-dupe { border-left-color: var(--dupe); }
+.rep:not(.s-open) .text { color: var(--dim); }
+.rep.lit { border-color: var(--line-hi); box-shadow: 0 0 0 2px rgba(103, 232, 249, .25); }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.num { font: 700 15px var(--head); letter-spacing: .06em; color: var(--ink); text-decoration: none; }
+.num:hover { color: var(--cyan); }
+.when { font-size: 12px; color: var(--dim); }
+.st { margin-left: auto; font: 700 10px var(--head); letter-spacing: .16em; color: var(--open); }
+.s-fixed .st { color: var(--fixed); }
+.s-wontfix .st { color: var(--wontfix); }
+.s-dupe .st { color: var(--dupe); }
+
+.text {
+  margin-top: 8px; font-size: 15px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.where { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.where.dim { margin-top: 6px; }
+.chip {
+  display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; color: var(--text);
+  background: #0a1020; border: 1px solid var(--faint); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.where.dim .chip { color: var(--dim); }
+.chip.kind { font: 700 10px var(--head); letter-spacing: .14em; color: var(--open); border-color: rgba(251, 146, 60, .4); }
+
+.errs { margin-top: 8px; font-size: 12px; }
+.errs summary { cursor: pointer; color: var(--bad); }
+.errs pre {
+  margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #070b14; border: 1px solid var(--faint);
+  font: 500 11px/1.5 var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto;
+}
+
+/* the note, and the buttons */
+.foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid, #1c2638); }
+.done { font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+.nrow { display: flex; gap: 8px; align-items: flex-start; }
+.note-in {
+  flex: 1; min-width: 0; resize: vertical; min-height: 32px; max-height: 200px;
+  background: #0a1020; border: 1px solid var(--faint); border-radius: 8px; padding: 6px 8px; font-size: 13px; color: var(--ink);
+}
+.note-in::placeholder { color: #56647a; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.acts button, .nrow button {
+  background: none; border: 1px solid var(--faint); border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  font: 700 10px var(--head); letter-spacing: .14em; color: var(--text);
+}
+.acts button:hover, .nrow button:hover { border-color: var(--line-hi); color: var(--ink); }
+.acts button.go { border-color: rgba(74, 222, 128, .5); color: var(--fixed); }
+.acts button.go:hover { background: rgba(74, 222, 128, .1); }
+.acts button.danger { margin-left: auto; color: var(--bad); border-color: rgba(248, 113, 113, .35); }
+.acts button.danger:hover { background: rgba(248, 113, 113, .1); }
+.acts button:disabled, .nrow button:disabled { opacity: .5; cursor: progress; }
+.nrow button.small { border-color: var(--line-hi); color: var(--cyan); white-space: nowrap; }
+.say { font-size: 12px; color: var(--dim); margin-left: auto; }
+.say:empty { display: none; }
+.say:not(:empty) + .danger { margin-left: 0; }
+
+@media (max-width: 640px) {
+  .back { position: static; display: inline-block; margin-bottom: 4px; }
+  h1 { margin-top: 6px; }
+  .ctl select { max-width: none; }
+  .nrow { flex-direction: column; align-items: stretch; }
+  .st { margin-left: 0; }
+}
+@media (forced-colors: active) {
+  .rep { border-left-width: 4px; }
+  .tab.on { outline: 2px solid CanvasText; }
+}
