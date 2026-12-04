@@ -1,6 +1,6 @@
 # THE FIRST SNOW — art hooks
 
-The winter event's logic is in `index.html` (search `THE FIRST SNOW`). Everything it draws goes through an `fsArt*` function with a plain stand-in. Write a function with the same name in an art drop and it replaces the stand-in; the logic never draws anything else.
+Event mode is a switch at the foot of the menu ([E], or a click) between the game as it always is and the event's own main screen. The winter event's logic is in `index.html` (search `THE FIRST SNOW`). Everything it draws goes through an `fsArt*` function with a plain stand-in. Write a function with the same name in an art drop and it replaces the stand-in; the logic never draws anything else.
 
 | Hook | Where it draws | What it gets | Return |
 | --- | --- | --- | --- |
@@ -10,8 +10,11 @@ The winter event's logic is in `index.html` (search `THE FIRST SNOW`). Everythin
 | `fsArtRing(R, t)` | world, over the bodies: a golden ring of fire closing in | `R` = `{ x, y, r, gap, t }`; the gap is `FS_RING_GAP` wide, centred on `gap` | — |
 | `fsArtLights(t)` | world, over: lights along the arena's walls | — | — |
 | `fsArtSnow(t, menu)` | screen (CSS px): snow falling over the run, and over the menu when `menu` | — | — |
-| `fsArtDoor(r, hover)` | the menu's door, bottom right | its rect, and whether the mouse is on it | `true` = drawn (else the stand-in) |
-| `fsArtMenu(t)` | over the menu, under the door: the strung lights, the iced logo, the aurora | — | — |
+| `fsArtEventSky(t, lead)` | event mode's screen, first: the night, the aurora, the rift and the giant's eyes behind it | `lead`: who is ahead, -1 (all THE FAITHFUL) to +1 (all THE THAW); the stand-in tints the sky by it | — |
+| `fsArtEventGround(t)` | event mode: THE GRID under snow from the horizon (70% down) to the foot, the Legion on the skyline | — | — |
+| `fsArtEventCamp(x, y, s, t)` | event mode: the camp from the film, the hulls parked round EMBER, who is the fire | the fire's foot, the screen's scale | — |
+| `fsArtEventTitle(x, y, s, t)` | event mode: THE FIRST SNOW, iced | its baseline centre, the scale | — |
+| `fsArtToggle(r, eventOn)` | the switch at the foot of the menu, on both faces | its rect; which face is showing | `true` = drawn (else the stand-in) |
 
 ## A horde body, `e`
 

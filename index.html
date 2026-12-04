@@ -43585,7 +43585,6 @@ function handleKey(k) {
   if (state === 'changelog') { logKey(k); return; }
   if (state === 'daily') { dailyKey(k); return; }
   if (state === 'rush') { rushKey(k); return; }
-  if (state === 'snow') { snowKey(k); return; }      // THE FIRST SNOW
   if (state === 'skin') { skinKey(k); return; }
   if (state === 'ost') { ostKey(k); return; }
   if (state === 'ach') { achKey(k); return; }        // ACHIEVEMENTS
@@ -43597,8 +43596,10 @@ function handleKey(k) {
     if (runCardUp()) { runCardKey(k); return; }   // a run left in progress is answered first (CONTINUE)
     if (tutCardUp()) { tutCardKey(k); return; }   // and FIRST FLIGHT's question, once PLAY has asked it
     if (stCallUp()) { stCallKey(k); return; }      // STITCHES: who goes up for it
+    if (fsEventMode() && fsEventKey(k)) return;   // THE FIRST SNOW: event mode's own keys
     if (k === 'q' && Survey.up()) { Survey.open(); return; }   // SURVEYS: the run just flown, asked about
-    if (k === 'v' && (hlOpenVigil() || (fsDoorUp() && fsOpen()))) return;   // the vigil, or THE FIRST SNOW's door
+    if (k === 'v' && hlOpenVigil()) return;
+    if ((k === 'e' || k === 'v') && fsToggleUp()) { fsToggle(); return; }   // THE FIRST SNOW: into event mode
     if (k === 'h' && Save.profile.outsiderIn) { enterHub(); return; }
     if (k === 'l') { openLan(); return; }
     if (k === 'k') { openChal('menu'); return; }
@@ -43893,7 +43894,6 @@ function handleClick() {
   if (state === 'changelog') { logClick(); return; }
   if (state === 'daily') { dailyClick(); return; }
   if (state === 'rush') { rushClick(); return; }
-  if (state === 'snow') { snowClick(); return; }     // THE FIRST SNOW
   if (state === 'skin') { skinClick(); return; }
   if (state === 'ost') { ostClick(); return; }
   if (state === 'ach') { achClick(); return; }       // ACHIEVEMENTS
@@ -43904,10 +43904,11 @@ function handleClick() {
     if (runCardUp()) { runCardClick(); return; }   // CONTINUE
     if (tutCardUp()) { tutCardClick(); return; }   // FIRST FLIGHT
     if (stCallUp()) { stCallClick(); return; }     // STITCHES
+    if (fsEventMode()) { fsEventClick(); return; }   // THE FIRST SNOW: event mode's own screen
     if (Felled.click()) return;            // an admin's: a tyrant fallen, its card and its list (FELLED)
     if (Survey.cardClick()) return;        // a survey on offer, and an admin's results (SURVEYS)
     if (hlHatchUp() && inRect(mouse.x, mouse.y, hlHatchRect())) { hlOpenVigil(); return; }
-    if (fsDoorUp() && inRect(mouse.x, mouse.y, fsDoorRect())) { fsOpen(); return; }   // THE FIRST SNOW's door
+    if (fsToggleUp() && inRect(mouse.x, mouse.y, fsToggleRect())) { fsToggle(); return; }   // THE FIRST SNOW: the switch
     if (Save.profile.outsiderIn && inRect(mouse.x, mouse.y, menuHoleRect())) { enterHub(); return; }
     if (inRect(mouse.x, mouse.y, menuLanRect())) { openLan(); return; }
     if (inRect(mouse.x, mouse.y, menuChalRect())) { openChal('menu'); return; }
@@ -44396,7 +44397,7 @@ function update(dt) {
   if (state === 'ost') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }     // THE SOUNDTRACK, over the menu
   if (state === 'ach') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }     // ACHIEVEMENTS, over the menu
   if (state === 'survey') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }  // SURVEYS, over the menu
-  if (state === 'daily' || state === 'rush' || state === 'snow') {
+  if (state === 'daily' || state === 'rush') {
     updateMenu(dt);
     if (uiArm > 0) uiArm -= dt;
     return;
@@ -63009,7 +63010,7 @@ function render() {
   if (state === 'menu' || state === 'name' ||
       state === 'lan' || state === 'chal' ||
       (state === 'settings' && setFrom === 'menu') ||
-      (state === 'changelog' && logOverMenu()) || state === 'daily' || state === 'rush' || state === 'snow' ||
+      (state === 'changelog' && logOverMenu()) || state === 'daily' || state === 'rush' ||
       (state === 'skin' && skinOverMenu()) || state === 'ost' || state === 'ach' || state === 'survey') {
     if (state === 'chal') { drawChal(); drawScreenBack(); }
     else {
@@ -63023,7 +63024,6 @@ function render() {
       if (state === 'changelog') drawChangelog();
       if (state === 'daily') drawDaily();
       if (state === 'rush') drawRush();
-      if (state === 'snow') drawSnowPanel();   // THE FIRST SNOW
       if (state === 'skin') drawSkins();
     }
     // these pages return before the pass at the foot of render(), and they are
@@ -65648,7 +65648,7 @@ const HLW = { me: null, P: null, prev: null, t: 0, hover: null };
    same list render() draws the menu for. */
 function hlWrMenuish() {
   return state === 'menu' || state === 'name' || state === 'lan' ||
-    state === 'chal' || state === 'daily' || state === 'rush' || state === 'snow' ||
+    state === 'chal' || state === 'daily' || state === 'rush' ||
     (state === 'settings' && setFrom === 'menu') || (state === 'changelog' && logOverMenu()) ||
     (state === 'skin' && skinOverMenu()) || state === 'ost' || state === 'ach' || state === 'survey';
 }
@@ -82206,6 +82206,19 @@ function menuPickPilot(i) {
 }
 
 function renderMenu() {
+  /* THE FIRST SNOW: event mode is its own main screen. What lies over the
+     menu (CONTINUE, FIRST FLIGHT, STITCHES' call, the film's card) still does. */
+  if (fsEventMode()) {
+    fsRenderEvent();
+    drawBetaMark();
+    drawRunNote();
+    if (runCardUp()) drawRunCard();
+    else if (tutCardUp()) drawTutCard();
+    else if (stCallUp()) drawStCall();
+    else if (fsCardDue()) fsDrawCard();
+    drawVignette();
+    return;
+  }
   // background field
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -89471,13 +89484,15 @@ function drawMenuDaily() {
    it (THE THAW). A player picks a side once, and every run of THE TWELVE DAYS
    they fly counts for it, per head, every day (src/snow.js keeps the count).
 
-     the film        plays once, on the first visit while the event is on, and
-                     from the event's panel after that (first-snow.mp4, beside
+     event mode      a switch at the foot of the menu ([E], or a click) between
+                     the game as it always is and the event's own main screen:
+                     the sky the Legion came out of, the camp from the film, the
+                     sides' tug of war, the count, the currency, and the run
+     the film        offered once, on the first visit while the event is on, and
+                     on event mode's screen after that (first-snow.mp4, beside
                      this file: a runtime asset like hl-art.js)
-     the look        snow over the menu and every room, lights along the walls
-     the door        on the menu, where ALL HALLOWS' hatch stands in October:
-                     [V], or a click
-     the panel       the sides, the standings, the currency, and the run
+     the look        the snow and the lights are event mode's and THE TWELVE
+                     DAYS': the ordinary game looks as it always does
      THE TWELVE DAYS a wave a day, cumulative like the carol: every day brings
                      back every group of the days before it (FS_DAYS)
      the horde       six bodies (FS_ETYPES; their numbers are in ETYPE and
@@ -89501,8 +89516,12 @@ function drawMenuDaily() {
      fsArtRing(R, t)             a golden ring of fire closing in (world, over)
      fsArtLights(t)              the lights along the walls (world, over)
      fsArtSnow(t, menu)          the snow falling over the screen (CSS px)
-     fsArtDoor(r, hover)         the menu's door; true = drawn
-     fsArtMenu(t)                over the menu: the strung lights and the rest
+     fsArtEventSky(t, lead)      event mode: the night, the aurora, the rift; lead
+                                 is who is ahead (-1 THE FAITHFUL, +1 THE THAW)
+     fsArtEventGround(t)         event mode: THE GRID under snow, the Legion on the skyline
+     fsArtEventCamp(x, y, s, t)  event mode: the camp from the film, EMBER as its fire
+     fsArtEventTitle(x, y, s, t) event mode: THE FIRST SNOW, iced
+     fsArtToggle(r, eventOn)     the switch at the foot of the menu; true = drawn
    ========================================================================= */
 const FS_EVENT = {
   id: 'first-snow-2026', n: 'THE FIRST SNOW', book: 'I',
@@ -89569,6 +89588,7 @@ function fsMerge(a, b) {
       o.runs = Math.max(o.runs, x.runs | 0);
       o.best = Math.max(o.best, x.best | 0);
       if (x.pending && (!o.pending || (x.pending.score | 0) > (o.pending.score | 0))) o.pending = x.pending;
+      if (x.mode === 'event' || x.mode === 'game') o.mode = x.mode;
     }
   }
   return out;
@@ -89665,16 +89685,46 @@ const Snow = {
   }
 };
 
-/* ============================== the menu's part ============================= */
+/* ============================== the menu's part =============================
+   EVENT MODE. While it snows the menu has two faces, and a switch at the foot
+   of the screen goes between them: the game as it always is, and the event's
+   own main screen (fsRenderEvent), where the sides, the count, the currency
+   and THE TWELVE DAYS are. The choice is kept on the profile (fsP().mode), so
+   a player comes back to the face they left. The game itself stays as it is:
+   the snow and the lights belong to event mode and to the event's run. */
 function fsMenuTick(dt) {
-  if (!fsLive()) return;
-  if (state !== 'menu' && state !== 'snow') return;
+  if (!fsLive() || state !== 'menu') return;
   if (Date.now() - FS.lastLoad > 3 * 60000) { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); }
 }
-const fsDoorUp = () => fsLive() && !hlHatchUp();
-function fsDoorRect() { return { x: W - 236, y: H - 150, w: 210, h: 104 }; }
+// the switch is up while the event is, and never over ALL HALLOWS' hatch
+const fsToggleUp = () => fsLive() && !hlHatchUp();
+const fsEventMode = () => fsToggleUp() && fsP().mode === 'event';
+function fsSetMode(m) {
+  const b = fsP();
+  fsSee('toggle');
+  if (b.mode === m) return;
+  b.mode = m; Save.writeLocal(); Save.flush();
+  FS.modeAt = uiTime; FS.arm = null; Snow.err = '';
+  if (m === 'event') { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); }
+  uiArm = 0.2;
+  Audio_.select();
+}
+function fsToggle() { fsSetMode(fsEventMode() ? 'game' : 'event'); }
+/* Into event mode from elsewhere (a TWELVE DAYS run left by the menu key). */
+function fsOpen() {
+  if (!fsToggleUp()) return false;
+  fsSetMode('event');
+  state = 'menu';
+  return true;
+}
+// the switch, at the very foot of the screen, under the menu's own footer
+function fsToggleRect() {
+  const w = Math.min(360, W - 24), h = 26;
+  return { x: (W - w) / 2, y: H - h - 8, w, h };
+}
 /* The first visit while it snows: the film, offered. A card rather than the
-   film itself, because a video only plays with its sound after a click. */
+   film itself, because a video only plays with its sound after a click.
+   Watched from here, the event's own screen is waiting when it ends. */
 function fsCardDue() {
   return state === 'menu' && fsLive() && !fsSeen('film') && !FS.film && !hlProOn() && !arrival &&
          !outsiderArrivalDue() && (Save.profile.logSeen || 0) >= LOG_VER && !tutHoldsMenu() &&
@@ -89685,15 +89735,17 @@ function fsCardRects() {
   const bw = (w - 60) / 2;
   return { x, y, w, h, watch: { x: x + 20, y: y + h - 58, w: bw, h: 40 }, later: { x: x + 40 + bw, y: y + h - 58, w: bw, h: 40 } };
 }
+function fsCardWatch() { fsSee('film'); fsSetMode('event'); fsFilmPlay(); }
+function fsCardLater() { fsSee('film'); Audio_.select(); }
 function fsCardKey(k) {
-  if (k === 'enter' || k === ' ') { fsSee('film'); fsFilmPlay(); return true; }
-  if (k === 'escape') { fsSee('film'); Audio_.select(); return true; }
+  if (k === 'enter' || k === ' ') fsCardWatch();
+  else if (k === 'escape') fsCardLater();
   return true;                       // nothing else on the menu while it is up
 }
 function fsCardClick() {
   const g = fsCardRects();
-  if (inRect(mouse.x, mouse.y, g.watch)) { fsSee('film'); fsFilmPlay(); return true; }
-  if (inRect(mouse.x, mouse.y, g.later)) { fsSee('film'); Audio_.select(); return true; }
+  if (inRect(mouse.x, mouse.y, g.watch)) fsCardWatch();
+  else if (inRect(mouse.x, mouse.y, g.later)) fsCardLater();
   return true;
 }
 
@@ -89734,39 +89786,14 @@ function fsFilmClose() {
   uiArm = 0.3;
 }
 
-/* ================================= the panel ================================ */
-function fsOpen() {
-  if (!fsLive()) return false;
-  state = 'snow';
-  uiArm = 0.25;
-  FS.arm = null;
-  Snow.err = '';
-  Snow.load(); Wallet.load();
-  Audio_.select();
-  return true;
-}
-function fsClose() { state = 'menu'; uiArm = 0.25; Audio_.select(); }
-const FS_BLURB = 'It is snowing in THE GRID, and something came down with the snow. Half the void ' +
-  'kneels to the Legion and half lights fires against it. Pick a side, once: every run of THE TWELVE ' +
-  'DAYS you fly counts for it, per head, every day until the last night of the year.';
-function fsPanelRects() {
-  const w = Math.min(640, W - 24), x = (W - w) / 2;
-  ctx.font = "400 11.5px Barlow, 'Segoe UI', system-ui, sans-serif";
-  const body = wrapLines(FS_BLURB, w - 48);
-  const cardH = 178;
-  const want = 96 + body.length * 16 + 14 + cardH + 76 + 64;
-  const panelH = Math.min(H - 16, want);
-  const top = Math.max(8, (H - panelH) / 2);
-  const cy = top + 96 + body.length * 16 + 10;
-  const cw = (w - 48 - 14) / 2;
-  const bw = Math.min(200, (w - 48 - 20) / 3);
-  const by = top + panelH - 54;
-  return { x, w, top, panelH, body, cy, cardH,
-    cards: { faithful: { x: x + 24, y: cy, w: cw, h: cardH }, thaw: { x: x + 24 + cw + 14, y: cy, w: cw, h: cardH } },
-    fly:  { x: W / 2 - bw * 1.5 - 10, y: by, w: bw, h: 38 },
-    film: { x: W / 2 - bw / 2,        y: by, w: bw, h: 38 },
-    back: { x: W / 2 + bw / 2 + 10,   y: by, w: bw, h: 38 } };
-}
+/* ============================ event mode, its screen =========================
+   The event's main screen, in the menu's place while event mode is on: the
+   sky THE FROST LEGION came down out of, the camp from the film, the two
+   sides' tug of war, the pilot, and the way into THE TWELVE DAYS. Its keys and
+   clicks are its own (fsEventKey, fsEventClick). The menu's CONTINUE, FIRST
+   FLIGHT and STITCHES cards still come first, and S, X, N and A still open
+   what they open on the menu. Everything it draws goes through an fsArt*
+   hook; the scene's are fsArtEventSky, fsArtEventGround and fsArtEventCamp. */
 function fsPickPress(side) {
   if (Snow.side() || Snow.busy) return;
   if (Snow.status === 'offline') { Snow.err = 'COULD NOT REACH THE SERVER'; return; }
@@ -89775,22 +89802,79 @@ function fsPickPress(side) {
   Audio_.select();
 }
 function fsCanFly() { return !netLive() && (!!Snow.side() || fsEarly()); }
-function snowKey(k) {
-  if (uiArm > 0) return;
-  if (k === 'escape' || k === 'backspace') { fsClose(); return; }
-  if (k === '1') { fsPickPress('faithful'); return; }
-  if (k === '2') { fsPickPress('thaw'); return; }
-  if (k === 'f') { fsFilmPlay(); return; }
-  if ((k === 'enter' || k === ' ') && fsCanFly()) { startSnow(); return; }
+// whole days until the Legion leaves (00:00 UTC on New Year's Day), by the server's date
+function fsDaysLeft() {
+  const d = hlToday();
+  if (!d) return null;
+  return Math.max(0, Math.round((Date.parse(FS_EVENT.to + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 864e5));
 }
-function snowClick() {
+// who is ahead: -1 all THE FAITHFUL's, +1 all THE THAW's, 0 level (the look follows it)
+function fsLead() {
+  const s = Snow.d && Snow.d.sides;
+  if (!s || !s.faithful || !s.thaw) return 0;
+  const f = s.faithful.total, t = s.thaw.total;
+  return f + t > 0 ? (t - f) / (f + t) : 0;
+}
+function fsEventRects() {
+  const s = clamp(Math.min(W / 1180, H / 720), 0.6, 1.3);
+  const cx = W / 2, compact = W < 980;
+  const titleY = Math.max(52, H * 0.13);
+  const midY = H * 0.44;
+  const cardW = Math.min(300 * s, (W - 60) / 2), cardH = 158 * s;
+  const meterW = Math.min(640 * s, W - 48), meterH = 20 * s;
+  const flyY = midY + (Snow.side() ? 74 : 112) * s;
+  const pilotY = flyY + 74 * s;
+  const sideW = 232 * s;
+  return { s, cx, compact, titleY, midY, flyY, pilotY,
+    cards: { faithful: { x: cx - cardW - 10, y: midY - cardH / 2, w: cardW, h: cardH },
+             thaw:     { x: cx + 10,         y: midY - cardH / 2, w: cardW, h: cardH } },
+    meter: { x: cx - meterW / 2, y: midY - meterH / 2, w: meterW, h: meterH },
+    fly:   { x: cx - 200 * s, y: flyY - 22 * s, w: 400 * s, h: 40 * s },
+    you:   { x: 18, y: titleY + 64 * s, w: sideW, h: 200 * s },
+    count: { x: W - 18 - sideW, y: titleY + 64 * s, w: sideW, h: 248 * s },
+    film:  { x: 18, y: H - 46, w: 128, h: 28 },
+    toggle: fsToggleRect() };
+}
+function fsPilotX(i, g) { return g.cx + (i - (CHARS.length - 1) / 2) * 92 * g.s; }
+function fsPilotAt(x, y, g) {
+  for (let i = 0; i < CHARS.length; i++)
+    if (Math.abs(x - fsPilotX(i, g)) < 40 * g.s && Math.abs(y - g.pilotY) < 30 * g.s) return i;
+  return -1;
+}
+// what C does on the menu, through the pilots that can fly (STITCHES with every piece back asks who goes up)
+function fsCyclePilot() {
+  let n = selectedChar;
+  for (let k = 0; k < CHARS.length; k++) {
+    n = (n + 1) % CHARS.length;
+    if (charOpen(CHARS[n]) || (CHARS[n].id === 'stitches' && stReady(Save.profile))) break;
+  }
+  menuPickPilot(n);
+}
+function fsFly() {
+  if (fsCanFly()) { startSnow(); return; }
+  if (!Snow.side()) fsNote('PICK A SIDE FIRST:  1  OR  2', '#94a3b8');
+  Audio_.tone(150, 0.12, 'square', 0.06, 90);
+}
+/* true: the key is taken. S, X, N and A go on to the menu's own. */
+function fsEventKey(k) {
+  if (uiArm > 0) return true;
+  if (k === 'e' || k === 'v' || k === 'escape') { fsSetMode('game'); return true; }
+  if (k === '1') { fsPickPress('faithful'); return true; }
+  if (k === '2') { fsPickPress('thaw'); return true; }
+  if (k === 'f') { fsFilmPlay(); return true; }
+  if (k === 'c') { fsCyclePilot(); return true; }
+  if (k === ' ' || k === 'enter') { fsFly(); return true; }
+  return !['s', 'x', 'n', 'a'].includes(k);
+}
+function fsEventClick() {
   if (uiArm > 0) return;
-  const g = fsPanelRects();
-  if (inRect(mouse.x, mouse.y, g.back)) { fsClose(); return; }
+  const g = fsEventRects();
+  if (inRect(mouse.x, mouse.y, g.toggle)) { fsToggle(); return; }
   if (inRect(mouse.x, mouse.y, g.film)) { fsFilmPlay(); return; }
-  if (inRect(mouse.x, mouse.y, g.fly)) { if (fsCanFly()) startSnow(); else Audio_.tone(150, 0.12, 'square', 0.06, 90); return; }
-  for (const s of FS_SIDE_IDS) if (inRect(mouse.x, mouse.y, g.cards[s])) { fsPickPress(s); return; }
-  if (mouse.x < g.x || mouse.x > g.x + g.w || mouse.y < g.top || mouse.y > g.top + g.panelH) fsClose();
+  if (!Snow.side()) for (const s of FS_SIDE_IDS) if (inRect(mouse.x, mouse.y, g.cards[s])) { fsPickPress(s); return; }
+  if (inRect(mouse.x, mouse.y, g.fly)) { fsFly(); return; }
+  const i = fsPilotAt(mouse.x, mouse.y, g);
+  if (i >= 0) menuPickPilot(i);
 }
 function fsButton(r, label, col, on, hover) {
   ctx.fillStyle = on ? rgba(col, hover ? 0.22 : 0.14) : 'rgba(15,23,42,0.7)';
@@ -89802,131 +89886,339 @@ function fsButton(r, label, col, on, hover) {
   ctx.textAlign = 'center';
   ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 4);
 }
-function drawSnowPanel() {
-  const g = fsPanelRects();
-  const face = "Barlow, 'Segoe UI', system-ui, sans-serif";
-  const d = Snow.d, mine = Snow.side();
-  ctx.save();
-  ctx.fillStyle = 'rgba(3,5,10,0.8)';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(8,11,20,0.97)';
-  roundRect(g.x, g.top, g.w, g.panelH, 14); ctx.fill();
-  ctx.strokeStyle = rgba(FS_COL, 0.45); ctx.lineWidth = 1.4;
-  roundRect(g.x, g.top, g.w, g.panelH, 14); ctx.stroke();
-  ctx.fillStyle = FS_COL;
-  roundRect(g.x + 18, g.top + 16, g.w - 36, 3, 2); ctx.fill();
 
-  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.save(); ctx.letterSpacing = '0.06em';
-  fitFont(FS_EVENT.n, g.w - 48, '700', 28, "'Chakra Petch', Barlow, system-ui, sans-serif", 18);
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText(FS_EVENT.n, W / 2, g.top + 54);
-  ctx.letterSpacing = '0.2em';
-  ctx.font = '700 9px ' + face;
-  ctx.fillStyle = FS_COL;
-  ctx.fillText('THE FROST LEGION HAS COME DOWN', W / 2, g.top + 74);
+/* The whole screen. Scene first, then what is read, then the switch. */
+function fsRenderEvent() {
+  const g = fsEventRects(), t = uiTime, s = g.s;
+  const face = "Barlow, 'Segoe UI', system-ui, sans-serif", head = "'Chakra Petch', Barlow, system-ui, sans-serif";
+  const keys = !(isTouch && !Pad.active);
+  ctx.textBaseline = 'alphabetic';            // whatever was drawn before left it anywhere
+  ctx.save();
+  fsArtEventSky(t, fsLead());
+  fsArtEventGround(t);
+  fsArtEventCamp(g.cx, H - 74 * s, s, t);
+  fsArtSnow(t, true);
   ctx.restore();
 
-  ctx.font = '400 11.5px ' + face;
-  ctx.fillStyle = '#94a3b8';
-  let y = g.top + 98;
-  for (const L of g.body) { ctx.fillText(L, W / 2, y); y += 16; }
+  // the title, iced
+  ctx.save();
+  ctx.textAlign = 'center';
+  fsArtEventTitle(g.cx, g.titleY, s, t);
+  ctx.font = '700 ' + Math.round(10 * s + 1) + 'px ' + face;
+  ctx.letterSpacing = '0.32em';
+  ctx.fillStyle = rgba(FS_COL, 0.85);
+  ctx.fillText('BOOK ' + FS_EVENT.book + '   ·   THE FROST LEGION HAS COME DOWN', g.cx, g.titleY + 28 * s);
+  const left = fsDaysLeft();
+  ctx.letterSpacing = '0.14em';
+  ctx.font = '600 ' + Math.round(9.5 * s + 1) + 'px ' + face;
+  ctx.fillStyle = '#64748b';
+  if (left !== null) ctx.fillText(left <= 1 ? 'THE LEGION LEAVES AT MIDNIGHT' : 'THE LEGION LEAVES IN ' + left + ' DAYS', g.cx, g.titleY + 46 * s);
+  ctx.restore();
 
-  // the two sides
-  for (const s of FS_SIDE_IDS) {
-    const S = FS_SIDES[s], r = g.cards[s], st = d && d.sides ? d.sides[s] : null;
-    const me = mine === s, armed = FS.arm === s && Date.now() - FS.armAt < FS_SIDE_ARM_MS && !mine;
-    const hover = !mine && inRect(mouse.x, mouse.y, r);
-    ctx.fillStyle = me ? rgba(S.col, 0.12) : hover || armed ? rgba(S.col, 0.07) : 'rgba(15,23,42,0.7)';
-    roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
-    ctx.strokeStyle = me ? rgba(S.col, 0.75) : armed ? rgba(S.col, 0.9) : rgba(S.col, mine ? 0.12 : 0.3);
-    ctx.lineWidth = me || armed ? 1.8 : 1;
-    roundRect(r.x, r.y, r.w, r.h, 10); ctx.stroke();
-    ctx.textAlign = 'left';
-    ctx.save(); ctx.letterSpacing = '0.08em';
-    fitFont(S.n, r.w - 24, '700', 15, "'Chakra Petch', Barlow, system-ui, sans-serif", 10);
-    ctx.fillStyle = mine && !me ? rgba(S.col, 0.55) : S.col;
-    ctx.fillText(S.n, r.x + 12, r.y + 24);
+  // the sides: chosen, a tug of war; not yet, the choice
+  const mine = Snow.side();
+  if (mine) fsDrawMeter(g, mine); else fsDrawSideCards(g);
+
+  // the way in
+  const hot = inRect(mouse.x, mouse.y, g.fly), can = fsCanFly();
+  ctx.save();
+  ctx.textAlign = 'center';
+  const pulse = 0.55 + Math.sin(t * 3.4) * 0.45;
+  if (hot && can) { ctx.fillStyle = rgba(FS_COL, 0.08); roundRect(g.fly.x, g.fly.y, g.fly.w, g.fly.h, 10); ctx.fill(); }
+  ctx.font = '700 ' + Math.round(16 * s) + 'px ' + face;
+  ctx.letterSpacing = '0.06em';
+  ctx.fillStyle = can ? rgba('#e0f2fe', pulse) : '#475569';
+  ctx.fillText(can ? (Pad.active ? 'PRESS START   ·   THE TWELVE DAYS' : keys ? 'PRESS SPACE TO FLY THE TWELVE DAYS' : 'TAP TO FLY THE TWELVE DAYS')
+                   : 'PICK A SIDE TO FLY THE TWELVE DAYS', g.cx, g.flyY + 5 * s);
+  ctx.restore();
+
+  // the pilot
+  fsDrawPilots(g);
+
+  // you, and the count (wide screens: beside the middle; narrow: one line)
+  if (!g.compact) { fsDrawYou(g); fsDrawCount(g); }
+  else {
+    ctx.save(); ctx.textAlign = 'center';
+    ctx.font = "700 " + Math.round(11 * s + 1) + "px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.fillStyle = CUR.col;
+    ctx.fillText(Wallet.shown(), g.cx, g.pilotY + 62 * s);
     ctx.restore();
-    ctx.font = 'italic 400 10.5px ' + face;
-    ctx.fillStyle = '#7c8ba1';
-    let ly = r.y + 40;
-    for (const L of wrapLines(S.say, r.w - 24).slice(0, 2)) { ctx.fillText(L, r.x + 12, ly); ly += 13; }
-    // the count: the season, today, and how many
-    ctx.font = "700 10px 'JetBrains Mono', ui-monospace, monospace";
-    ctx.fillStyle = '#cbd5e1';
-    const total = st ? st.total : 0, today = st ? st.today : 0, heads = st ? st.heads : 0;
-    ctx.fillText('SEASON ' + total.toLocaleString(), r.x + 12, ly + 12);
-    ctx.fillStyle = '#7c8ba1';
-    ctx.fillText('TODAY ' + today.toLocaleString() + '   ·   ' + heads + (heads === 1 ? ' PLAYER' : ' PLAYERS'), r.x + 12, ly + 26);
-    // its players, best first
-    ctx.font = "600 10px Barlow, 'Segoe UI', system-ui, sans-serif";
-    let py = ly + 44;
-    const list = st ? st.players.slice(0, 4) : [];
-    for (const p of list) {
-      const you = p.name && p.name === Save.profile.name && me;
-      ctx.fillStyle = you ? S.col : '#64748b';
-      ctx.textAlign = 'left';
-      ctx.fillText(clipText(p.name || 'ANON', 14), r.x + 12, py);
-      ctx.textAlign = 'right';
-      ctx.fillText(p.total.toLocaleString(), r.x + r.w - 12, py);
-      py += 13;
-    }
-    if (!list.length) { ctx.textAlign = 'left'; ctx.fillStyle = '#334155'; ctx.fillText('NOBODY YET', r.x + 12, py); }
-    // what pressing it does
-    ctx.textAlign = 'center';
-    ctx.font = '700 9.5px ' + face;
-    if (me) { ctx.fillStyle = S.col; ctx.fillText('YOUR SIDE', r.x + r.w / 2, r.y + r.h - 10); }
-    else if (!mine) {
-      ctx.fillStyle = armed ? '#f8fafc' : rgba(S.col, 0.85);
-      ctx.fillText(armed ? 'AGAIN TO ' + S.act + '   ·   ONCE A SEASON' : S.act + '   [' + S.key + ']', r.x + r.w / 2, r.y + r.h - 10);
-    }
   }
 
-  // you, and the currency
-  ctx.textAlign = 'center';
-  let ty = g.cy + g.cardH + 22;
-  ctx.font = "700 11px 'JetBrains Mono', ui-monospace, monospace";
-  const best = d && d.mine ? d.mine.today : 0;
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillText((mine ? 'YOUR BEST TODAY  ' + best.toLocaleString() + '      ' : '') + Wallet.shown(), W / 2, ty);
-  ty += 18;
-  ctx.font = '500 10px ' + face;
-  ctx.fillStyle = rgba(CUR.col, 0.8);
-  ctx.fillText(Wallet.text(FS_EVENT.pay.run) + ' for your first run of a minute or more   ·   ' +
-               Wallet.text(FS_EVENT.pay.win) + ' more for every player on the winning side, on 1 January', W / 2, ty);
-  ty += 18;
-  // what is happening
-  const sayLine = Snow.err ? Snow.err
-    : FS.note && uiTime - FS.note.at < 5 ? FS.note.text
-    : Snow.busy ? 'ONE MOMENT…'
-    : Snow.status === 'loading' && !d ? 'READING THE COUNT…'
-    : Snow.status === 'offline' ? 'OFFLINE: THE COUNT CANNOT BE READ'
-    : d && !d.open && fsEarly() ? 'TEST MODE: NOTHING HERE COUNTS UNTIL 7 DECEMBER'
-    : !mine ? 'PICK A SIDE TO FLY FOR IT'
-    : FS_EVENT.built < 12 ? 'DAYS ONE TO ' + ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN'][FS_EVENT.built] + ' ARE OPEN; THE REST COME ON 14 DECEMBER'
-    : '';
-  ctx.font = '700 9.5px ' + face;
-  ctx.fillStyle = Snow.err ? '#f87171' : FS.note && uiTime - FS.note.at < 5 ? FS.note.col : '#64748b';
-  if (sayLine) ctx.fillText(sayLine, W / 2, ty);
-
-  fsButton(g.fly, 'FLY THE TWELVE DAYS' + (isTouch && !Pad.active ? '' : '  [ENTER]'), FS_COL, fsCanFly(), inRect(mouse.x, mouse.y, g.fly));
-  fsButton(g.film, 'THE FILM' + (isTouch && !Pad.active ? '' : '  [F]'), '#e2e8f0', true, inRect(mouse.x, mouse.y, g.film));
-  fsButton(g.back, 'BACK' + (isTouch && !Pad.active ? '' : '  [ESC]'), '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
-  ctx.restore();
+  // what is happening, over the switch
+  const note = Snow.err ? [Snow.err, '#f87171']
+    : FS.note && uiTime - FS.note.at < 5 ? [FS.note.text, FS.note.col]
+    : Snow.busy ? ['ONE MOMENT…', '#64748b']
+    : Snow.status === 'offline' ? ['OFFLINE: THE COUNT CANNOT BE READ', '#64748b']
+    : Snow.d && !Snow.d.open && fsEarly() ? ['TEST MODE: NOTHING COUNTS UNTIL 7 DECEMBER', '#64748b'] : null;
+  if (note) {
+    ctx.save(); ctx.textAlign = 'center';
+    ctx.font = '700 10px ' + face; ctx.letterSpacing = '0.1em';
+    ctx.fillStyle = note[1];
+    ctx.fillText(note[0], g.cx, g.toggle.y - 10);
+    ctx.restore();
+  }
+  // the film, bottom left; the keys, bottom right
+  const fh = inRect(mouse.x, mouse.y, g.film);
+  fsButton(g.film, keys ? 'THE FILM  [F]' : 'THE FILM', '#e2e8f0', true, fh);
+  if (keys && W >= 760) {
+    ctx.save(); ctx.textAlign = 'right';
+    ctx.font = '600 9px ' + face; ctx.letterSpacing = '0.12em';
+    ctx.fillStyle = '#475569';
+    ctx.fillText('C PILOT   ·   S SETTINGS   ·   X CODEX   ·   E THE GAME', W - 18, H - 28);
+    ctx.restore();
+  }
+  fsDrawToggle(g.toggle, true);
   ctx.textAlign = 'center';
 }
+function fsDrawMeter(g, mine) {
+  const st = Snow.d && Snow.d.sides, m = g.meter, s = g.s;
+  const face = "Barlow, 'Segoe UI', system-ui, sans-serif", head = "'Chakra Petch', Barlow, system-ui, sans-serif";
+  const f = st ? st.faithful : { total: 0, today: 0, heads: 0 }, th = st ? st.thaw : { total: 0, today: 0, heads: 0 };
+  const sum = f.total + th.total, u = sum > 0 ? f.total / sum : 0.5;
+  // the bar eases to where the count is
+  FS.meterU = FS.meterU === undefined ? u : FS.meterU + (u - FS.meterU) * 0.08;
+  const split = m.x + m.w * FS.meterU;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '700 ' + Math.round(10 * s + 1) + 'px ' + face;
+  ctx.letterSpacing = '0.26em';
+  const lead = Math.abs(f.total - th.total) < 1 ? 'LEVEL' : (f.total > th.total ? 'THE FAITHFUL' : 'THE THAW') + ' ARE AHEAD';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(lead, g.cx, m.y - 40 * s);
+  // the track, the two fills, the seam
+  ctx.fillStyle = 'rgba(2,6,23,0.75)';
+  roundRect(m.x - 3, m.y - 3, m.w + 6, m.h + 6, (m.h + 6) / 2); ctx.fill();
+  ctx.save();
+  roundRect(m.x, m.y, m.w, m.h, m.h / 2); ctx.clip();
+  const gi = ctx.createLinearGradient(m.x, 0, split, 0);
+  gi.addColorStop(0, '#0ea5e9'); gi.addColorStop(1, '#e0f2fe');
+  ctx.fillStyle = gi; ctx.fillRect(m.x, m.y, Math.max(0, split - m.x), m.h);
+  const gf = ctx.createLinearGradient(split, 0, m.x + m.w, 0);
+  gf.addColorStop(0, '#fde68a'); gf.addColorStop(1, '#ea580c');
+  ctx.fillStyle = gf; ctx.fillRect(split, m.y, Math.max(0, m.x + m.w - split), m.h);
+  ctx.restore();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = rgba('#ffffff', 0.5 + 0.3 * Math.sin(uiTime * 5));
+  ctx.fillRect(split - 1.5, m.y - 6 * s, 3, m.h + 12 * s);
+  ctx.globalCompositeOperation = 'source-over';
+  // each side's name and figures, at its end
+  for (const [id, S0, x, al] of [['faithful', f, m.x, 'left'], ['thaw', th, m.x + m.w, 'right']]) {
+    const S = FS_SIDES[id], me = id === mine;
+    ctx.textAlign = al;
+    ctx.letterSpacing = '0.08em';
+    ctx.font = '700 ' + Math.round(15 * s) + 'px ' + head;
+    ctx.fillStyle = S.col;
+    ctx.fillText(S.n, x, m.y - 12 * s);
+    ctx.font = "700 " + Math.round(12 * s) + "px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.letterSpacing = '0';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(S0.total.toLocaleString(), x, m.y + m.h + 18 * s);
+    ctx.font = '600 ' + Math.round(9.5 * s + 0.5) + 'px ' + face;
+    ctx.letterSpacing = '0.1em';
+    ctx.fillStyle = '#64748b';
+    ctx.fillText('TODAY ' + S0.today.toLocaleString() + '  ·  ' + S0.heads + (S0.heads === 1 ? ' PLAYER' : ' PLAYERS'), x, m.y + m.h + 32 * s);
+    if (me) {
+      ctx.fillStyle = S.col;
+      ctx.font = '700 ' + Math.round(9 * s + 0.5) + 'px ' + face;
+      ctx.fillText('YOUR SIDE', x, m.y + m.h + 46 * s);
+    }
+  }
+  ctx.restore();
+}
+function fsDrawSideCards(g) {
+  const d = Snow.d, face = "Barlow, 'Segoe UI', system-ui, sans-serif", s = g.s;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '700 ' + Math.round(10 * s + 1) + 'px ' + face;
+  ctx.letterSpacing = '0.26em';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('CHOOSE A SIDE   ·   ONCE A SEASON', g.cx, g.cards.faithful.y - 14 * s);
+  ctx.restore();
+  for (const id of FS_SIDE_IDS) {
+    const S = FS_SIDES[id], r = g.cards[id], st = d && d.sides ? d.sides[id] : null;
+    const armed = FS.arm === id && Date.now() - FS.armAt < FS_SIDE_ARM_MS;
+    const hover = inRect(mouse.x, mouse.y, r);
+    ctx.save();
+    ctx.fillStyle = armed || hover ? rgba(S.col, 0.1) : 'rgba(5,10,20,0.78)';
+    roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill();
+    ctx.strokeStyle = rgba(S.col, armed ? 0.95 : hover ? 0.6 : 0.32);
+    ctx.lineWidth = armed ? 2 : 1.2;
+    roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.letterSpacing = '0.08em';
+    fitFont(S.n, r.w - 28, '700', 17 * s, "'Chakra Petch', Barlow, system-ui, sans-serif", 10);
+    ctx.fillStyle = S.col;
+    ctx.fillText(S.n, r.x + 14, r.y + 28 * s);
+    ctx.letterSpacing = '0';
+    ctx.font = 'italic 400 ' + Math.round(11 * s) + 'px ' + face;
+    ctx.fillStyle = '#94a3b8';
+    let y = r.y + 50 * s;
+    for (const L of wrapLines(S.say, r.w - 28).slice(0, 2)) { ctx.fillText(L, r.x + 14, y); y += 15 * s; }
+    ctx.font = "700 " + Math.round(10 * s + 0.5) + "px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.fillStyle = '#cbd5e1';
+    const hn = st ? st.heads : 0;
+    ctx.fillText('SEASON ' + (st ? st.total : 0).toLocaleString() + '   ·   ' + hn + (hn === 1 ? ' PLAYER' : ' PLAYERS'), r.x + 14, y + 10 * s);
+    ctx.textAlign = 'center';
+    ctx.font = '700 ' + Math.round(10 * s + 0.5) + 'px ' + face;
+    ctx.letterSpacing = '0.12em';
+    ctx.fillStyle = armed ? '#f8fafc' : rgba(S.col, 0.9);
+    ctx.fillText(armed ? 'AGAIN TO ' + S.act : S.act + '   [' + S.key + ']', r.x + r.w / 2, r.y + r.h - 14 * s);
+    ctx.restore();
+  }
+}
+function fsDrawPilots(g) {
+  const s = g.s, face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '700 ' + Math.round(8.5 * s + 0.5) + 'px ' + face;
+  ctx.letterSpacing = '0.2em';
+  ctx.fillStyle = '#334155';
+  ctx.fillText(isTouch && !Pad.active ? 'PILOT   —   TAP ONE' : 'PILOT   —   PRESS C', g.cx, g.pilotY - 30 * s);
+  ctx.letterSpacing = '0';
+  CHARS.forEach((ch, i) => {
+    const on = i === selectedChar, shut = !charOpen(ch);
+    const x = fsPilotX(i, g);
+    ctx.save();
+    ctx.translate(x, g.pilotY);
+    ctx.scale(s * 0.86, s * 0.86);
+    if (on) {
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(0, 0, 40, ch.col, 0.4);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.rotate(-Math.PI / 2);
+    ctx.globalAlpha = shut ? 0.12 : (on ? 1 : 0.34);
+    ctx.lineWidth = 2.2;
+    hullPath(ch.id);
+    ctx.fillStyle = rgba(ch.col, on ? 0.22 : 0.08);
+    ctx.strokeStyle = ch.col;
+    ctx.fill(); ctx.stroke();
+    // a cap of snow on every hull that flies
+    if (!shut) {
+      ctx.globalAlpha = on ? 0.9 : 0.4;
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath(); ctx.ellipse(-4, 0, 6, 10, 0, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  });
+  const C = CHAR();
+  ctx.font = '800 ' + Math.round(14 * s) + 'px ' + face;
+  ctx.fillStyle = C.col;
+  ctx.fillText(C.n, g.cx, g.pilotY + 40 * s);
+  ctx.restore();
+}
+function fsDrawYou(g) {
+  const r = g.you, s = g.s, face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  const S = FS_SIDES[Snow.side()], b = fsP(), d = Snow.d;
+  ctx.save();
+  ctx.fillStyle = 'rgba(5,10,20,0.72)';
+  roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill();
+  ctx.strokeStyle = rgba(FS_COL, 0.18); ctx.lineWidth = 1;
+  roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+  ctx.textAlign = 'left';
+  let y = r.y + 22 * s;
+  ctx.font = '700 ' + Math.round(9 * s + 0.5) + 'px ' + face; ctx.letterSpacing = '0.24em';
+  ctx.fillStyle = '#475569';
+  ctx.fillText('YOU', r.x + 14, y);
+  y += 22 * s;
+  ctx.letterSpacing = '0.06em';
+  ctx.font = '700 ' + Math.round(13 * s) + "px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.fillStyle = S ? S.col : '#64748b';
+  ctx.fillText(S ? S.n : 'NO SIDE YET', r.x + 14, y);
+  y += 20 * s;
+  ctx.font = "700 " + Math.round(10 * s + 0.5) + "px 'JetBrains Mono', ui-monospace, monospace";
+  ctx.letterSpacing = '0';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('BEST TODAY  ' + (d && d.mine ? d.mine.today : 0).toLocaleString(), r.x + 14, y);
+  y += 15 * s;
+  ctx.fillStyle = '#7c8ba1';
+  ctx.fillText('RUNS  ' + (b.runs | 0) + '   BEST  ' + (b.best | 0).toLocaleString(), r.x + 14, y);
+  y += 30 * s;
+  ctx.font = "700 " + Math.round(17 * s) + "px 'JetBrains Mono', ui-monospace, monospace";
+  ctx.fillStyle = CUR.col;
+  ctx.fillText(Wallet.shown(), r.x + 14, y);
+  y += 20 * s;
+  ctx.font = '500 ' + Math.round(9.5 * s + 0.5) + 'px ' + face;
+  ctx.fillStyle = rgba(CUR.col, 0.75);
+  for (const L of wrapLines(Wallet.text(FS_EVENT.pay.run) + ' for your first run of a minute or more. ' +
+                            Wallet.text(FS_EVENT.pay.win) + ' more for each player on the winning side, on 1 January.', r.w - 28).slice(0, 4)) {
+    ctx.fillText(L, r.x + 14, y); y += 13 * s;
+  }
+  ctx.restore();
+}
+function fsDrawCount(g) {
+  const r = g.count, s = g.s, face = "Barlow, 'Segoe UI', system-ui, sans-serif", st = Snow.d && Snow.d.sides;
+  ctx.save();
+  ctx.fillStyle = 'rgba(5,10,20,0.72)';
+  roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill();
+  ctx.strokeStyle = rgba(FS_COL, 0.18); ctx.lineWidth = 1;
+  roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+  let y = r.y + 22 * s;
+  ctx.textAlign = 'left';
+  ctx.font = '700 ' + Math.round(9 * s + 0.5) + 'px ' + face; ctx.letterSpacing = '0.24em';
+  ctx.fillStyle = '#475569';
+  ctx.fillText('THE COUNT', r.x + 14, y);
+  for (const id of FS_SIDE_IDS) {
+    const S = FS_SIDES[id], list = st && st[id] ? st[id].players.slice(0, 4) : [];
+    y += 24 * s;
+    ctx.letterSpacing = '0.06em';
+    ctx.font = '700 ' + Math.round(11 * s + 0.5) + "px 'Chakra Petch', Barlow, system-ui, sans-serif";
+    ctx.fillStyle = S.col;
+    ctx.textAlign = 'left';
+    ctx.fillText(S.n, r.x + 14, y);
+    ctx.letterSpacing = '0';
+    ctx.font = '600 ' + Math.round(10 * s + 0.5) + 'px ' + face;
+    if (!list.length) { y += 16 * s; ctx.fillStyle = '#334155'; ctx.fillText('NOBODY YET', r.x + 14, y); }
+    for (const p of list) {
+      y += 16 * s;
+      const you = p.name && p.name === Save.profile.name && Snow.side() === id;
+      ctx.fillStyle = you ? S.col : '#7c8ba1';
+      ctx.textAlign = 'left';
+      ctx.fillText(clipText(p.name || 'ANON', 14), r.x + 14, y);
+      ctx.textAlign = 'right';
+      ctx.fillText(p.total.toLocaleString(), r.x + r.w - 14, y);
+    }
+  }
+  ctx.restore();
+}
+/* The switch: the game on one half, the event on the other. Lit on the
+   face that is showing; it pulses until it has been used once. */
+function fsDrawToggle(r, eventOn) {
+  const face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  if (fsArtToggle(r, eventOn)) return;
+  const hover = inRect(mouse.x, mouse.y, r), half = r.w / 2;
+  ctx.save();
+  if (!fsSeen('toggle')) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = rgba(FS_COL, 0.25 + 0.25 * Math.sin(uiTime * 4));
+    ctx.lineWidth = 6;
+    roundRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, (r.h + 4) / 2); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.fillStyle = 'rgba(5,10,20,0.88)';
+  roundRect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
+  const lit = eventOn ? { x: r.x + half, col: FS_COL } : { x: r.x, col: COL.player };
+  ctx.fillStyle = rgba(lit.col, hover ? 0.3 : 0.2);
+  roundRect(lit.x + 2, r.y + 2, half - 4, r.h - 4, (r.h - 4) / 2); ctx.fill();
+  ctx.strokeStyle = rgba(eventOn ? FS_COL : '#64748b', hover ? 0.7 : 0.4); ctx.lineWidth = 1.1;
+  roundRect(r.x, r.y, r.w, r.h, r.h / 2); ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = '700 10px ' + face; ctx.letterSpacing = '0.16em';
+  ctx.fillStyle = eventOn ? '#64748b' : '#e0f2fe';
+  ctx.fillText('VOIDRUNNER', r.x + half / 2, r.y + r.h / 2 + 3.5);
+  ctx.fillStyle = eventOn ? '#e0f2fe' : '#7dd3fc';
+  ctx.fillText('❄  ' + FS_EVENT.n, r.x + half * 1.5, r.y + r.h / 2 + 3.5);
+  ctx.restore();
+}
 
-/* ============================ the menu, drawn =============================== */
+/* ============================ the menu, drawn ===============================
+   The ordinary menu while the event is on: the switch at its foot, the film's
+   card on the first visit, and a word now and then. Nothing else: the game
+   looks as it always does until event mode is chosen. */
 function fsDrawMenu() {
   if (!fsLive()) return;
-  fsArtMenu(uiTime);
-  fsArtSnow(uiTime, true);
-  if (fsDoorUp()) {
-    const r = fsDoorRect();
-    const hover = state === 'menu' && inRect(mouse.x, mouse.y, r);
-    if (!fsArtDoor(r, hover)) fsDrawDoorStock(r, hover);
-  }
+  if (fsToggleUp()) fsDrawToggle(fsToggleRect(), false);
   if (state === 'menu' && fsCardDue()) fsDrawCard();
   if (state === 'menu' && FS.note && uiTime - FS.note.at < 5) {
     const a = clamp((5 - (uiTime - FS.note.at)) / 0.6, 0, 1);
@@ -89935,45 +90227,9 @@ function fsDrawMenu() {
     ctx.textAlign = 'center';
     ctx.font = "700 12px Barlow, 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = FS.note.col;
-    ctx.fillText(FS.note.text, W / 2, H - 22);
+    ctx.fillText(FS.note.text, W / 2, fsToggleRect().y - 10);
     ctx.restore();
   }
-}
-function fsDrawDoorStock(r, hover) {
-  const face = "Barlow, 'Segoe UI', system-ui, sans-serif";
-  const S = FS_SIDES[Snow.side()];
-  ctx.save();
-  ctx.fillStyle = hover ? 'rgba(12,20,34,0.94)' : 'rgba(8,13,24,0.86)';
-  roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
-  ctx.strokeStyle = rgba(FS_COL, hover ? 0.8 : 0.45); ctx.lineWidth = 1.3;
-  roundRect(r.x, r.y, r.w, r.h, 10); ctx.stroke();
-  // snow, inside the door
-  ctx.save();
-  roundRect(r.x, r.y, r.w, r.h, 10); ctx.clip();
-  for (let i = 0; i < 26; i++) {
-    const sx = r.x + ((hlHash(i) * r.w + uiTime * (6 + hlHash(i + 40) * 10)) % r.w);
-    const sy = r.y + ((hlHash(i + 90) * r.h + uiTime * (14 + hlHash(i + 7) * 18)) % r.h);
-    ctx.globalAlpha = 0.25 + hlHash(i + 3) * 0.4;
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath(); ctx.arc(sx, sy, 0.8 + hlHash(i + 11) * 1.4, 0, TAU); ctx.fill();
-  }
-  ctx.restore();
-  ctx.textAlign = 'left';
-  ctx.save(); ctx.letterSpacing = '0.08em';
-  ctx.font = "700 14px 'Chakra Petch', Barlow, system-ui, sans-serif";
-  ctx.fillStyle = '#e0f2fe';
-  ctx.fillText(FS_EVENT.n, r.x + 14, r.y + 26);
-  ctx.restore();
-  ctx.font = '700 10px ' + face;
-  ctx.fillStyle = S ? S.col : FS_COL;
-  ctx.fillText(S ? S.n : 'PICK A SIDE', r.x + 14, r.y + 46);
-  ctx.font = "700 10px 'JetBrains Mono', ui-monospace, monospace";
-  ctx.fillStyle = CUR.col;
-  ctx.fillText(Wallet.shown(), r.x + 14, r.y + 66);
-  ctx.font = '600 9px ' + face;
-  ctx.fillStyle = '#64748b';
-  ctx.fillText(isTouch && !Pad.active ? 'TAP TO GO IN' : 'THE TWELVE DAYS   [V]', r.x + 14, r.y + r.h - 14);
-  ctx.restore();
 }
 function fsDrawCard() {
   const g = fsCardRects(), face = "Barlow, 'Segoe UI', system-ui, sans-serif";
@@ -90431,19 +90687,20 @@ function fsThrowOff(e) {
 
 /* =========================== drawing, and its hooks ========================= */
 function fsDrawBody(e, ea) { return fsArtBody(e, ea); }
-// the world, under everything: the snow on the floor, and the pear tree
+// the world, under everything: the snow on the floor, and the pear tree (THE TWELVE DAYS only:
+// the ordinary game looks as it always does)
 function fsDrawWorldUnder() {
-  if (!fsLive() && !snowOn()) return;
+  if (!snowOn()) return;
   fsArtFloor(uiTime);
   if (snowOn()) fsArtTree((arena.x0 + arena.x1) / 2, (arena.y0 + arena.y1) / 2, uiTime);
 }
 // the world, over the bodies: the rings, and the lights along the walls
 function fsDrawWorldOver() {
   if (snowOn()) for (const R of FsRun.rings) fsArtRing(R, uiTime);
-  if (fsLive() || snowOn()) fsArtLights(uiTime);
+  if (snowOn()) fsArtLights(uiTime);
 }
 // the screen, under the HUD: the snow falling
-function fsDrawScreen() { if (fsLive() || snowOn()) fsArtSnow(uiTime, false); }
+function fsDrawScreen() { if (snowOn()) fsArtSnow(uiTime, false); }
 
 /* -------------------------- the stand-in art ------------------------------- */
 function fsArtBody(e, ea) {
@@ -90609,27 +90866,201 @@ function fsArtSnow(t, menu) {
   }
   ctx.restore();
 }
-function fsArtDoor(r, hover) { return false; }
-function fsArtMenu(t) {
-  // a string of lights across the top of the menu
+function fsArtToggle(r, eventOn) { return false; }
+/* Event mode's scene. The sky: night over THE GRID, the aurora, and high to
+   the right the rift the Legion came down out of, with the giant's eyes far
+   behind it. Who is ahead in the count tints it (lead: -1 ice … +1 fire). */
+function fsArtEventSky(t, lead) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#030712'); g.addColorStop(0.42, '#06132b'); g.addColorStop(0.62, '#0d2544'); g.addColorStop(1, '#0a1628');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // stars, some of them twinkling
+  ctx.fillStyle = '#e0f2fe';
+  for (let i = 0; i < 150; i++) {
+    const x = hlHash(i * 7 + 3) * W, y = hlHash(i * 13 + 5) * H * 0.6;
+    const tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * (0.6 + hlHash(i) * 2.2) + i));
+    ctx.globalAlpha = (0.12 + hlHash(i * 3) * 0.55) * tw;
+    const r = 0.6 + hlHash(i * 5 + 1) * 1.2;
+    ctx.fillRect(x, y, r, r);
+  }
+  ctx.globalAlpha = 1;
+  // the aurora: three slow ribbons, each a soft edge round a brighter core
   ctx.save();
-  ctx.strokeStyle = 'rgba(148,163,184,0.25)'; ctx.lineWidth = 1;
-  const n = Math.max(8, Math.floor(W / 46)), sag = 18;
+  ctx.globalCompositeOperation = 'lighter';
+  const bands = [['#34d399', 0.15, 0.09], ['#22d3ee', 0.21, 0.12], ['#a78bfa', 0.28, 0.06]];
+  const k0 = Math.max(0.6, H / 720);
+  bands.forEach(([col, yy, a], k) => {
+    for (let j = 0; j < 3; j++) {
+      ctx.strokeStyle = rgba(col, a * (j === 2 ? 1 : 0.38));
+      ctx.lineWidth = (40 - j * 14) * k0;
+      ctx.beginPath();
+      for (let i = 0; i <= 44; i++) {
+        const x = i / 44 * W;
+        const y = H * yy + Math.sin(i * 0.33 + t * 0.22 + k * 2) * H * 0.032 + Math.sin(i * 0.1 - t * 0.11 + k) * H * 0.05;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+  });
+  // the rift
+  const rx = W * 0.77, ry = H * 0.21, rh = H * 0.18;
+  drawGlow(rx, ry, rh * 1.25, '#38bdf8', 0.2 + 0.06 * Math.sin(t * 1.3));
+  ctx.strokeStyle = rgba('#e0f2fe', 0.9); ctx.lineWidth = 2;
   ctx.beginPath();
-  for (let i = 0; i <= n; i++) {
-    const x = i / n * W, y = 10 + sag * Math.sin((i % 4) / 4 * Math.PI);
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  for (let i = 0; i <= 10; i++) {
+    const u = i / 10;
+    const x = rx + (hlHash(i + 300) - 0.5) * 20 * Math.sin(u * Math.PI);
+    const y = ry - rh / 2 + u * rh;
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
   }
   ctx.stroke();
+  ctx.strokeStyle = rgba('#7dd3fc', 0.35); ctx.lineWidth = 1;
+  for (let i = 0; i < 6; i++) {                 // the sky cracked round it
+    const a = hlHash(i + 320) * TAU, L = rh * (0.25 + hlHash(i + 330) * 0.35);
+    ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + Math.cos(a) * L * 0.4, ry + Math.sin(a) * L); ctx.stroke();
+  }
+  // the giant, far behind it: only its eyes, and now and then a blink
+  const blink = (t % 7.3) > 7.12 ? 0.15 : 1;
+  ctx.fillStyle = rgba('#7dd3fc', 0.6);
+  ctx.beginPath();
+  ctx.ellipse(rx - 12, ry - 8, 3.4, 2.2 * blink, 0, 0, TAU);
+  ctx.ellipse(rx + 12, ry - 8, 3.4, 2.2 * blink, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  if (Math.abs(lead) > 0.02) {
+    ctx.fillStyle = lead > 0 ? rgba('#fb923c', Math.min(0.09, lead * 0.12)) : rgba('#bae6fd', Math.min(0.08, -lead * 0.1));
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+/* The ground: THE GRID under the snow, its lines running off to the horizon,
+   drifts across it, haze where it meets the sky, and the Legion along the
+   skyline, waiting, its eyes catching the light. */
+function fsArtEventGround(t) {
+  const hy = H * 0.7, cx = W / 2;
+  const g = ctx.createLinearGradient(0, hy, 0, H);
+  g.addColorStop(0, '#1e3a5f'); g.addColorStop(0.1, '#13263f'); g.addColorStop(1, '#0a1524');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, hy, W, H - hy);
+  ctx.save();
+  ctx.strokeStyle = rgba('#67e8f9', 0.11); ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = -14; i <= 14; i++) { ctx.moveTo(cx + i * W * 0.012, hy); ctx.lineTo(cx + i * W * 0.15, H); }
+  for (let k = 1; k <= 10; k++) { const y = hy + (H - hy) * Math.pow(k / 10, 2.2); ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(226,240,255,0.055)';
+  for (let i = 0; i < 10; i++) {
+    const x = hlHash(i + 600) * W, y = hy + (0.12 + hlHash(i + 610) * 0.85) * (H - hy);
+    const w = (80 + hlHash(i + 620) * 240) * (0.35 + (y - hy) / (H - hy));
+    ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.11, 0, 0, TAU); ctx.fill();
+  }
+  const hz = ctx.createLinearGradient(0, hy - 34, 0, hy + 44);
+  hz.addColorStop(0, 'rgba(186,230,253,0)'); hz.addColorStop(0.5, 'rgba(186,230,253,0.12)'); hz.addColorStop(1, 'rgba(186,230,253,0)');
+  ctx.fillStyle = hz;
+  ctx.fillRect(0, hy - 34, W, 78);
+  for (let i = 0; i < 38; i++) {
+    const x = hlHash(i + 700) * W, sz = (3 + hlHash(i + 710) * 6) * Math.max(0.7, H / 720), y = hy - sz * 0.55;
+    if (Math.abs(x - cx) < W * 0.07) continue;    // a gap where the camp looks out
+    ctx.fillStyle = 'rgba(7,14,28,0.94)';
+    ctx.beginPath(); ctx.ellipse(x, y, sz * (1.1 + hlHash(i + 720) * 0.7), sz, 0, Math.PI, 0); ctx.fill();
+    const on = Math.sin(t * 0.7 + i * 2.3) > 0.15 ? 0.85 : 0.2;
+    ctx.fillStyle = rgba('#7dd3fc', on);
+    ctx.fillRect(x - sz * 0.35, y - sz * 0.45, 1.5, 1.5); ctx.fillRect(x + sz * 0.2, y - sz * 0.45, 1.5, 1.5);
+  }
+}
+/* The camp from the film: the hulls parked round the fire, noses in, snow on
+   them, and the fire is EMBER, two white-hot eyes in it. */
+function fsArtEventCamp(cx, fy, s, t) {
+  ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const cols = ['#fde68a', '#f87171', '#86efac', '#a5f3fc'];
-  for (let i = 0; i <= n; i++) {
-    const x = i / n * W, y = 14 + sag * Math.sin((i % 4) / 4 * Math.PI);
-    const on = 0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.7);
-    ctx.fillStyle = rgba(cols[i % 4], 0.14 * on);
-    ctx.beginPath(); ctx.arc(x, y, 12, 0, TAU); ctx.fill();
-    ctx.fillStyle = rgba(cols[i % 4], 0.6 + 0.4 * on);
-    ctx.beginPath(); ctx.arc(x, y, 3.2, 0, TAU); ctx.fill();
+  const fl = 0.86 + 0.14 * Math.sin(t * 9) * Math.sin(t * 5.3);
+  drawGlow(cx, fy, 190 * s * fl, '#fb923c', 0.26);
+  ctx.restore();
+  const parked = CHARS.filter(c => c.id !== 'ember');
+  parked.forEach((ch, i) => {
+    const a = Math.PI + (i + 0.5) / parked.length * Math.PI;
+    const x = cx + Math.cos(a) * 176 * s, y = fy + Math.sin(a) * 50 * s;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 0.62);                        // seen from a little above
+    ctx.rotate(Math.atan2((fy - y) / 0.62, cx - x));
+    ctx.scale(s * 0.95, s * 0.95);
+    ctx.lineWidth = 2;
+    hullPath(ch.id);
+    ctx.fillStyle = 'rgba(8,14,26,0.96)'; ctx.fill();
+    ctx.strokeStyle = rgba(ch.col, 0.8); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(241,245,249,0.78)';
+    ctx.beginPath(); ctx.ellipse(x - 2 * s, y - 5 * s, 11 * s, 2.6 * s, 0, 0, TAU); ctx.fill();
+  });
+  // the logs, then the fire
+  ctx.strokeStyle = '#3b2717'; ctx.lineWidth = 5 * s; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - 20 * s, fy + 4 * s); ctx.lineTo(cx + 17 * s, fy - 2 * s);
+  ctx.moveTo(cx - 15 * s, fy - 2 * s); ctx.lineTo(cx + 20 * s, fy + 5 * s);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 7; i++) {
+    const ph = t * (5 + i * 0.7) + i * 1.9;
+    const h = (36 + Math.sin(ph) * 9 + (i % 3) * 6) * s, w = (12 - Math.abs(i - 3) * 2) * s;
+    const ox = (i - 3) * 5 * s + Math.sin(ph * 0.7) * 2 * s;
+    ctx.fillStyle = rgba(i % 2 ? '#fbbf24' : '#f97316', 0.55);
+    ctx.beginPath();
+    ctx.moveTo(cx + ox - w, fy);
+    ctx.quadraticCurveTo(cx + ox - w * 0.6, fy - h * 0.6, cx + ox + Math.sin(ph) * 4 * s, fy - h);
+    ctx.quadraticCurveTo(cx + ox + w * 0.6, fy - h * 0.6, cx + ox + w, fy);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = rgba('#fffbeb', 0.92);
+  ctx.beginPath(); ctx.arc(cx - 5 * s, fy - 17 * s, 2.1 * s, 0, TAU); ctx.arc(cx + 5 * s, fy - 17 * s, 2.1 * s, 0, TAU); ctx.fill();
+  for (let i = 0; i < 16; i++) {
+    const life = (t * 0.55 + hlHash(i + 900)) % 1;
+    const x = cx + (hlHash(i + 910) - 0.5) * 30 * s + Math.sin(t * 2 + i) * 9 * s * life;
+    const y = fy - 22 * s - life * 120 * s;
+    ctx.fillStyle = rgba('#fde68a', (1 - life) * 0.8);
+    ctx.fillRect(x, y, 1.7, 1.7);
+  }
+  ctx.restore();
+}
+/* The title, iced: snow lying along the tops of its words, icicles under. */
+function fsArtEventTitle(cx, y, s, t) {
+  const size = Math.round(Math.min(64, W * 0.075) * Math.max(0.8, s));
+  ctx.save();
+  ctx.font = '800 ' + size + 'px Barlow, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.letterSpacing = '0.02em';
+  const text = FS_EVENT.n, w = ctx.measureText(text).width, x0 = cx - w / 2;
+  const gr = ctx.createLinearGradient(0, y - size, 0, y);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#e0f2fe'); gr.addColorStop(1, '#7dd3fc');
+  ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 28;
+  ctx.fillStyle = gr;
+  ctx.fillText(text, cx, y);
+  ctx.shadowBlur = 0;
+  // where each word sits, so the snow lies on the letters and not in the gaps
+  const spans = [];
+  let at = 0;
+  for (const word of text.split(' ')) {
+    const pre = text.slice(0, text.indexOf(word, at));
+    const a = x0 + ctx.measureText(pre).width, b = a + ctx.measureText(word).width;
+    spans.push([a, b]); at = pre.length + word.length;
+  }
+  const top = y - size * 0.72;
+  let n = 0;
+  for (const [a, b] of spans) {
+    const k = Math.max(3, Math.round((b - a) / (9 * s)));
+    for (let i = 0; i <= k; i++, n++) {
+      const x = a + (i / k) * (b - a), rr = (2.2 + hlHash(n + 50) * 3.2) * s;
+      ctx.fillStyle = 'rgba(248,250,252,0.94)';
+      ctx.beginPath(); ctx.ellipse(x, top + hlHash(n + 60) * 1.5, rr * 1.7, rr * 0.8, 0, Math.PI, 0); ctx.fill();
+    }
+    for (let i = 0; i < 3; i++, n++) {
+      const x = a + (0.15 + hlHash(n + 80) * 0.7) * (b - a), L = (5 + hlHash(n + 90) * 10) * s * (0.85 + 0.15 * Math.sin(t + n));
+      ctx.fillStyle = 'rgba(186,230,253,0.6)';
+      ctx.beginPath(); ctx.moveTo(x - 2 * s, y + 2); ctx.lineTo(x + 2 * s, y + 2); ctx.lineTo(x, y + 2 + L); ctx.fill();
+    }
   }
   ctx.restore();
 }
