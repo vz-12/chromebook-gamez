@@ -131,7 +131,7 @@ on top of it.
 | Today | A curse: no dash, 45% speed. |
 | I | **THE HOARD.** Credits are strength. Every 100 credits you carry gives +10% damage (no cap) and +1 armour (up to 15). Kills drop twice the credits, and shops charge you 40% less. |
 | II | **THE GOLDEN CALF.** Every wave you clear pays 10% interest on what you carry (up to 300). Every shop stocks a fifth card, always a legendary, in place of one of its two services (the counter holds six). For THE VAGRANT it's a piece of gear, rolled a tier up. |
-| III | **THE GOLDEN BULL.** A blow that would kill you costs credits instead: 150, scaled like shop prices. It heals you to full and throws a gold shockwave (100 + 10 × your damage, out to 300). This works as often as you can pay. |
+| III | **THE GOLDEN BULL.** A blow that would kill you costs credits instead: 150, scaled like shop prices. It heals you to full and throws a gold shockwave (100 + 10 × your damage, out to 300). Each time costs twice the last, until the sky turns (the next reward room), when it falls back to 150. |
 | Shadow | **EARTHBOUND.** No dash, half speed, and every six seconds the ground holds you completely still for one. (Today's curse, made worse.) |
 
 This is the answer to losing shops. Credits you couldn't spend become
@@ -152,7 +152,7 @@ damage, and the shops that are left get cheaper and better.
 | Today | A curse: no shields, and 2.2× damage taken while moving. |
 | I | **THE SHELL.** +3 shields, regrowing one every 4 s. While you hold a shield you deal 25% more damage. A shield that breaks bursts for 30 + 4 × your damage, out to 180. |
 | II | **HIGH TIDE.** A blocked hit is thrown back at whatever fired it, five times as hard. Each wave starts with 2 shields over your maximum. |
-| III | **THE CARAPACE.** Once a wave, a blow that would drop you below 25% health shuts the shell instead. You can't be hit for 3 s and you're healed to full, then the shell bursts across the room for 20% of your max health + 10 × your damage. |
+| III | **THE CARAPACE.** Once a wave, a blow that would drop you below 25% health shuts the shell instead. You can't be hit for 3 s and you're healed to half, then the shell bursts across the room for 20% of your max health + 10 × your damage. |
 | Shadow | **THE MOLT.** No shields and no armour, and while you're moving you take two and a half times the damage. (Today's curse was 2.2× with your shields and armour still on.) |
 
 ### LEO, The Lion · fire · the Sun
@@ -319,7 +319,8 @@ trine as well. A shadow is never affected by a trine.
 | Gemini III | Four of you is four times the rounds. Chromebooks need a ceiling on rounds in the air, and the ring may need less damage. |
 | Leo II, Aquarius III, Pisces III, Leo III | Each one burns, erases or turns enemy rounds. They leave alone every round from a secret boss (the finales, THE BOOKKEEPER, THE SHOPKEEPER, the ALL HALLOWS bosses) and every round during a rite or a finale, or those fights stop being fights (`zTouchable`). Ordinary bosses' rounds are fair game: open question 5. |
 | Capricorn | It compounds. |
-| Taurus III | A long run with a big hoard is hard to kill. That's the point, but watch it. |
+| Taurus III | A long run with a big hoard is hard to kill. That's the point, but watch it. At one flat price it was impossible: the hoard's interest paid for every death. Now each one costs twice the last until the sky turns (4 Dec). |
+| Cancer III | Healed to full once a wave made a run very hard to lose. Now it heals to half (4 Dec). |
 | Virgo III | Every hit is a critical, so crit damage cards scale it hard. |
 
 ## The rest of the game

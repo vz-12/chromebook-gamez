@@ -3679,7 +3679,8 @@ const TALE_TEXT = {
     'I am a V of stars with a red eye, and a small knot of sisters on my shoulder. I have stood in the same field of ' +
     'the sky since before anyone thought to draw me, and I have never spent a thing.\n\n' +
     'You kept what you had, and now it keeps you. When the blow comes that would end you, I pay for it, in gold, and ' +
-    'you get up whole. For as long as you can afford me, you do not die.'
+    'you get up whole. But I count, as Venus counts: each time I ask twice what I asked the last, until the sky ' +
+    'turns. Even a hoard runs dry.'
   ],
   'z:gemini': [
     'A sign. It files you twice: once where you stand, and once across the room, mirrored through its middle. ' +
@@ -3707,7 +3708,7 @@ const TALE_TEXT = {
     'I am the faintest of the twelve. My stars are four small points around a hive of light, and most nights nobody ' +
     'finds me at all.\n\n' +
     'That is the point of a shell. When the blow comes that would have finished you, I close over you: three seconds, ' +
-    'whole, untouchable. Then I open, and everything close enough to see it happen is sorry it did.'
+    'untouchable, and half of you mended. Then I open, and everything close enough to see it happen is sorry it did.'
   ],
   'z:leo': [
     'A sign. It burns everything near you and does not ask what. The Sun rules it, and it does not aim; ' +
@@ -38904,7 +38905,7 @@ const SIGNS = [
     flavour: 'Venus counts what you kept, and lends you its weight.',
     mags: ['THE HOARD — every 100 credits you carry is +10% damage and +1 armour (to 15). Kills drop double credits, and shops charge you 40% less',
            'THE GOLDEN CALF — every wave you clear pays 10% interest on what you carry (to 300), and every shop stocks a fifth item, always legendary',
-           'THE GOLDEN BULL — a blow that would kill you is paid in credits instead: you are healed to full and a gold shockwave goes out. As often as you can pay'],
+           'THE GOLDEN BULL — a blow that would kill you is paid in credits instead: you are healed to full and a gold shockwave goes out. Each time costs twice the last, until the sky turns'],
     shadow: 'EARTHBOUND — no dash, half speed, and every six seconds the ground holds you still for one' },
 
   { id: 'gemini', n: 'GEMINI', t: 'The Twins', el: 'air', good: true, seed: 23,
@@ -38918,7 +38919,7 @@ const SIGNS = [
     flavour: 'The Moon pulls the tide in around you, and the tide brings a shell.',
     mags: ['THE SHELL — +3 shields, one regrowing every 4 s. +25% damage while you hold one, and a shield that breaks bursts (30 + 4× damage)',
            'HIGH TIDE — a blocked hit goes back at what fired it five times as hard, and every wave starts with 2 shields over your maximum',
-           'THE CARAPACE — once a wave, a blow that would leave you under a quarter health shuts the shell: 3 s untouchable, healed to full, then it bursts across the room'],
+           'THE CARAPACE — once a wave, a blow that would leave you under a quarter health shuts the shell: 3 s untouchable, healed to half, then it bursts across the room'],
     shadow: 'THE MOLT — no shields and no armour, and while you are moving you take two and a half times the damage' },
 
   { id: 'leo', n: 'LEO', t: 'The Lion', el: 'fire', good: true, seed: 11,
@@ -39175,9 +39176,12 @@ function zShadowOff(quiet) {
     Audio_.tone(392, 0.9, 'triangle', 0.06, 1175, 0.25);
   }
 }
-// every pilot's shadow lifts as a reward room opens
+// every pilot's shadow lifts as a reward room opens, and THE GOLDEN BULL's price comes back down
 function skyTurns() {
-  pilotsEach(() => { if (P.zShadow && !P.zShadowFixed) zShadowOff(); });
+  pilotsEach(() => {
+    if (P.zShadow && !P.zShadowFixed) zShadowOff();
+    if (P.zx) P.zx.bullN = 0;
+  });
 }
 
 /* ------------------------------- what a sign changes ------------------------------ */
@@ -39382,24 +39386,33 @@ function zShieldBlock(dmg, opts) {
     damageEnemy(src, dmg * 5, true, P.x, P.y, { noChain: true });
   }
 }
-// THE CARAPACE: under a quarter, once a wave, the shell shuts
+/* THE CARAPACE: under a quarter, once a wave, the shell shuts. It mends you to
+   half, not to full: a full heal every wave was a run you could not lose. */
 function zCarapace() {
   if (zm('cancer') < 3 || !P.zx || P.zx.caraUsed || P.hp >= P.maxHp * 0.25) return false;
   P.zx.caraUsed = true;
   P.zx.caraT = 3;
-  P.hp = P.maxHp;
+  P.hp = P.maxHp * 0.5;
   P.iframe = Math.max(P.iframe, 3);
   banner('THE CARAPACE', '#38bdf8', 2.0);
   ringFx(P.x, P.y, 6, 120, '#7dd3fc', 0.6, 6);
   Audio_.tone(180, 0.5, 'sine', 0.12, 90);
   return true;
 }
-// THE GOLDEN BULL: a killing blow is paid for, if it can be
+/* THE GOLDEN BULL: a killing blow is paid for, if it can be. Each time costs
+   twice the last, until the sky turns (skyTurns). At one flat price the hoard's
+   own interest paid for every death, and a run could not be lost. */
+function zBullCost() {
+  const n = Math.min(20, (P.zx && P.zx.bullN) | 0);
+  return Math.round(150 * (1 + Math.max(0, stageAbs) * 0.15) * hardPrice()) * 2 ** n;
+}
 function zGoldenBull() {
   if (zm('taurus') < 3) return false;
-  const cost = Math.round(150 * (1 + Math.max(0, stageAbs) * 0.15) * hardPrice());
+  const cost = zBullCost();
   if (credits < cost) return false;
   credits -= cost;
+  if (!P.zx) P.zx = {};
+  P.zx.bullN = (P.zx.bullN | 0) + 1;
   zaFx('bull', P.x, P.y, cost);            // THE PLANETARIUM: art (the coins)
   P.hp = P.maxHp;
   P.iframe = Math.max(P.iframe, 1.2);
