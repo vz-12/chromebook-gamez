@@ -34268,7 +34268,8 @@ function talesAll() {
     e.pages = talesPagesOf(e);
     L.push(e);
   };
-  for (const k of Object.keys(CODEX_E))
+  // THE FIRST SNOW's horde has no pages yet: their tale is to be written, so they wait outside the book
+  for (const k of Object.keys(CODEX_E)) if (!FS_ETYPES[k])
     mk('e:' + k, 'e', 'enemy', k, CODEX_E[k].n, ETYPE[k].col, { sides: ETYPE[k].sides, hl: !!HL_ETYPES[k] });
   // THE WAY UP's, from the codex's own table: listed once met, never owed
   for (const k of Object.keys(CODEX_UP)) if (CODEX_UP[k].kind === 'enemy')
