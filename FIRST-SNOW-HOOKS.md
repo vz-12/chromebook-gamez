@@ -15,6 +15,9 @@ Event mode is a switch at the foot of the menu ([E], or a click) between the gam
 | `fsArtEventCamp(x, y, s, t)` | event mode: the camp from the film, the hulls parked round EMBER, who is the fire | the fire's foot, the screen's scale | — |
 | `fsArtEventTitle(x, y, s, t)` | event mode: THE FIRST SNOW, iced | its baseline centre, the scale | — |
 | `fsArtToggle(r, eventOn)` | the switch at the foot of the menu, on both faces | its rect; which face is showing | `true` = drawn (else the stand-in) |
+| `fsArtWolfSlot(x, y, on, s)` | WOLF IN STITCHES in a pilot row (event mode's, and the ordinary menu's once kept), nose up | its centre, chosen or not, the row's scale | — |
+| `fsArtWolfHull()` | hull space, over STITCHES' own hull while the wolf wears no shape | — | — |
+| `fsArtPresent(d)`, `fsArtPresentOpen(d)` | the wolf's present on the floor, and as it opens | `d.side`: faithful, thaw or none; `d.col`; `d.t` its clock | — |
 
 ## A horde body, `e`
 
@@ -26,6 +29,10 @@ Event mode is a switch at the foot of the menu ([E], or a click) between the gam
 - `crawler`: `wob` (its skitter's clock), `fsCalls` (a calling one).
 - `mauler`: `state` 1 the wind-up, 2 the charge.
 - `stalker`: `fsArm` 0 to 1, how far the reaching arm is out; `state` 3 = reeling; `fsPartridge` = day one's, under the pear tree.
+
+## WOLF IN STITCHES
+
+Event mode's pilot, in STITCHES' slot and open to everyone during the event; in the ordinary game the slot is STITCHES' until the wolf is kept (hold THE TWELVE DAYS to its end flying it). It is STITCHES, wearing the prowler's shape from the start: in that shape the hull draws as the prowler (`fsArtBody` with `e.stitch` set); back in its own body, `fsArtWolfHull` goes over STITCHES' hull.
 
 ## The rest
 

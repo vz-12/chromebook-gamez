@@ -2183,7 +2183,7 @@ const CHARS = [
        'this run is a shape it can take, attack and all: E and R change it. Its ' +
        'cards are its own.',
     hp: 160, speed: 262, dmg: 12, rate: 3.0,
-    need: p => stFreed(p),
+    need: p => stFreed(p) || fsWolfHeld(p),   // or the season's wolf, in its slot (THE FIRST SNOW)
     needTxt: 'FIVE PIECES, UP THE LIGHT',
     lock: p => stPieceN(p) + '/5 PIECES' }
 ];
@@ -6819,6 +6819,7 @@ function killBody(e, ang) {
   if (upIn()) upCall('ev', 'kill', e);   // and in the rooms up the light (or apart), their module (THE WAY UP)
   hlOnKill(e);                           // ALL HALLOWS: the cold gourds are pieces
   fsOnKill(e);                           // THE FIRST SNOW: the pear tree's present, a dove's mate
+  fsWolfKill(e);                         // and the wolf's: now and then, a present where it fell
   hlWrKillTap(e, ang);                   // ALL HALLOWS: a prize skin answers the kill
   P.kills++;                             // to whoever landed it: in co-op, the pilot it was resolved as
   onRewardKill(e);          // harvest, requisition, banks, trophies, chains
@@ -43298,6 +43299,7 @@ function resetGame() {
   shopkeepTake = 0; waveTimer = 0; spawnT = 0; ambientT = 3;
   inputQueue.length = 0;
   outsideEv('run');                      // an outside pilot's kit hears that a run begins (OUTSIDE PILOTS)
+  fsWolfBegin();                         // THE FIRST SNOW: the season's wolf, if it is the one flying
   tale('run');                           // and FORGOTTEN TALES starts its run's bookkeeping afresh
 }
 /* A run ended: recorded (gameOverRun), and then, if it was a run that is
@@ -43611,6 +43613,7 @@ function handleKey(k) {
     if (k === 'u' && Live.watch()) return;                    // ON AIR: watch what THE SIGN is about
     if (k === 'f' && Save.profile.freeplay) { startFreeplay(); return; }
     if (k === 'c') {
+      if (fsWolfCycle()) return;             // THE FIRST SNOW: STITCHES, then its wolf, on the one slot
       let n = selectedChar;
       for (let k2 = 0; k2 < CHARS.length; k2++) {
         n = (n + 1) % CHARS.length;
@@ -62916,6 +62919,8 @@ function updatePickups(dt) {
           Audio_.heal();
           ringFx(dt0.x, dt0.y, 8, 90, COL.hp, 0.45, 3);
         }
+      } else if (d0.kind === 'present') {
+        pilotDo(dt0.pid || 0, () => fsOpenPresent(d0));   // THE FIRST SNOW: the wolf's present, opened by whoever walked onto it
       } else if (d0.kind === 'gear') {
         /* Held up rather than applied: the whole point of the slot is the
            comparison, so picking a thing up opens the decision and nothing
@@ -79529,6 +79534,7 @@ function drawDrops() {
   for (const d of drops) {
     const s = 1 + Math.sin(d.t) * 0.16;
     drawGlow(d.x, d.y, d.r * 3.4 * s, d.col, 0.8);
+    if (d.kind === 'present') { fsArtPresent(d); continue; }   // THE FIRST SNOW: a present, wrapped
     /* Gear is the one drop worth crossing a room for, so it is the one drop
        with a shape: the slot's own glyph, in its rarity colour, standing on a
        column of light. A heal and a credit stay bare glows — they are picked up
@@ -82197,6 +82203,7 @@ function drawMenuCodex() {
 }
 // a pilot tapped in the row: what C does, but to the one tapped. A locked one only says no; its badge says why
 function menuPickPilot(i) {
+  if (CHARS[i] && CHARS[i].id === 'stitches' && fsWolfSlotPick(i)) return;   // THE FIRST SNOW: the wolf's slot
   if (CHARS[i] && CHARS[i].id === 'stitches' && stReady(Save.profile)) { stCallOpen(); return; }   // every piece back: who goes up for it
   if (!charOpen(CHARS[i])) { Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
   applyChar(i);
@@ -82281,6 +82288,7 @@ function renderMenu() {
     // an outside pilot draws its own place in the row (OUTSIDE PILOTS)
     if (ch.outside && outsideHas(ch.id, 'hangar')) { outsideDrawFor(ch.id, 'hangar', on, shut); ctx.restore(); return; }
     // STITCHES, not yet free: its dark place, the pieces under it (see STITCHES)
+    if (ch.id === 'stitches' && fsWolfShown()) { ctx.restore(); fsArtWolfSlot(hx, selY, on, 1); return; }   // THE FIRST SNOW: the wolf, kept
     if (ch.id === 'stitches' && shut) { ctx.restore(); stDrawSlot(hx, selY, on); return; }
     ctx.rotate(-Math.PI / 2);
     ctx.globalAlpha = shut ? 0.14 : (on ? 1 : 0.32);
@@ -82304,10 +82312,10 @@ function renderMenu() {
   if (C.outside) outsideDrawFor(C.id, 'menu', cxp, selY);   // and the menu, while it is the one chosen
   ctx.font = "800 15px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = C.col;
-  ctx.fillText(C.n, cxp, selY + 46);
+  ctx.fillText(fsCharName(C), cxp, selY + 46);
   ctx.font = "500 10px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = '#475569';
-  ctx.fillText(C.tag, cxp, selY + 61);
+  ctx.fillText(fsCharTag(C), cxp, selY + 61);
 
   const pulse = 0.55 + Math.sin(uiTime * 3.4) * 0.45;
   ctx.font = "700 16px Barlow, 'Segoe UI', system-ui, sans-serif";
@@ -89495,6 +89503,8 @@ function drawMenuDaily() {
                      DAYS': the ordinary game looks as it always does
      THE TWELVE DAYS a wave a day, cumulative like the carol: every day brings
                      back every group of the days before it (FS_DAYS)
+     the wolf        WOLF IN STITCHES: event mode's pilot, in STITCHES' slot; kept for the
+                     ordinary game by holding THE TWELVE DAYS as it (FS_WOLF)
      the horde       six bodies (FS_ETYPES; their numbers are in ETYPE and
                      CODEX_E, their script fsEnemyAI, their look fsArtBody)
 
@@ -89522,6 +89532,9 @@ function drawMenuDaily() {
      fsArtEventCamp(x, y, s, t)  event mode: the camp from the film, EMBER as its fire
      fsArtEventTitle(x, y, s, t) event mode: THE FIRST SNOW, iced
      fsArtToggle(r, eventOn)     the switch at the foot of the menu; true = drawn
+     fsArtWolfSlot(x, y, on, s)  WOLF IN STITCHES in a pilot row, nose up
+     fsArtWolfHull()             the prowler over STITCHES' own hull (hull space)
+     fsArtPresent(d)             the wolf's present on the floor; fsArtPresentOpen(d) as it opens
    ========================================================================= */
 const FS_EVENT = {
   id: 'first-snow-2026', n: 'THE FIRST SNOW', book: 'I',
@@ -89589,6 +89602,8 @@ function fsMerge(a, b) {
       o.best = Math.max(o.best, x.best | 0);
       if (x.pending && (!o.pending || (x.pending.score | 0) > (o.pending.score | 0))) o.pending = x.pending;
       if (x.mode === 'event' || x.mode === 'game') o.mode = x.mode;
+      if (x.wolf) o.wolf = 1;
+      if (x.wolfPick !== undefined) o.wolfPick = x.wolfPick ? 1 : 0;
     }
   }
   return out;
@@ -89706,6 +89721,7 @@ function fsSetMode(m) {
   b.mode = m; Save.writeLocal(); Save.flush();
   FS.modeAt = uiTime; FS.arm = null; Snow.err = '';
   if (m === 'event') { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); }
+  else if (charLocked(selectedChar)) applyChar(0);   // the wolf's slot is STITCHES' again, and may be shut
   uiArm = 0.2;
   Audio_.select();
 }
@@ -89830,7 +89846,7 @@ function fsEventRects() {
              thaw:     { x: cx + 10,         y: midY - cardH / 2, w: cardW, h: cardH } },
     meter: { x: cx - meterW / 2, y: midY - meterH / 2, w: meterW, h: meterH },
     fly:   { x: cx - 200 * s, y: flyY - 22 * s, w: 400 * s, h: 40 * s },
-    you:   { x: 18, y: titleY + 64 * s, w: sideW, h: 200 * s },
+    you:   { x: 18, y: titleY + 64 * s, w: sideW, h: 236 * s },
     count: { x: W - 18 - sideW, y: titleY + 64 * s, w: sideW, h: 248 * s },
     film:  { x: 18, y: H - 46, w: 128, h: 28 },
     toggle: fsToggleRect() };
@@ -90079,6 +90095,7 @@ function fsDrawPilots(g) {
   CHARS.forEach((ch, i) => {
     const on = i === selectedChar, shut = !charOpen(ch);
     const x = fsPilotX(i, g);
+    if (ch.id === 'stitches') { fsArtWolfSlot(x, g.pilotY, on, s * 0.86); return; }   // the season's wolf, open to all
     ctx.save();
     ctx.translate(x, g.pilotY);
     ctx.scale(s * 0.86, s * 0.86);
@@ -90105,7 +90122,7 @@ function fsDrawPilots(g) {
   const C = CHAR();
   ctx.font = '800 ' + Math.round(14 * s) + 'px ' + face;
   ctx.fillStyle = C.col;
-  ctx.fillText(C.n, g.cx, g.pilotY + 40 * s);
+  ctx.fillText(fsCharName(C), g.cx, g.pilotY + 40 * s);
   ctx.restore();
 }
 function fsDrawYou(g) {
@@ -90134,7 +90151,14 @@ function fsDrawYou(g) {
   y += 15 * s;
   ctx.fillStyle = '#7c8ba1';
   ctx.fillText('RUNS  ' + (b.runs | 0) + '   BEST  ' + (b.best | 0).toLocaleString(), r.x + 14, y);
-  y += 30 * s;
+  y += 18 * s;
+  ctx.font = '600 ' + Math.round(9.5 * s + 0.5) + 'px ' + face;
+  ctx.fillStyle = fsWolfOwned(Save.profile) ? '#bae6fd' : '#64748b';
+  for (const L of wrapLines(fsWolfOwned(Save.profile) ? FS_WOLF.n + ': yours in the game too.'
+                            : 'Hold every day of THE TWELVE DAYS as ' + FS_WOLF.n + ' and he is yours in the game too.', r.w - 28).slice(0, 3)) {
+    ctx.fillText(L, r.x + 14, y); y += 13 * s;
+  }
+  y += 18 * s;
   ctx.font = "700 " + Math.round(17 * s) + "px 'JetBrains Mono', ui-monospace, monospace";
   ctx.fillStyle = CUR.col;
   ctx.fillText(Wallet.shown(), r.x + 14, y);
@@ -90255,6 +90279,187 @@ function fsDrawCard() {
   ctx.restore();
 }
 
+/* ============================ WOLF IN STITCHES ===============================
+   The season's pilot (a working name): STITCHES with the prowler that leapt
+   on it in the film still on it. In event mode it takes STITCHES' slot, open
+   to everyone. In the ordinary game the slot stays STITCHES', until the wolf
+   is kept: hold THE TWELVE DAYS to its end flying it, and it is yours in the
+   ordinary game too, for good. With both, C or a second click on the slot
+   goes from STITCHES to the wolf; with the wolf alone, the slot is the wolf's.
+
+   It is STITCHES (its body, the shapes it learns, its cards), starting every
+   run already holding the prowler's shape, worn. Its kills now and then drop
+   a present, and what is in it is the side the player is on, as it stood
+   when the run began (RUN.fsSide): THE FAITHFUL's, a frost gift (a shield,
+   and everything near frozen); THE THAW's, coal (everything near burning);
+   no side, a mend. Flown alone: never in co-op, its lobby, or PvP, where the
+   slot is STITCHES' as ever. Its runs are STITCHES' runs on the boards. */
+const FS_WOLF = { n: 'WOLF IN STITCHES', tag: 'the season’s pilot · a prowler on a dummy', col: '#e0f2fe',
+                  present: 0.09,       // a kill's chance of a present
+                  reach: 230,          // what a present's frost or coal reaches
+                  life: 14 };          // s a present waits on the floor
+// kept, in any year's event (fsP is this year's): the ordinary game's slot can be the wolf's
+function fsWolfOwned(p) {
+  const all = p && p.fs && typeof p.fs === 'object' ? p.fs : {};
+  return Object.keys(all).some(k => all[k] && all[k].wolf);
+}
+/* STITCHES' `need` asks this: the slot opens for the wolf in event mode, or
+   once it is kept, and never in co-op or its lobby. Asked at boot, before
+   most of what it reads exists: anything missing is a no. */
+function fsWolfHeld(p) {
+  try {
+    if (PVP || MP.on || LS.on || netLive() || state === 'lan') return false;
+    return fsEventMode() || fsWolfOwned(p);
+  } catch (e) { return false; }
+}
+// STITCHES' slot shows the wolf: event mode, or kept and chosen (or kept with STITCHES not yet free)
+function fsWolfShown() {
+  const p = Save.profile;
+  if (fsEventMode()) return true;
+  return fsWolfOwned(p) && fsWolfHeld(p) && (!!fsP().wolfPick || !stFreed(p));
+}
+// whether the run about to start is the wolf's (resetGame, through fsWolfBegin)
+function fsWolfPicked() {
+  if (PVP || MP.on || LS.on || netLive() || PILOTS.length > 1 || freeRun) return false;
+  return CHAR().id === 'stitches' && fsWolfShown();
+}
+function fsWolfBegin() {
+  P.fsWolf = 0;
+  if (!fsWolfPicked()) return;
+  P.fsWolf = 1;
+  RUN.fsSide = Snow.side() || '';
+  P.stForms = ['prowler'];
+  stWear(0);
+}
+/* The slot clicked (menuPickPilot). In event mode it is the wolf's, picked
+   as any pilot is. In the ordinary game, with both STITCHES and the wolf,
+   the slot again is the other one; otherwise there is nothing to choose. */
+function fsWolfSlotPick(i) {
+  if (fsEventMode()) {
+    applyChar(i);
+    Save.profile.charIdx = selectedChar;
+    Save.writeLocal(); Save.flush(); Audio_.select();
+    return true;
+  }
+  const p = Save.profile;
+  if (!fsWolfOwned(p) || !stFreed(p) || !fsWolfHeld(p)) return false;
+  const b = fsP();
+  if (selectedChar === i) b.wolfPick = b.wolfPick ? 0 : 1;
+  else { b.wolfPick = 0; applyChar(i); Save.profile.charIdx = selectedChar; }
+  Save.writeLocal(); Save.flush(); Audio_.select();
+  return true;
+}
+/* C on STITCHES' slot in the ordinary game, with both kept: STITCHES, then
+   the wolf, then on to the next pilot. True: the press is spent here. */
+function fsWolfCycle() {
+  if (fsEventMode() || CHAR().id !== 'stitches') return false;
+  const p = Save.profile, b = fsP();
+  if (!fsWolfOwned(p) || !stFreed(p) || !fsWolfHeld(p)) return false;
+  if (b.wolfPick) { b.wolfPick = 0; return false; }   // on past the wolf: next time the slot opens on STITCHES
+  b.wolfPick = 1; Save.writeLocal(); Save.flush(); Audio_.select();
+  return true;
+}
+const fsCharName = C => C.id === 'stitches' && fsWolfShown() ? FS_WOLF.n : C.n;
+const fsCharTag = C => C.id === 'stitches' && fsWolfShown() ? FS_WOLF.tag : C.tag;
+/* From killBody: now and then, a present where it fell. */
+function fsWolfKill(e) {
+  if (!P.fsWolf || e.stitch || e.hacked || state !== 'play') return;
+  if (simRand() >= FS_WOLF.present) return;
+  const d = mkDrop(e.x, e.y, 'present');
+  d.side = RUN.fsSide || '';
+  d.col = d.side === 'faithful' ? '#bae6fd' : d.side === 'thaw' ? '#fb923c' : '#86efac';
+  d.life = FS_WOLF.life; d.r = 12;
+  drops.push(d);
+}
+/* A present opened, by whoever walked onto it (updatePickups, as that pilot). */
+function fsOpenPresent(d) {
+  const near = e => isThreat(e) && !e.dead && len(e.x - P.x, e.y - P.y) < FS_WOLF.reach;
+  if (d.side === 'faithful') {
+    P.shield = Math.min((P.shield || 0) + 1, (P.shieldMax || 0) + 1);
+    for (const e of enemies) if (near(e)) { e.slow = Math.max(e.slow || 0, 0.7); e.slowT = Math.max(e.slowT || 0, 2.6); }
+    floatText(P.x, P.y - 34, 'A FROST GIFT', '#bae6fd', 15);
+    ringFx(P.x, P.y, 10, FS_WOLF.reach, '#bae6fd', 0.6, 4);
+  } else if (d.side === 'thaw') {
+    for (const e of enemies) if (near(e)) applyBurn(e, 3);
+    floatText(P.x, P.y - 34, 'COAL', '#fb923c', 15);
+    ringFx(P.x, P.y, 10, FS_WOLF.reach, '#fb923c', 0.6, 4);
+  } else {
+    const amt = Math.round(P.maxHp * 0.15);
+    P.hp = Math.min(P.maxHp, P.hp + amt);
+    floatText(P.x, P.y - 34, '+' + amt + ' HP', COL.hp, 15);
+  }
+  fsArtPresentOpen(d);
+  Audio_.tone(880, 0.12, 'triangle', 0.06, 1320);
+}
+/* THE TWELVE DAYS held to its end flying the wolf: kept, for the ordinary game too. */
+function fsWolfKeep() {
+  if (!P.fsWolf || freeRun) return;
+  const b = fsP();
+  if (b.wolf) return;
+  b.wolf = 1;
+  Save.writeLocal(); Save.flush();
+  setTimeout(() => { if (state === 'play') banner(FS_WOLF.n + '   ·   YOURS IN THE GAME TOO', FS_COL, 4.2); }, 2200);
+}
+
+/* ------------------------------ the wolf, drawn ----------------------------- */
+// the slot in a pilot row, nose up, at x, y; on = the one chosen; s = the row's scale
+function fsArtWolfSlot(x, y, on, s) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  if (on) {
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(0, 0, 42, FS_WOLF.col, 0.4);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.globalAlpha = on ? 1 : 0.4;
+  ctx.rotate(-Math.PI / 2);
+  ctx.lineWidth = 2.2;
+  hullPath('stitches');
+  ctx.fillStyle = rgba('#e7e0d0', on ? 0.2 : 0.08);
+  ctx.strokeStyle = '#e7e0d0';
+  ctx.fill(); ctx.stroke();
+  // the prowler, draped over it: its ruff across the back, its ears at the nose, the tail behind
+  ctx.fillStyle = 'rgba(240,249,255,0.92)';
+  ctx.beginPath(); ctx.ellipse(-2, 0, 9, 13, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(-8, -9); ctx.lineTo(3, -11); ctx.moveTo(-8, 9); ctx.lineTo(3, 11); ctx.stroke();
+  ctx.fillStyle = '#38bdf8';
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(10, sd * 4); ctx.lineTo(18, sd * 9); ctx.lineTo(8, sd * 9); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(240,249,255,0.85)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(-22, Math.sin(uiTime * 3) * 5, -28, 2); ctx.stroke();
+  ctx.restore();
+}
+// in hull space, over STITCHES' own hull, while it wears no shape (ST_ART.hull)
+function fsArtWolfHull() {
+  ctx.save();
+  ctx.fillStyle = 'rgba(240,249,255,0.88)';
+  ctx.beginPath(); ctx.ellipse(-3, 0, 10, 12, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(8, sd * 4); ctx.lineTo(16, sd * 9); ctx.lineTo(6, sd * 9); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(240,249,255,0.8)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-13, 0); ctx.quadraticCurveTo(-22, Math.sin(uiTime * 4) * 5, -28, 2); ctx.stroke();
+  ctx.restore();
+}
+// a present on the floor (drawDrops); its glow is already under it
+function fsArtPresent(d) {
+  const b = 1 + Math.sin(d.t * 2) * 0.06;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.translate(d.x, d.y);
+  ctx.scale(b, b);
+  ctx.rotate(Math.sin(d.t) * 0.12);
+  ctx.fillStyle = d.side === 'thaw' ? '#7c2d12' : d.side === 'faithful' ? '#0c4a6e' : '#14532d';
+  ctx.fillRect(-8, -7, 16, 14);
+  ctx.fillStyle = d.col;
+  ctx.fillRect(-1.6, -7, 3.2, 14); ctx.fillRect(-8, -1.6, 16, 3.2);
+  ctx.beginPath(); ctx.ellipse(-4, -9, 4, 2.4, -0.5, 0, TAU); ctx.ellipse(4, -9, 4, 2.4, 0.5, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function fsArtPresentOpen(d) {
+  burst(d.x, d.y, 18, d.col, 260, 3, 0.6);
+}
+
 /* ============================ THE TWELVE DAYS ===============================
    A door on the event's panel queues it, as BOSS RUSH's does. Twelve waves,
    one a day of the carol, each bringing back every group of the days before
@@ -90345,6 +90550,7 @@ function snowWin() {
   ringFx(P.x, P.y, 12, 460, FS_COL, 1.0, 7);
   burst(P.x, P.y, 70, '#e0f2fe', 420, 4, 1.1);
   simAfter(3.6, 'chalEnd', c);
+  fsWolfKeep();                              // held as the wolf: it is yours in the ordinary game too
 }
 /* From gameOver() (a death) and chalEnd() (held to the end). */
 function snowFinish(won) {
@@ -105153,6 +105359,7 @@ ST_ART.hull = (col, fill) => {
   if (P.stAt >= 0) { staRing(); return; }
   ctx.rotate(P.ang);
   staHull(col || STA.cloth, fill || rgba(STA.cloth, 0.16), staMending(P), true);
+  if (P.fsWolf) fsArtWolfHull();         // THE FIRST SNOW: the prowler, still on it
 };
 // its body landing: the game's ring, and loose fibres off where it hit; a dash throws a fan of pins past it
 ST_ART.fx_touch = (f, k) => {

@@ -310,6 +310,8 @@ const S = [
   { name: 'rush',       char: 'ember',  seed: 105, steps: 36000, kit: true, starter: 'startRush()' },
   // THE FIRST SNOW: THE TWELVE DAYS, its days, the horde, the golden rings, a prowler's hold (forced on: the event has dates)
   { name: 'snow',       char: 'runner', seed: 135, steps: 14400, starter: 'FS.force = true; startSnow()' },
+  // and WOLF IN STITCHES flying it: event mode's STITCHES slot, the prowler worn from the start, its presents
+  { name: 'wolf',       char: 'stitches', seed: 136, steps: 10800, starter: "FS.force = true; fsP().mode = 'event'; startSnow()" },
   { name: 'keeper',     char: 'runner', seed: 106, steps: 7200,  starter: 'startKeeperFight()' },
   // THE UNWRITTEN from IT CLOSES, so every beat is on the page (the ink, the seam, the tears, the draft,
   // the rush), and from the start again each time it rewinds
