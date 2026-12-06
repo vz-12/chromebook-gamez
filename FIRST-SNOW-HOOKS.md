@@ -18,6 +18,10 @@ Event mode is a switch at the foot of the menu ([E], or a click) between the gam
 | `fsArtWolfSlot(x, y, on, s)` | WOLF IN STITCHES in a pilot row (event mode's, and the ordinary menu's once kept), nose up | its centre, chosen or not, the row's scale | — |
 | `fsArtWolfHull()` | hull space, over STITCHES' own hull while the wolf wears no shape | — | — |
 | `fsArtPresent(d)`, `fsArtPresentOpen(d)` | the wolf's present on the floor, and as it opens | `d.side`: faithful, thaw or none; `d.col`; `d.t` its clock | — |
+| `fsArtCalendarDoor(x, r, hover, t)` | a door of the Christmas calendar (event mode, [P]) | `x.n` its day, `x.star` a CELEBRATION door, `x.ready`, `x.claimed` | — |
+| `fsArtPack(kind, r, t, lit)` | a pack standing in rect `r`: `og-y1` or `celebration-y1` | `lit` = some are held | — |
+| `fsArtPackOpen(kind, x, y, t, shake)` | the opening, until `FS_PACK_FILM` names the 3D renders (then the film plays, and the cards follow) | `t` seconds in; it bursts at `shake` | — |
+| `fsArtLookCard(it, r, t, k)` | a look drawn from a pack, as a card | `it.kind`, `it.n`, `it.r` (rarity); `k` 0→1 as it arrives | — |
 
 ## A horde body, `e`
 

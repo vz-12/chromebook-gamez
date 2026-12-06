@@ -89496,6 +89496,9 @@ function drawMenuDaily() {
                      the game as it always is and the event's own main screen:
                      the sky the Legion came out of, the camp from the film, the
                      sides' tug of war, the count, the currency, and the run
+     packs           YEAR 1 OG and YEAR 1 CELEBRATION, held, bought for VOID CREDITS
+                     and opened on the server; the Christmas calendar's doors give them
+                     (event mode's [P]; src/packs.js)
      the film        offered once, on the first visit while the event is on, and
                      on event mode's screen after that (first-snow.mp4, beside
                      this file: a runtime asset like hl-art.js)
@@ -89535,6 +89538,10 @@ function drawMenuDaily() {
      fsArtWolfSlot(x, y, on, s)  WOLF IN STITCHES in a pilot row, nose up
      fsArtWolfHull()             the prowler over STITCHES' own hull (hull space)
      fsArtPresent(d)             the wolf's present on the floor; fsArtPresentOpen(d) as it opens
+     fsArtCalendarDoor(x, r, hover, t)  a door of the calendar: x.claimed, x.ready, x.star, x.n
+     fsArtPack(kind, r, t, lit)  a pack, standing in rect r
+     fsArtPackOpen(kind, x, y, t, shake)  the opening, until FS_PACK_FILM names the 3D films
+     fsArtLookCard(it, r, t, k)  a look drawn from a pack, as a card (it.kind, it.n, it.r)
    ========================================================================= */
 const FS_EVENT = {
   id: 'first-snow-2026', n: 'THE FIRST SNOW', book: 'I',
@@ -89542,7 +89549,7 @@ const FS_EVENT = {
   to:   '2027-01-01',            // exclusive: the Legion leaves at 00:00 UTC on New Year's Day
   built: 6,                      // days of THE TWELVE DAYS built: the rest come on 14 December
   film: 'first-snow.mp4',
-  pay: { run: 250, win: 1000 }   // what the server pays (src/snow.js has the real figures)
+  pay: { run: 25, win: 100 }     // what the server pays (src/snow.js has the real figures)
 };
 const FS_COL = '#a5f3fc';
 const FS_SIDES = {
@@ -89552,8 +89559,8 @@ const FS_SIDES = {
               say: 'Light is lovely. Ice is a cage. Keep the fires lit.' }
 };
 const FS_SIDE_IDS = ['faithful', 'thaw'];
-/* The currency. A placeholder name until it is chosen: change it here. */
-const CUR = { n: 'GLINT', sym: '✦', col: '#fde68a' };
+/* The currency: VOID CREDITS (named 5 Dec 2026). Its name lives here and nowhere else. */
+const CUR = { n: 'VOID CREDITS', sym: '✦', col: '#fde68a' };
 const FS_SIDE_ARM_MS = 3000;     // a side is picked with a second press inside this
 
 const FS = { force: false, lastLoad: 0, film: null, arm: null, armAt: 0, note: null,
@@ -89709,7 +89716,9 @@ const Snow = {
    the snow and the lights belong to event mode and to the event's run. */
 function fsMenuTick(dt) {
   if (!fsLive() || state !== 'menu') return;
-  if (Date.now() - FS.lastLoad > 3 * 60000) { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); }
+  if (Date.now() - FS.lastLoad > 3 * 60000) { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); if (fsEventMode()) Packs.load(); }
+  // signed in from the packs screen: what it holds and may open, asked again
+  if (Packs.on && Packs.d && !Packs.d.signedIn && Account.me && !Packs.busy && Packs.status !== 'loading') { Packs.status = 'loading'; Packs.load(); }
 }
 // the switch is up while the event is, and never over ALL HALLOWS' hatch
 const fsToggleUp = () => fsLive() && !hlHatchUp();
@@ -89720,8 +89729,8 @@ function fsSetMode(m) {
   if (b.mode === m) return;
   b.mode = m; Save.writeLocal(); Save.flush();
   FS.modeAt = uiTime; FS.arm = null; Snow.err = '';
-  if (m === 'event') { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); }
-  else if (charLocked(selectedChar)) applyChar(0);   // the wolf's slot is STITCHES' again, and may be shut
+  if (m === 'event') { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); Packs.load(); }
+  else { Packs.on = false; if (charLocked(selectedChar)) applyChar(0); }   // the wolf's slot is STITCHES' again, and may be shut
   uiArm = 0.2;
   Audio_.select();
 }
@@ -89849,6 +89858,7 @@ function fsEventRects() {
     you:   { x: 18, y: titleY + 64 * s, w: sideW, h: 236 * s },
     count: { x: W - 18 - sideW, y: titleY + 64 * s, w: sideW, h: 248 * s },
     film:  { x: 18, y: H - 46, w: 128, h: 28 },
+    packs: { x: 154, y: H - 46, w: 210, h: 28 },
     toggle: fsToggleRect() };
 }
 function fsPilotX(i, g) { return g.cx + (i - (CHARS.length - 1) / 2) * 92 * g.s; }
@@ -89874,6 +89884,8 @@ function fsFly() {
 /* true: the key is taken. S, X, N and A go on to the menu's own. */
 function fsEventKey(k) {
   if (uiArm > 0) return true;
+  if (Packs.on) return fsPacksKey(k);
+  if (k === 'p') { fsPacksOpen(); return true; }
   if (k === 'e' || k === 'v' || k === 'escape') { fsSetMode('game'); return true; }
   if (k === '1') { fsPickPress('faithful'); return true; }
   if (k === '2') { fsPickPress('thaw'); return true; }
@@ -89884,7 +89896,9 @@ function fsEventKey(k) {
 }
 function fsEventClick() {
   if (uiArm > 0) return;
+  if (Packs.on) { fsPacksClick(); return; }
   const g = fsEventRects();
+  if (inRect(mouse.x, mouse.y, g.packs)) { fsPacksOpen(); return; }
   if (inRect(mouse.x, mouse.y, g.toggle)) { fsToggle(); return; }
   if (inRect(mouse.x, mouse.y, g.film)) { fsFilmPlay(); return; }
   if (!Snow.side()) for (const s of FS_SIDE_IDS) if (inRect(mouse.x, mouse.y, g.cards[s])) { fsPickPress(s); return; }
@@ -89977,14 +89991,21 @@ function fsRenderEvent() {
   // the film, bottom left; the keys, bottom right
   const fh = inRect(mouse.x, mouse.y, g.film);
   fsButton(g.film, keys ? 'THE FILM  [F]' : 'THE FILM', '#e2e8f0', true, fh);
+  if (fsDoorWaiting()) {                     // a door waits: the button glows
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    drawGlow(g.packs.x + g.packs.w / 2, g.packs.y + g.packs.h / 2, g.packs.w * 0.7, '#fde68a', 0.22 + 0.12 * Math.sin(t * 4));
+    ctx.restore();
+  }
+  fsButton(g.packs, (fsDoorWaiting() ? '\u2605 ' : '') + 'PACKS & CALENDAR' + (keys ? '  [P]' : ''), '#fde68a', true, inRect(mouse.x, mouse.y, g.packs));
   if (keys && W >= 760) {
     ctx.save(); ctx.textAlign = 'right';
     ctx.font = '600 9px ' + face; ctx.letterSpacing = '0.12em';
     ctx.fillStyle = '#475569';
-    ctx.fillText('C PILOT   ·   S SETTINGS   ·   X CODEX   ·   E THE GAME', W - 18, H - 28);
+    ctx.fillText('C PILOT   ·   P PACKS   ·   S SETTINGS   ·   E THE GAME', W - 18, H - 28);
     ctx.restore();
   }
   fsDrawToggle(g.toggle, true);
+  if (Packs.on) fsDrawPacks();               // packs and the calendar, over the screen
   ctx.textAlign = 'center';
 }
 function fsDrawMeter(g, mine) {
@@ -90276,6 +90297,357 @@ function fsDrawCard() {
   ctx.fillText('Something came down with it.', W / 2, g.y + 100);
   fsButton(g.watch, 'WATCH' + (isTouch && !Pad.active ? '' : '  [ENTER]'), FS_COL, true, inRect(mouse.x, mouse.y, g.watch));
   fsButton(g.later, 'LATER' + (isTouch && !Pad.active ? '' : '  [ESC]'), '#94a3b8', true, inRect(mouse.x, mouse.y, g.later));
+  ctx.restore();
+}
+
+/* ========================== packs, and the calendar ===========================
+   Event mode's second screen ([P], or its button): THE FIRST SNOW's Christmas
+   calendar on the left, a door a day with a pack behind each (the starred ones
+   a YEAR 1 CELEBRATION PACK), and the packs on the right, held, bought for
+   VOID CREDITS and opened. The server keeps all of it (src/packs.js): this
+   only asks, and shows what it is told. A pack opens signed in, because what
+   comes out is a look the account wears (CUSTOMIZE); held, it waits.
+
+   THE OPENING. FS_PACK_FILM names a film per pack (the 3D opening renders, to
+   come): while one is named, opening plays it and then turns the cards over;
+   until then the stand-in does (fsArtPackOpen). The odds are on every pack. */
+const FS_PACK_FILM = { 'og-y1': null, 'celebration-y1': null };   // e.g. 'packs/og-y1.mp4', beside index.html
+const FS_PACK_IDS = ['og-y1', 'celebration-y1'];
+const FS_RARITY_COL = { common: '#cbd5e1', rare: '#38bdf8', epic: '#c084fc', legendary: '#fbbf24' };
+const FS_KIND_N = { banner: 'BANNER', picture: 'PICTURE', decal: 'DECAL' };
+const Packs = {
+  d: null, status: 'idle', busy: false, err: '', on: false, reveal: null,
+  async load() {
+    if (typeof location === 'undefined' || location.protocol === 'file:') { Packs.status = 'offline'; return; }
+    if (Packs.status !== 'ok') Packs.status = 'loading';
+    try {
+      const r = await fetch('/api/packs?pid=' + encodeURIComponent(myPid()), { cache: 'no-store' });
+      if (!r.ok) throw new Error('http ' + r.status);
+      Packs.take(await r.json());
+      Packs.status = 'ok';
+    } catch (e) { Packs.status = 'offline'; }
+  },
+  take(d) { if (d && d.packs && d.calendar) Packs.d = d; },
+  async post(body) {
+    const r = await fetch('/api/packs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify(Object.assign({ pid: myPid() }, body)) });
+    let d = null;
+    try { d = await r.json(); } catch (e) {}
+    if (d) Packs.take(d);
+    return { ok: r.ok, status: r.status, d };
+  },
+  async act(body, done) {
+    if (Packs.busy) return;
+    Packs.busy = true; Packs.err = '';
+    try {
+      const r = await Packs.post(body);
+      if (r.ok) done(r.d);
+      else Packs.err = r.status === 402 ? 'NOT ENOUGH ' + CUR.n : r.status === 401 ? 'SIGN IN TO OPEN PACKS' :
+                       r.status === 409 ? 'NOT YET' : 'COULD NOT REACH THE SERVER';
+    } catch (e) { Packs.err = 'COULD NOT REACH THE SERVER'; }
+    Packs.busy = false;
+    Wallet.load();
+  },
+  door(day) {
+    Packs.act({ op: 'door', day }, d => {
+      if (d.gave) { fsNote('BEHIND THE DOOR:  ' + d.packs[d.gave].n, d.gave === 'celebration-y1' ? '#fde68a' : FS_COL); Audio_.levelup(); }
+    });
+  },
+  buy(kind) { Packs.act({ op: 'buy', kind }, d => { fsNote(d.packs[kind].n + '   BOUGHT', CUR.col); Audio_.select(); }); },
+  open(kind) {
+    const h = Packs.d && Packs.d.held.find(x => x.kind === kind);
+    if (!h) return;
+    if (!Packs.d.signedIn) { Packs.err = 'SIGN IN TO OPEN PACKS: THEY WAIT FOR YOU'; return; }
+    Packs.act({ op: 'open', id: h.id }, d => fsPackReveal(kind, d.items || [], d.refund || 0));
+  }
+};
+function fsPacksOpen() { Packs.on = true; Packs.err = ''; Packs.reveal = null; Packs.load(); Wallet.load(); uiArm = 0.2; Audio_.select(); }
+function fsPacksClose() { Packs.on = false; Packs.reveal = null; uiArm = 0.2; Audio_.select(); }
+// a door is waiting: the button says so
+const fsDoorWaiting = () => !!(Packs.d && Packs.d.calendar.doors.some(x => x.ready && !x.claimed));
+// what the pack screen's parts are, where
+function fsPacksRects() {
+  const w = Math.min(1000, W - 24), h = Math.min(H - 24, 620), x = (W - w) / 2, y = (H - h) / 2;
+  const calW = w * 0.56, cols = 7;
+  const cell = Math.min((calW - 40) / cols, (h - 150) / 4);
+  const gx = x + 24, gy = y + 96;
+  const px = x + calW + 16, pw = w - calW - 40;
+  const ph = (h - 150) / 2 - 8;
+  const packs = {};
+  FS_PACK_IDS.forEach((k, i) => {
+    const py = gy + i * (ph + 16);
+    // the held count sits after the pack's picture; the two buttons share what is left of the row
+    const tx = px + 12 + Math.min(92, ph * 0.62) + 14, room = px + pw - 12 - (tx + 78);
+    const bw = Math.max(64, Math.min(108, (room - 8) / 2));
+    packs[k] = { x: px, y: py, w: pw, h: ph,
+                 open: { x: px + pw - 12 - bw * 2 - 8, y: py + ph - 44, w: bw, h: 32 },
+                 buy:  { x: px + pw - 12 - bw,         y: py + ph - 44, w: bw, h: 32 } };
+  });
+  return { x, y, w, h, gx, gy, cell, cols, packs, back: { x: x + w - 116, y: y + h - 46, w: 96, h: 32 } };
+}
+function fsDoorRect(i, g) {
+  // the doors in weeks: the first one's weekday sets where the rows begin
+  const first = Packs.d ? new Date(Packs.d.calendar.from + 'T00:00:00Z').getUTCDay() : 1;
+  const k = i + ((first + 6) % 7);           // Monday first
+  const c = k % g.cols, r = Math.floor(k / g.cols);
+  return { x: g.gx + c * g.cell, y: g.gy + r * g.cell, w: g.cell - 6, h: g.cell - 6 };
+}
+function fsPacksKey(k) {
+  if (Packs.reveal) { if (k === ' ' || k === 'enter' || k === 'escape') fsRevealNext(); return true; }
+  if (k === 'escape' || k === 'p') { fsPacksClose(); return true; }
+  if (k === 'enter' || k === ' ') {          // today's door, if it waits; else the first pack held
+    const d = Packs.d && Packs.d.calendar.doors.find(x => x.ready && !x.claimed);
+    if (d) { Packs.door(d.day); return true; }
+    const h = Packs.d && Packs.d.held[0];
+    if (h) Packs.open(h.kind);
+    return true;
+  }
+  if (k === 'b') { Packs.buy('og-y1'); return true; }
+  return true;
+}
+function fsPacksClick() {
+  if (Packs.reveal) { fsRevealNext(); return; }
+  const g = fsPacksRects();
+  if (inRect(mouse.x, mouse.y, g.back)) { fsPacksClose(); return; }
+  const d = Packs.d;
+  if (!d) return;
+  d.calendar.doors.forEach((x, i) => {
+    if (inRect(mouse.x, mouse.y, fsDoorRect(i, g)) && x.ready && !x.claimed) Packs.door(x.day);
+  });
+  for (const k of FS_PACK_IDS) {
+    const r = g.packs[k], P = d.packs[k];
+    if (inRect(mouse.x, mouse.y, r.open) && P.held > 0) {
+      if (!d.signedIn) { AcctUI.open(); return; }   // signing in is how a pack opens
+      Packs.open(k); return;
+    }
+    if (P.buy && inRect(mouse.x, mouse.y, r.buy)) { Packs.buy(k); return; }
+  }
+  if (mouse.x < g.x || mouse.x > g.x + g.w || mouse.y < g.y || mouse.y > g.y + g.h) fsPacksClose();
+}
+/* The opening: the film if there is one, then the cards, one at a time. */
+function fsPackReveal(kind, items, refund) {
+  Packs.reveal = { kind, items, refund, t0: uiTime, shown: 0, film: !!FS_PACK_FILM[kind] };
+  if (FS_PACK_FILM[kind]) fsPackFilm(FS_PACK_FILM[kind], () => { if (Packs.reveal) Packs.reveal.t0 = uiTime - FS_PACK_SHAKE; });
+  Audio_.boss();
+}
+const FS_PACK_SHAKE = 1.0;     // s the pack shakes before it bursts (the stand-in's)
+const FS_CARD_EVERY = 0.55;    // s between one card and the next
+function fsRevealNext() {
+  const R = Packs.reveal;
+  if (!R) return;
+  const t = uiTime - R.t0, all = FS_PACK_SHAKE + R.items.length * FS_CARD_EVERY + 0.4;
+  if (t < all) { R.t0 = uiTime - all; return; }   // a press hurries it to the end
+  Packs.reveal = null;
+  Audio_.select();
+}
+function fsPackFilm(src, then) {
+  if (typeof document === 'undefined') { then(); return; }
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#000;display:flex;align-items:center;justify-content:center';
+  const v = document.createElement('video');
+  v.src = src; v.playsInline = true; v.setAttribute('playsinline', '');
+  v.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000';
+  const end = () => { try { v.pause(); wrap.remove(); } catch (e) {} then(); };
+  v.onended = end; v.onerror = end; wrap.onclick = end;
+  wrap.appendChild(v); document.body.appendChild(wrap);
+  const p = v.play(); if (p && p.catch) p.catch(end);
+}
+function fsDrawPacks() {
+  const g = fsPacksRects(), d = Packs.d, face = "Barlow, 'Segoe UI', system-ui, sans-serif", head = "'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.save();
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(3,5,10,0.82)'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(8,11,20,0.97)'; roundRect(g.x, g.y, g.w, g.h, 14); ctx.fill();
+  ctx.strokeStyle = rgba(FS_COL, 0.42); ctx.lineWidth = 1.4; roundRect(g.x, g.y, g.w, g.h, 14); ctx.stroke();
+  ctx.fillStyle = FS_COL; roundRect(g.x + 18, g.y + 16, g.w - 36, 3, 2); ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.letterSpacing = '0.06em';
+  ctx.font = '700 24px ' + head; ctx.fillStyle = '#f8fafc';
+  ctx.fillText('PACKS & THE CALENDAR', g.x + 24, g.y + 52);
+  ctx.letterSpacing = '0.2em';
+  ctx.font = '700 9px ' + face; ctx.fillStyle = FS_COL;
+  ctx.fillText('A DOOR A DAY UNTIL THE LAST NIGHT OF THE YEAR   ·   A MISSED DOOR WAITS', g.x + 24, g.y + 72);
+  ctx.textAlign = 'right'; ctx.letterSpacing = '0';
+  ctx.font = "700 15px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = CUR.col;
+  ctx.fillText(Wallet.shown(), g.x + g.w - 24, g.y + 52);
+  if (!d) {
+    ctx.textAlign = 'center'; ctx.font = '700 11px ' + face; ctx.fillStyle = '#64748b';
+    ctx.fillText(Packs.status === 'offline' ? 'OFFLINE: THE PACKS CANNOT BE READ' : 'ONE MOMENT…', g.x + g.w / 2, g.y + g.h / 2);
+    fsButton(g.back, 'BACK  [ESC]', '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
+    ctx.restore(); return;
+  }
+  // the calendar
+  const doors = d.calendar.doors;
+  ctx.textAlign = 'center';
+  ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((n, c) => {
+    ctx.font = '700 9px ' + face; ctx.fillStyle = '#334155';
+    ctx.fillText(n, g.gx + c * g.cell + (g.cell - 6) / 2, g.gy - 8);
+  });
+  doors.forEach((x, i) => {
+    const r = fsDoorRect(i, g), hover = inRect(mouse.x, mouse.y, r);
+    fsArtCalendarDoor(x, r, hover && x.ready && !x.claimed, uiTime);
+  });
+  // the packs
+  for (const k of FS_PACK_IDS) {
+    const r = g.packs[k], P = d.packs[k];
+    ctx.fillStyle = 'rgba(15,23,42,0.75)'; roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill();
+    ctx.strokeStyle = rgba(k === 'celebration-y1' ? '#fde68a' : FS_COL, 0.3); ctx.lineWidth = 1; roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+    const art = { x: r.x + 12, y: r.y + 12, w: Math.min(92, r.h * 0.62), h: Math.min(124, r.h - 24) };
+    fsArtPack(k, art, uiTime, P.held > 0);
+    const tx = art.x + art.w + 14;
+    ctx.textAlign = 'left'; ctx.letterSpacing = '0.06em';
+    fitFont(P.n, r.x + r.w - tx - 12, '700', 14, head, 10);
+    ctx.fillStyle = k === 'celebration-y1' ? '#fde68a' : '#e0f2fe';
+    ctx.fillText(P.n, tx, r.y + 26);
+    ctx.letterSpacing = '0';
+    ctx.font = '600 10px ' + face; ctx.fillStyle = '#94a3b8';
+    ctx.fillText(P.size + ' LOOKS A PACK   ·   ' + (P.buy ? CUR.sym + ' ' + P.price + ' EACH' : 'ONLY BEHIND THE STARRED DOORS'), tx, r.y + 42);
+    ctx.fillText('COLLECTED  ' + P.owned + ' / ' + P.total + (P.floor ? '   ·   ONE ' + P.floor.toUpperCase() + ' OR BETTER' : ''), tx, r.y + 56);
+    // the odds, always shown
+    let ox = tx;
+    ctx.font = '700 9.5px ' + face;
+    for (const o of P.odds) {
+      const s = o.n + ' ' + o.pct + '%';
+      ctx.fillStyle = o.col; ctx.fillText(s, ox, r.y + 74);
+      ox += ctx.measureText(s).width + 10;
+    }
+    ctx.font = '600 9px ' + face; ctx.fillStyle = '#475569';
+    ctx.fillText('NOTHING TWICE: A SET RUN DRY PAYS ' + CUR.sym + ' ' + d.refundEach + ' A SLOT', tx, r.y + 88);
+    ctx.font = "700 13px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = P.held ? '#f8fafc' : '#475569';
+    ctx.fillText('HELD  ' + P.held, tx, r.y + r.h - 20);
+    fsButton(r.open, P.held ? (d.signedIn ? 'OPEN' : 'SIGN IN') : 'OPEN', FS_COL, P.held > 0 && !Packs.busy, inRect(mouse.x, mouse.y, r.open));
+    if (P.buy) fsButton(r.buy, 'BUY  ' + CUR.sym + ' ' + P.price, CUR.col, d.earned >= P.price && !Packs.busy, inRect(mouse.x, mouse.y, r.buy));
+  }
+  // what is happening
+  ctx.textAlign = 'left';
+  ctx.font = '700 10px ' + face; ctx.letterSpacing = '0.1em';
+  const note = Packs.err ? [Packs.err, '#f87171'] : FS.note && uiTime - FS.note.at < 5 ? [FS.note.text, FS.note.col] :
+               !d.signedIn && d.held.length ? ['SIGN IN TO OPEN PACKS: THEY WAIT FOR YOU', '#94a3b8'] : null;
+  if (note) { ctx.fillStyle = note[1]; ctx.fillText(note[0], g.x + 24, g.y + g.h - 24); }
+  ctx.letterSpacing = '0';
+  fsButton(g.back, isTouch && !Pad.active ? 'BACK' : 'BACK  [ESC]', '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
+  if (Packs.reveal) fsDrawReveal(Packs.reveal);
+  ctx.restore();
+}
+function fsDrawReveal(R) {
+  const t = uiTime - R.t0, face = "Barlow, 'Segoe UI', system-ui, sans-serif", head = "'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.save();
+  ctx.fillStyle = 'rgba(2,4,10,0.9)'; ctx.fillRect(0, 0, W, H);
+  if (R.film && t < FS_PACK_SHAKE) { ctx.restore(); return; }   // the film is playing over everything
+  fsArtPackOpen(R.kind, W / 2, H * 0.42, t, FS_PACK_SHAKE);
+  const n = R.items.length, cw = Math.min(200, (W - 80) / Math.max(1, n) - 16), ch = cw * 1.35;
+  R.items.forEach((it, i) => {
+    const at = FS_PACK_SHAKE + i * FS_CARD_EVERY;
+    if (t < at) return;
+    const k = clamp((t - at) / 0.35, 0, 1);
+    const x = W / 2 + (i - (n - 1) / 2) * (cw + 16) - cw / 2, y = H * 0.5 - ch / 2 + (1 - k) * 40;
+    ctx.globalAlpha = k;
+    fsArtLookCard(it, { x, y, w: cw, h: ch }, uiTime, k);
+    ctx.globalAlpha = 1;
+  });
+  const done = t > FS_PACK_SHAKE + n * FS_CARD_EVERY + 0.4;
+  ctx.textAlign = 'center';
+  if (R.refund > 0 && done) {
+    ctx.font = '700 11px ' + face; ctx.fillStyle = CUR.col;
+    ctx.fillText('NOTHING NEW LEFT IN ' + (n ? 'A SLOT' : 'THE SET') + ':  ' + CUR.sym + ' ' + R.refund + ' BACK', W / 2, H * 0.5 + 170);
+  }
+  if (done) {
+    ctx.font = '700 11px ' + face; ctx.letterSpacing = '0.16em'; ctx.fillStyle = '#64748b';
+    ctx.fillText((isTouch && !Pad.active ? 'TAP' : 'SPACE') + ' TO CARRY ON   ·   WEAR THEM IN CUSTOMIZE', W / 2, H - 40);
+  }
+  ctx.restore();
+}
+
+/* ----------------------- the packs' stand-in art ---------------------------- */
+// a door of the calendar: claimed (open, its pack taken), ready (glowing), or shut under snow
+function fsArtCalendarDoor(x, r, hover, t) {
+  ctx.save();
+  const star = x.star, col = star ? '#fde68a' : FS_COL;
+  if (x.claimed) {
+    ctx.fillStyle = 'rgba(2,6,23,0.9)'; roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+    ctx.strokeStyle = rgba(col, 0.25); ctx.lineWidth = 1; roundRect(r.x, r.y, r.w, r.h, 6); ctx.stroke();
+  } else if (x.ready) {
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(r.x + r.w / 2, r.y + r.h / 2, r.w * 0.8, col, 0.25 + 0.15 * Math.sin(t * 4 + x.n));
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = hover ? rgba(col, 0.3) : rgba(col, 0.16); roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+    ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 1.6; roundRect(r.x, r.y, r.w, r.h, 6); ctx.stroke();
+  } else {
+    ctx.fillStyle = 'rgba(15,23,42,0.85)'; roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+    ctx.fillStyle = 'rgba(226,240,255,0.55)';
+    ctx.beginPath(); ctx.ellipse(r.x + r.w / 2, r.y + 2, r.w * 0.45, 3, 0, 0, TAU); ctx.fill();
+  }
+  ctx.textAlign = 'center';
+  ctx.font = "800 " + Math.round(r.h * 0.36) + "px Barlow, system-ui, sans-serif";
+  ctx.fillStyle = x.claimed ? '#334155' : x.ready ? '#f8fafc' : '#475569';
+  ctx.fillText(String(x.n), r.x + r.w / 2, r.y + r.h * 0.58);
+  if (star) { ctx.fillStyle = rgba('#fde68a', x.claimed ? 0.35 : 0.95); poly(r.x + r.w - 9, r.y + 9, 4.5, 5, -Math.PI / 2); ctx.fill(); }
+  ctx.font = '700 ' + Math.max(7, Math.round(r.h * 0.12)) + "px Barlow, system-ui, sans-serif";
+  ctx.fillStyle = x.claimed ? '#334155' : col;
+  ctx.fillText(x.claimed ? 'TAKEN' : x.ready ? 'OPEN' : '', r.x + r.w / 2, r.y + r.h - 7);
+  ctx.restore();
+}
+// a pack, standing: OG in the void's cyan, CELEBRATION in gold and snow
+function fsArtPack(kind, r, t, lit) {
+  ctx.save();
+  const cel = kind === 'celebration-y1', col = cel ? '#fde68a' : FS_COL;
+  const b = lit ? Math.sin(t * 2) * 2 : 0;
+  ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + b);
+  const w = r.w * 0.8, h = r.h * 0.9;
+  const gr = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  gr.addColorStop(0, cel ? '#7c2d12' : '#0c4a6e'); gr.addColorStop(1, cel ? '#451a03' : '#082f49');
+  ctx.fillStyle = gr; roundRect(-w / 2, -h / 2, w, h, 8); ctx.fill();
+  ctx.strokeStyle = rgba(col, lit ? 0.9 : 0.45); ctx.lineWidth = 1.6; roundRect(-w / 2, -h / 2, w, h, 8); ctx.stroke();
+  ctx.fillStyle = rgba(col, 0.85);
+  ctx.fillRect(-w / 2, -h * 0.18, w, 4);                     // the seal
+  ctx.textAlign = 'center';
+  ctx.font = "800 " + Math.round(w * 0.2) + "px Barlow, system-ui, sans-serif";
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText('Y1', 0, h * 0.12);
+  ctx.font = '700 ' + Math.round(w * 0.1) + "px Barlow, system-ui, sans-serif";
+  ctx.fillStyle = col;
+  ctx.fillText(cel ? 'CELEBRATION' : 'OG', 0, h * 0.3);
+  if (cel) { ctx.fillStyle = 'rgba(248,250,252,0.85)'; ctx.beginPath(); ctx.ellipse(0, -h / 2 + 2, w * 0.48, 4, 0, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+// the stand-in opening: the pack shakes, then bursts (until the films are made)
+function fsArtPackOpen(kind, x, y, t, shake) {
+  const col = kind === 'celebration-y1' ? '#fde68a' : FS_COL;
+  if (t < shake) {
+    const k = t / shake, j = k * k * 8;
+    fsArtPack(kind, { x: x - 60 + Math.sin(t * 60) * j, y: y - 80, w: 120, h: 160 }, t, true);
+    return;
+  }
+  const k = clamp((t - shake) / 0.5, 0, 1);
+  if (k < 1) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(x, y, 80 + k * 420, col, (1 - k) * 0.8);
+    ctx.restore();
+  }
+}
+// one look, as a card: its rarity's frame, its kind, its name
+function fsArtLookCard(it, r, t, k) {
+  const col = FS_RARITY_COL[it.r] || '#cbd5e1', face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.save();
+  if (it.r === 'legendary' || it.r === 'epic') {
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(r.x + r.w / 2, r.y + r.h / 2, r.w * 0.9, col, 0.35 + 0.1 * Math.sin(t * 3));
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.fillStyle = 'rgba(8,11,20,0.97)'; roundRect(r.x, r.y, r.w, r.h, 12); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 2; roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = '700 10px ' + face; ctx.letterSpacing = '0.2em'; ctx.fillStyle = col;
+  ctx.fillText((it.r || '').toUpperCase(), r.x + r.w / 2, r.y + 24);
+  ctx.fillStyle = rgba(col, 0.14); roundRect(r.x + 16, r.y + 36, r.w - 32, r.h * 0.42, 8); ctx.fill();
+  ctx.letterSpacing = '0.08em';
+  ctx.font = '700 9px ' + face; ctx.fillStyle = '#64748b';
+  ctx.fillText(FS_KIND_N[it.kind] || '', r.x + r.w / 2, r.y + 36 + r.h * 0.42 + 20);
+  ctx.letterSpacing = '0.04em';
+  fitFont(it.n, r.w - 24, '700', 15, "'Chakra Petch', Barlow, system-ui, sans-serif", 9);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(it.n, r.x + r.w / 2, r.y + r.h - 22);
   ctx.restore();
 }
 
