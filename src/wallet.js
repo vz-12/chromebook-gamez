@@ -22,13 +22,14 @@
    (account_pids), so what a profile earned before it signed in is the
    account's as soon as it does, on every device.
 
-   EARNED AND PAID. Every row says how it came: 'earned' in the game, or
-   'paid' — bought with money, through an exchange that does not exist yet.
-   Kept apart from the first row on, so that paid currency can be refunded or
-   taken back on a chargeback without touching what was earned.
+   ONE CURRENCY. Every credit buys the same things, however it came. A row
+   still says how it came — 'earned' in the game, 'paid' bought with money
+   (through an exchange to come) — only so that a refund or a chargeback can
+   take back exactly what was paid for. Money never buys anything else here
+   directly: it buys credits, and credits buy the rest (src/packs.js).
 
-   SPENDING is not built. It will be a negative row written in the same batch
-   as the grant it buys, and refused when the balance would go below zero.
+   SPENDING is a negative row, kind 'spent', written in the same batch as the
+   thing it buys, and refused when the whole balance would go below zero.
    ========================================================================= */
 import { sessionOf, accountPids } from './auth.js';
 
@@ -93,8 +94,8 @@ export async function walletOf(db, pids) {
   const rows = await db.prepare(
     `SELECT reason, amount, kind, note, at FROM wallet WHERE pid IN (${marks}) ORDER BY at DESC LIMIT ${HISTORY}`)
     .bind(...list).all();
-  const earned = by.earned || 0, paid = by.paid || 0;
-  return { balance: earned + paid, earned, paid,
+  const earned = by.earned || 0, paid = by.paid || 0, spent = by.spent || 0;
+  return { balance: earned + paid + spent, earned, paid, spent,
            rows: ((rows && rows.results) || []).map(r => ({ reason: r.reason, amount: r.amount, kind: r.kind,
                                                            note: r.note || '', at: r.at })) };
 }

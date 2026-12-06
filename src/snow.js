@@ -40,6 +40,7 @@
    ========================================================================= */
 import { originOk } from './auth.js';
 import { pay, pidsOf, isPid } from './wallet.js';
+import { questTurnIn, questView, TALLY_KEYS } from './quests.js';
 
 export const SNOW = {
   'first-snow-2026': {
@@ -199,7 +200,7 @@ async function view(db, id, ev, today, pids) {
   }
   const v = await db.prepare('SELECT winner, totals, at FROM snow_verdict WHERE event = ?1').bind(id).first().catch(() => null);
   return { event: id, open: snowOpen(ev, today), day: today, from: ev.from, to: ev.to, days: ev.days,
-           sides: st.sides, mine,
+           sides: st.sides, mine, quests: await questView(db, id, pids, today),
            verdict: v ? { winner: v.winner.split(','), totals: JSON.parse(v.totals), at: v.at } : null };
 }
 
@@ -228,6 +229,14 @@ async function run(req, env, ev, id, b, today, who) {
   const r = { score: int(b.score, 1e9), wave: int(b.wave, ev.days), kills: int(b.kills, 1e5), time: int(b.time, 86400) };
   for (const f of Object.keys(r)) if (r[f] === null) return reply({ error: 'bad field: ' + f }, 400);
   if (!snowPlausible(r)) return reply({ error: 'implausible run' }, 422);
+  /* What the quests count (src/quests.js): what it felled of the horde, the
+     presents it opened, the days it held. Never more bodies than it killed,
+     nor more days than it reached. */
+  const tally = {};
+  for (const k of TALLY_KEYS) { const v = int(b.tally && b.tally[k], 1e5); tally[k] = v === null ? 0 : v; }
+  const felled = TALLY_KEYS.filter(k => k !== 'presents').reduce((a, k) => a + tally[k], 0);
+  const cleared = b.cleared === undefined ? Math.max(0, r.wave - 1) : int(b.cleared, ev.days);
+  if (felled > r.kills || tally.presents > r.kills || cleared === null || cleared > r.wave) return reply({ error: 'implausible run' }, 422);
   await ensureSnow(env.DB);
   const data = await readAll(env.DB, id);
   if (!sideOfPids(data, who.pids)) return reply({ error: 'pick a side first' }, 409);
@@ -247,7 +256,8 @@ async function run(req, env, ev, id, b, today, who) {
   let paid = 0;
   if (r.time >= PAY_TIME && await pay(env.DB, b.pid, ev.pay.run, id + ':run',
         { note: ev.notes.run, others: who.pids.filter(p => p !== b.pid) })) paid = ev.pay.run;
-  return reply(Object.assign({ filed: true, paid }, await view(env.DB, id, ev, today, who.pids)));
+  const q = await questTurnIn(env.DB, id, b.pid, who.pids, { time: r.time, score: r.score, kills: r.kills, wave: r.wave, cleared, tally }, today);
+  return reply(Object.assign({ filed: true, paid, questsDone: q.done }, await view(env.DB, id, ev, today, who.pids)));
 }
 
 export default async function snow(req, env) {

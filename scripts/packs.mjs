@@ -6,7 +6,7 @@
      the calendar  a door opens on its day, never before; its pack is given
                    once across an account; the starred doors hold the
                    CELEBRATION pack; a missed door stays open
-     buying        only with earned VOID CREDITS, never paid ones; a pack the
+     buying        with any VOID CREDITS, earned or bought; a pack the
                    game does not sell is refused; the spend and the pack land
                    together or not at all
      opening       signed in only; drawn on the server, once; what it gave is
@@ -126,13 +126,12 @@ section('buying');
   const d = device();
   const r0 = await post(d, { op: 'buy', kind: 'og-y1' });
   ok(r0.status === 402 && r0.d.held.length === 0, 'nothing earned: 402, and no pack', r0);
-  await pay(DB, d.pid, 300, 'test:paid-money', { kind: 'paid' });
-  const r1 = await post(d, { op: 'buy', kind: 'og-y1' });
-  ok(r1.status === 402, 'paid currency buys no pack', r1.d && r1.d.error);
-  await pay(DB, d.pid, 150, 'test:earned');
+  // one currency: credits bought with money buy packs as earned ones do (money itself never buys a pack)
+  await pay(DB, d.pid, 60, 'test:paid-money', { kind: 'paid' });
+  await pay(DB, d.pid, 90, 'test:earned');
   const r2 = await post(d, { op: 'buy', kind: 'og-y1' });
-  ok(r2.status === 200 && r2.d.bought === 'og-y1' && r2.d.held.length === 1, 'earned: bought', r2.d);
-  ok(r2.d.earned === 50 && r2.d.paid === 300, 'the price came off what was earned, and only that', { e: r2.d.earned, p: r2.d.paid });
+  ok(r2.status === 200 && r2.d.bought === 'og-y1' && r2.d.held.length === 1, 'paid and earned together: bought', r2.d);
+  ok(r2.d.balance === 50, 'the price came off the whole balance', r2.d.balance);
   const r3 = await post(d, { op: 'buy', kind: 'og-y1' });
   ok(r3.status === 402 && r3.d.held.length === 1, '50 left: refused, and no second pack', r3.d);
   ok((await post(d, { op: 'buy', kind: 'celebration-y1' })).status === 409, 'the CELEBRATION pack is not sold: 409');

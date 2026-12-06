@@ -20,10 +20,10 @@
    device, gives what it gave the first time and nothing more. The odds come
    from src/pack-items.js and are shown on every pack.
 
-   BOUGHT WITH WHAT WAS EARNED. A pack is bought with 'earned' currency only.
-   'paid' currency (bought with money, once an exchange exists) buys no pack:
-   paid random draws count as gambling in some countries, and that is a
-   decision to take with advice, not by default.
+   BOUGHT WITH CREDITS, NEVER WITH MONEY. A pack is bought with VOID CREDITS,
+   any of them, however they came (the user, 5 Dec 2026: credits are one
+   currency, and the aftermarket to come is a free way to earn them by selling
+   looks). Nothing takes money for a pack directly: money buys credits.
 
    THE CALENDAR. A door a day from the event's first day to its last, one
    pack behind each, a YEAR 1 CELEBRATION PACK behind the starred doors and a
@@ -151,7 +151,7 @@ async function view(db, today, w) {
   await ensurePacks(db);
   await ensureWallet(db);
   const pids = w.pids;
-  let held = [], recent = [], claimed = new Set(), earned = 0, paid = 0;
+  let held = [], recent = [], claimed = new Set(), earned = 0, paid = 0, spent = 0;
   if (pids.length) {
     const rows = ((await db.prepare(`SELECT id, kind, reason, at, opened, contents FROM packs WHERE pid IN (${marks(pids.length, 1)}) ORDER BY at`)
       .bind(...pids).all()).results) || [];
@@ -161,7 +161,7 @@ async function view(db, today, w) {
     for (const r of rows) if (r.reason.startsWith('cal:')) claimed.add(r.reason);
     const sums = ((await db.prepare(`SELECT kind, SUM(amount) AS n FROM wallet WHERE pid IN (${marks(pids.length, 1)}) GROUP BY kind`)
       .bind(...pids).all()).results) || [];
-    for (const s of sums) { if (s.kind === 'earned') earned = Number(s.n) || 0; if (s.kind === 'paid') paid = Number(s.n) || 0; }
+    for (const s of sums) { if (s.kind === 'earned') earned = Number(s.n) || 0; else if (s.kind === 'paid') paid = Number(s.n) || 0; else if (s.kind === 'spent') spent = Number(s.n) || 0; }
   }
   const out = {};
   for (const [k, P] of Object.entries(PACKS)) {
@@ -173,7 +173,7 @@ async function view(db, today, w) {
   }
   const cal = CALENDAR[CAL_ID];
   const doors = doorsOf(cal, today).map(d => Object.assign(d, { claimed: claimed.has('cal:' + CAL_ID + ':' + d.day) }));
-  return { signedIn: !!w.account, packs: out, held, recent, earned, paid, refundEach: DUPE_REFUND,
+  return { signedIn: !!w.account, packs: out, held, recent, balance: earned + paid + spent, refundEach: DUPE_REFUND,
            calendar: { event: CAL_ID, n: cal.n, from: cal.from, to: cal.to, today, doors } };
 }
 
@@ -192,11 +192,11 @@ async function buy(env, w, b, today) {
   if (!P.buy || !(P.price > 0)) return reply({ error: 'that pack is not sold' }, 409);
   await ensurePacks(env.DB); await ensureWallet(env.DB);
   const id = newId(), reason = 'buy:' + id, now = Date.now(), ps = w.pids;
-  // the spend, only if what was earned covers it, and the pack, only if the spend landed: one batch
+  // the spend, only if the balance covers it, and the pack, only if the spend landed: one batch
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO wallet (pid, reason, amount, kind, note, at)
-       SELECT ?1, ?2, ?3, 'earned', ?4, ?5
-       WHERE (SELECT COALESCE(SUM(amount), 0) FROM wallet WHERE kind = 'earned' AND pid IN (${marks(ps.length, 7)})) >= ?6`)
+       SELECT ?1, ?2, ?3, 'spent', ?4, ?5
+       WHERE (SELECT COALESCE(SUM(amount), 0) FROM wallet WHERE pid IN (${marks(ps.length, 7)})) >= ?6`)
       .bind(b.pid, reason, -P.price, P.n, now, P.price, ...ps),
     env.DB.prepare(`INSERT INTO packs (id, pid, kind, reason, at)
        SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM wallet WHERE pid = ?2 AND reason = ?4)`)
