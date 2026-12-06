@@ -22,6 +22,7 @@ Event mode is a switch at the foot of the menu ([E], or a click) between the gam
 | `fsArtPack(kind, r, t, lit)` | a pack standing in rect `r`: `og-y1` or `celebration-y1` | `lit` = some are held | — |
 | `fsArtPackOpen(kind, x, y, t, shake)` | the opening, until `FS_PACK_FILM` names the 3D renders (then the film plays, and the cards follow) | `t` seconds in; it bursts at `shake` | — |
 | `fsArtLookCard(it, r, t, k)` | a look drawn from a pack, as a card | `it.kind`, `it.n`, `it.r` (rarity); `k` 0→1 as it arrives | — |
+| `fsArtQuestRow(q, r, t)` | a quest on event mode's quests screen ([Q]) | `q.n`, `q.d`, `q.have` / `q.target`, `q.open`, `q.opens`, `q.done` | — |
 
 ## A horde body, `e`
 

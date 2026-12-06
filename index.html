@@ -89499,6 +89499,8 @@ function drawMenuDaily() {
      packs           YEAR 1 OG and YEAR 1 CELEBRATION, held, bought for VOID CREDITS
                      and opened on the server; the Christmas calendar's doors give them
                      (event mode's [P]; src/packs.js)
+     quests          eight, three a week, each about five runs and a CELEBRATION pack;
+                     the server counts what a run reports (event mode's [Q]; src/quests.js)
      the film        offered once, on the first visit while the event is on, and
                      on event mode's screen after that (first-snow.mp4, beside
                      this file: a runtime asset like hl-art.js)
@@ -89542,6 +89544,7 @@ function drawMenuDaily() {
      fsArtPack(kind, r, t, lit)  a pack, standing in rect r
      fsArtPackOpen(kind, x, y, t, shake)  the opening, until FS_PACK_FILM names the 3D films
      fsArtLookCard(it, r, t, k)  a look drawn from a pack, as a card (it.kind, it.n, it.r)
+     fsArtQuestRow(q, r, t)      a quest: q.n, q.d, q.have / q.target, q.open, q.opens, q.done
    ========================================================================= */
 const FS_EVENT = {
   id: 'first-snow-2026', n: 'THE FIRST SNOW', book: 'I',
@@ -89696,6 +89699,10 @@ const Snow = {
       if (r.ok) {
         Snow.take(r.d);
         if (r.d && r.d.paid > 0) { fsNote(Wallet.text(r.d.paid) + '   PAID FOR YOUR FIRST RUN', CUR.col); Wallet.load(); }
+        if (r.d && r.d.questsDone && r.d.questsDone.length) {
+          fsNote('QUEST DONE:  ' + r.d.questsDone.map(q => q.n).join(',  ') + '   \u00b7   A CELEBRATION PACK' + (r.d.questsDone.length > 1 ? ' EACH' : ''), '#86efac');
+          Packs.load();
+        }
       } else if (r.status === 409) fsNote(fsEarly() ? 'TEST RUN: IT COUNTS FOR NOBODY' : 'PICK A SIDE FIRST', '#94a3b8');
     } catch (e) {}
   },
@@ -89730,7 +89737,7 @@ function fsSetMode(m) {
   b.mode = m; Save.writeLocal(); Save.flush();
   FS.modeAt = uiTime; FS.arm = null; Snow.err = '';
   if (m === 'event') { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); Packs.load(); }
-  else { Packs.on = false; if (charLocked(selectedChar)) applyChar(0); }   // the wolf's slot is STITCHES' again, and may be shut
+  else { Packs.on = false; Quests.on = false; if (charLocked(selectedChar)) applyChar(0); }   // the wolf's slot is STITCHES' again, and may be shut
   uiArm = 0.2;
   Audio_.select();
 }
@@ -89857,8 +89864,9 @@ function fsEventRects() {
     fly:   { x: cx - 200 * s, y: flyY - 22 * s, w: 400 * s, h: 40 * s },
     you:   { x: 18, y: titleY + 64 * s, w: sideW, h: 236 * s },
     count: { x: W - 18 - sideW, y: titleY + 64 * s, w: sideW, h: 248 * s },
-    film:  { x: 18, y: H - 46, w: 128, h: 28 },
-    packs: { x: 154, y: H - 46, w: 210, h: 28 },
+    film:  { x: 18, y: H - 82, w: 128, h: 28 },
+    packs: { x: 154, y: H - 82, w: 210, h: 28 },
+    quests: { x: 372, y: H - 82, w: 156, h: 28 },
     toggle: fsToggleRect() };
 }
 function fsPilotX(i, g) { return g.cx + (i - (CHARS.length - 1) / 2) * 92 * g.s; }
@@ -89885,7 +89893,9 @@ function fsFly() {
 function fsEventKey(k) {
   if (uiArm > 0) return true;
   if (Packs.on) return fsPacksKey(k);
+  if (Quests.on) return fsQuestsKey(k);
   if (k === 'p') { fsPacksOpen(); return true; }
+  if (k === 'q') { fsQuestsOpen(); return true; }
   if (k === 'e' || k === 'v' || k === 'escape') { fsSetMode('game'); return true; }
   if (k === '1') { fsPickPress('faithful'); return true; }
   if (k === '2') { fsPickPress('thaw'); return true; }
@@ -89897,8 +89907,10 @@ function fsEventKey(k) {
 function fsEventClick() {
   if (uiArm > 0) return;
   if (Packs.on) { fsPacksClick(); return; }
+  if (Quests.on) { fsQuestsClick(); return; }
   const g = fsEventRects();
   if (inRect(mouse.x, mouse.y, g.packs)) { fsPacksOpen(); return; }
+  if (inRect(mouse.x, mouse.y, g.quests)) { fsQuestsOpen(); return; }
   if (inRect(mouse.x, mouse.y, g.toggle)) { fsToggle(); return; }
   if (inRect(mouse.x, mouse.y, g.film)) { fsFilmPlay(); return; }
   if (!Snow.side()) for (const s of FS_SIDE_IDS) if (inRect(mouse.x, mouse.y, g.cards[s])) { fsPickPress(s); return; }
@@ -89997,15 +90009,17 @@ function fsRenderEvent() {
     ctx.restore();
   }
   fsButton(g.packs, (fsDoorWaiting() ? '\u2605 ' : '') + 'PACKS & CALENDAR' + (keys ? '  [P]' : ''), '#fde68a', true, inRect(mouse.x, mouse.y, g.packs));
+  fsButton(g.quests, 'QUESTS  ' + fsQuestsDone() + '/' + fsQuestList().length + (keys ? '  [Q]' : ''), '#86efac', true, inRect(mouse.x, mouse.y, g.quests));
   if (keys && W >= 760) {
     ctx.save(); ctx.textAlign = 'right';
     ctx.font = '600 9px ' + face; ctx.letterSpacing = '0.12em';
     ctx.fillStyle = '#475569';
-    ctx.fillText('C PILOT   ·   P PACKS   ·   S SETTINGS   ·   E THE GAME', W - 18, H - 28);
+    ctx.fillText('C PILOT   ·   P PACKS   ·   Q QUESTS   ·   E THE GAME', W - 18, H - 28);
     ctx.restore();
   }
   fsDrawToggle(g.toggle, true);
   if (Packs.on) fsDrawPacks();               // packs and the calendar, over the screen
+  if (Quests.on) fsDrawQuests();             // and the quests
   ctx.textAlign = 'center';
 }
 function fsDrawMeter(g, mine) {
@@ -90516,7 +90530,7 @@ function fsDrawPacks() {
     ctx.font = "700 13px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = P.held ? '#f8fafc' : '#475569';
     ctx.fillText('HELD  ' + P.held, tx, r.y + r.h - 20);
     fsButton(r.open, P.held ? (d.signedIn ? 'OPEN' : 'SIGN IN') : 'OPEN', FS_COL, P.held > 0 && !Packs.busy, inRect(mouse.x, mouse.y, r.open));
-    if (P.buy) fsButton(r.buy, 'BUY  ' + CUR.sym + ' ' + P.price, CUR.col, d.earned >= P.price && !Packs.busy, inRect(mouse.x, mouse.y, r.buy));
+    if (P.buy) fsButton(r.buy, 'BUY  ' + CUR.sym + ' ' + P.price, CUR.col, d.balance >= P.price && !Packs.busy, inRect(mouse.x, mouse.y, r.buy));
   }
   // what is happening
   ctx.textAlign = 'left';
@@ -90651,6 +90665,88 @@ function fsArtLookCard(it, r, t, k) {
   ctx.restore();
 }
 
+/* ================================== quests ===================================
+   Event mode's third screen ([Q], or its button): THE FIRST SNOW's quests,
+   each a bar toward a target and a YEAR 1 CELEBRATION PACK when it fills.
+   The server counts and pays (src/quests.js): a run of THE TWELVE DAYS
+   reports what it felled, opened and held (FsRun.tally, snowFinish), and the
+   standings carry the quests back (Snow.d.quests). A quest not yet open says
+   when it opens. */
+const Quests = { on: false };
+function fsQuestsOpen() { Quests.on = true; Snow.load(); uiArm = 0.2; Audio_.select(); }
+function fsQuestsClose() { Quests.on = false; uiArm = 0.2; Audio_.select(); }
+const fsQuestList = () => (Snow.d && Array.isArray(Snow.d.quests) ? Snow.d.quests : []);
+const fsQuestsDone = () => fsQuestList().filter(q => q.done).length;
+function fsQuestsRects() {
+  const w = Math.min(760, W - 24), n = Math.max(1, fsQuestList().length);
+  const row = 52, h = Math.min(H - 24, 110 + n * row + 60), x = (W - w) / 2, y = (H - h) / 2;
+  return { x, y, w, h, row: Math.min(row, (h - 170) / n), top: y + 96, back: { x: x + w - 116, y: y + h - 46, w: 96, h: 32 } };
+}
+function fsQuestsKey(k) {
+  if (k === 'escape' || k === 'q') fsQuestsClose();
+  return true;
+}
+function fsQuestsClick() {
+  const g = fsQuestsRects();
+  if (inRect(mouse.x, mouse.y, g.back) || mouse.x < g.x || mouse.x > g.x + g.w || mouse.y < g.y || mouse.y > g.y + g.h) fsQuestsClose();
+}
+function fsDayName(day) {
+  const m = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  return Number(day.slice(8)) + ' ' + m[Number(day.slice(5, 7)) - 1];
+}
+function fsDrawQuests() {
+  const g = fsQuestsRects(), list = fsQuestList(), face = "Barlow, 'Segoe UI', system-ui, sans-serif", head = "'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.save();
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(3,5,10,0.82)'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(8,11,20,0.97)'; roundRect(g.x, g.y, g.w, g.h, 14); ctx.fill();
+  ctx.strokeStyle = rgba(FS_COL, 0.42); ctx.lineWidth = 1.4; roundRect(g.x, g.y, g.w, g.h, 14); ctx.stroke();
+  ctx.fillStyle = FS_COL; roundRect(g.x + 18, g.y + 16, g.w - 36, 3, 2); ctx.fill();
+  ctx.textAlign = 'left'; ctx.letterSpacing = '0.06em';
+  ctx.font = '700 24px ' + head; ctx.fillStyle = '#f8fafc';
+  ctx.fillText('QUESTS', g.x + 24, g.y + 52);
+  ctx.letterSpacing = '0.2em'; ctx.font = '700 9px ' + face; ctx.fillStyle = FS_COL;
+  ctx.fillText('EACH ONE A YEAR 1 CELEBRATION PACK   ·   FLY THE TWELVE DAYS TO FILL THEM', g.x + 24, g.y + 72);
+  ctx.textAlign = 'right'; ctx.letterSpacing = '0';
+  ctx.font = "700 14px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = '#e2e8f0';
+  ctx.fillText(fsQuestsDone() + ' / ' + list.length + ' DONE', g.x + g.w - 24, g.y + 52);
+  if (!list.length) {
+    ctx.textAlign = 'center'; ctx.font = '700 11px ' + face; ctx.fillStyle = '#64748b';
+    ctx.fillText(Snow.status === 'offline' ? 'OFFLINE: THE QUESTS CANNOT BE READ' : 'ONE MOMENT…', g.x + g.w / 2, g.y + g.h / 2);
+  }
+  list.forEach((q, i) => {
+    const y = g.top + i * g.row, x = g.x + 24, w = g.w - 48, rh = g.row - 8;
+    fsArtQuestRow(q, { x, y, w, h: rh }, uiTime);
+  });
+  fsButton(g.back, isTouch && !Pad.active ? 'BACK' : 'BACK  [ESC]', '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
+  ctx.restore();
+}
+// one quest as a row: its name and words, its bar, and its pack (done, filling, or not yet open)
+function fsArtQuestRow(q, r, t) {
+  const face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  const col = q.done ? '#86efac' : q.open ? '#fde68a' : '#475569';
+  ctx.save();
+  ctx.fillStyle = q.done ? 'rgba(20,83,45,0.18)' : 'rgba(15,23,42,0.75)'; roundRect(r.x, r.y, r.w, r.h, 8); ctx.fill();
+  ctx.strokeStyle = rgba(col, q.open ? 0.35 : 0.15); ctx.lineWidth = 1; roundRect(r.x, r.y, r.w, r.h, 8); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.letterSpacing = '0.06em';
+  ctx.font = "700 12.5px 'Chakra Petch', Barlow, system-ui, sans-serif"; ctx.fillStyle = q.open ? '#f8fafc' : '#64748b';
+  ctx.fillText(q.n, r.x + 12, r.y + 18);
+  ctx.letterSpacing = '0'; ctx.font = '500 10.5px ' + face; ctx.fillStyle = q.open ? '#94a3b8' : '#475569';
+  ctx.fillText(q.d, r.x + 12, r.y + 33);
+  // the bar
+  const bw = Math.min(220, r.w * 0.32), bx = r.x + r.w - bw - 118, by = r.y + r.h / 2 - 5;
+  ctx.fillStyle = 'rgba(2,6,23,0.8)'; roundRect(bx, by, bw, 10, 5); ctx.fill();
+  const u = q.target ? clamp(q.have / q.target, 0, 1) : 0;
+  if (u > 0) { ctx.fillStyle = col; roundRect(bx, by, Math.max(10, bw * u), 10, 5); ctx.fill(); }
+  ctx.textAlign = 'center'; ctx.font = "700 10px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = q.open ? '#e2e8f0' : '#475569';
+  ctx.fillText(q.open ? q.have.toLocaleString() + ' / ' + q.target.toLocaleString() : 'OPENS ' + fsDayName(q.opens), bx + bw / 2, by - 4);
+  // what it pays
+  ctx.textAlign = 'right'; ctx.font = '700 9.5px ' + face; ctx.letterSpacing = '0.08em';
+  ctx.fillStyle = col;
+  ctx.fillText(q.done ? '✔ PACK GIVEN' : 'CELEBRATION PACK', r.x + r.w - 12, r.y + r.h / 2 + 4);
+  ctx.restore();
+}
+
 /* ============================ WOLF IN STITCHES ===============================
    The season's pilot (a working name): STITCHES with the prowler that leapt
    on it in the film still on it. In event mode it takes STITCHES' slot, open
@@ -90745,6 +90841,7 @@ function fsWolfKill(e) {
 }
 /* A present opened, by whoever walked onto it (updatePickups, as that pilot). */
 function fsOpenPresent(d) {
+  if (snowOn() && FsRun.tally) FsRun.tally.presents = (FsRun.tally.presents || 0) + 1;   // a quest counts these
   const near = e => isThreat(e) && !e.dead && len(e.x - P.x, e.y - P.y) < FS_WOLF.reach;
   if (d.side === 'faithful') {
     P.shield = Math.min((P.shield || 0) + 1, (P.shieldMax || 0) + 1);
@@ -90862,12 +90959,14 @@ const FS_PIN_T       = 1.5;    // s a prowler holds what it lands on
 const FS_RING_R0     = 560, FS_RING_R1 = 46, FS_RING_SPD = 74, FS_RING_GAP = 0.62, FS_RING_W = 12;
 const FS_RING_EVERY  = 2.6;    // s between one ring and the next
 
-const FsRun = { day: 0, queue: [], gapT: 0, rings: [], ringsDue: 0, ringT: 0, ringCd: 0, pinBy: 0, pinT: 0 };
+const FsRun = { day: 0, queue: [], gapT: 0, rings: [], ringsDue: 0, ringT: 0, ringCd: 0, pinBy: 0, pinT: 0, tally: {} };
 const snowOn = () => !!(Chal.on && Chal.on.snow);
 function fsRunReset() {
   FsRun.day = 0; FsRun.queue = []; FsRun.gapT = 0;
   FsRun.rings = []; FsRun.ringsDue = 0; FsRun.ringT = 0; FsRun.ringCd = 0;
   FsRun.pinBy = 0; FsRun.pinT = 0;
+  // what the quests count (src/quests.js): the horde felled, by kind, and the wolf's presents opened
+  FsRun.tally = { puff: 0, leaper: 0, prowler: 0, crawler: 0, mauler: 0, stalker: 0, presents: 0 };
 }
 function startSnow() {
   if (netLive()) return;                   // flown alone, for now
@@ -90934,7 +91033,9 @@ function snowFinish(won) {
   if (!(score > 0) || freeRun) return;
   try { if (coopMine().outside) return; } catch (e) {}   // an outside pilot's run counts for nothing (OUTSIDE PILOTS)
   Snow.turnIn({ score: Math.round(score), wave: Math.max(1, Math.min(12, FsRun.day)), kills: P.kills | 0,
-                time: Math.round(elapsed), day: hlToday(), won: !!won });
+                time: Math.round(elapsed), day: hlToday(), won: !!won,
+                cleared: Math.max(0, Math.min(12, won ? FsRun.day : FsRun.day - 1)),   // days held to their end
+                tally: Object.assign({}, FsRun.tally) });
 }
 function snowChipTitle() {
   const D = FS_DAYS[FsRun.day - 1];
@@ -91018,6 +91119,7 @@ function fsSendGroup(g) {
 /* From killBody: the pear tree's present, and a dove's mate. */
 function fsOnKill(e) {
   if (!FS_ETYPES[e.type]) return;
+  if (snowOn()) FsRun.tally[e.type] = (FsRun.tally[e.type] || 0) + 1;   // what the quests count
   if (e.fsPartridge && snowOn()) {
     for (let i = 0; i < 2; i++) drops.push(mkDrop(e.x + simRnd(40, -40), e.y + simRnd(40, -40), 'heal'));
     floatText(e.x, e.y - e.r - 12, 'A PRESENT', '#86efac', 13);
