@@ -32,6 +32,8 @@
                         only the Worker pays it (wallet.js)
      /api/snow          THE FIRST SNOW's two sides: join one, file a TWELVE DAYS
                         run, read the standings (snow.js)
+     /api/packs         packs: held, bought with earned VOID CREDITS, opened (drawn
+                        here), and the Christmas calendar's doors (packs.js)
 
    Two cron triggers (wrangler.jsonc): once a day, closing a finished season
    whether or not anybody is playing (season-close.js), sweeping out
@@ -55,6 +57,7 @@ import felled from './felled.js';
 import survey from './survey.js';
 import wallet from './wallet.js';
 import snow, { snowVerdicts } from './snow.js';
+import packs from './packs.js';
 import boards, { foldBoards } from './boards.js';
 import { pruneAuth } from './auth.js';
 import seasonClose from './season-close.js';
@@ -74,7 +77,7 @@ const ROUTES = { '/api/leaderboard': leaderboard, '/api/room': room, '/api/turn'
                  '/api/boards': boards, '/api/vault': vault, '/api/tales': tales, '/api/live': live, '/api/film': film,
                  '/api/parts': parts, '/api/patreon': patreon, '/api/patreon/link': patreon, '/api/patreon/back': patreon,
                  '/api/patreon/hook': patreon, '/api/felled': felled, '/api/survey': survey,
-                 '/api/wallet': wallet, '/api/snow': snow };
+                 '/api/wallet': wallet, '/api/snow': snow, '/api/packs': packs };
 
 export default {
   async fetch(req, env, ctx) {

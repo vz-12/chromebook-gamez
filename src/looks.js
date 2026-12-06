@@ -25,6 +25,8 @@
      'podium'             on a season's podium, on the game's boards
      'pvp-league:<id>'    finished a PvP season in that league or higher
      'pvp-podium'         on a PvP season's ranked podium
+     'pack:<pack>'        only from that pack (src/packs.js, src/pack-items.js):
+                          drawn, it is granted like a hand's, why 'FROM A … PACK'
      'supporter'          a Patreon supporter: an account that linked its
                           Patreon and pledges to the campaign (patreon.js),
                           or one flagged by hand, 'supporter' in its perks
@@ -43,6 +45,7 @@ import { getStore } from './store.js';
 import { PILOTS, BASE_PILOTS, LEAGUES } from '../pvp/src/rules.js';
 import { podiumsOf, badgesOf } from './pvp-rewards.js';
 import { linkedSupporter } from './patreon.js';
+import { PACK_ITEMS, PACKS } from './pack-items.js';
 
 export const KINDS = ['banner', 'picture', 'decal'];
 export const MAX_DECALS = 4;
@@ -90,6 +93,9 @@ export const LOOKS = {
     { id: 'supporter', n: 'SUPPORTER',   gate: 'supporter' }
   ]
 };
+/* The looks a pack can give (src/pack-items.js): gate 'pack:<pack>', so only
+   a pack (or a hand) gives them, and each carries its rarity and its set. */
+for (const it of PACK_ITEMS) LOOKS[it.kind].push({ id: it.id, n: it.n, gate: 'pack:' + it.set, r: it.r, set: it.set });
 // what every profile wears until its player picks something else
 export const DEFAULT_LOOK = { banner: 'world', picture: 'sigil', decals: [] };
 
@@ -161,6 +167,7 @@ function gateLock(gate, f) {
   const at = String(gate).indexOf(':'), k = at < 0 ? gate : gate.slice(0, at), v = at < 0 ? '' : gate.slice(at + 1);
   switch (k) {
     case 'grant': return 'GIVEN BY THE TEAM';
+    case 'pack': return 'FROM A ' + (hasOwn(PACKS, v) ? PACKS[v].n : 'PACK');
     case 'pilot': return 'UNLOCK ' + pilotName(v);
     case 'awake': return v === 'any' ? 'AWAKEN A PILOT' : 'AWAKEN ' + pilotName(v);
     case 'runs': return 'FLY ' + v + ' RUNS · ' + Math.min(f.runs, Number(v)) + ' SO FAR';
@@ -196,6 +203,7 @@ export function catalogFor(f) {
   for (const kind of KINDS) out[kind] = LOOKS[kind].map(it => {
     const g = f.granted.get(kind + ':' + it.id), own = owns(kind, it.id, f);
     const o = { id: it.id, n: it.n, owned: own };
+    if (it.r) { o.r = it.r; o.set = it.set; }   // a pack's look: its rarity, and its pack
     if (!own) o.lock = gateLock(it.gate, f);
     else if (g) o.why = g.why || 'GIVEN BY THE TEAM';
     else if (!f.dev || gateOpen(it.gate, f)) { const e = gateEarned(it.gate); if (e) o.why = e; }

@@ -74,7 +74,7 @@ section('the catalog: every item named once, every gate one the server knows');
     const ids = LOOKS[k].map(i => i.id);
     ok(new Set(ids).size === ids.length, k + ': ids are unique', ids);
     ok(LOOKS[k].every(i => /^[a-z0-9-]+$/.test(i.id) && typeof i.n === 'string' && i.n), k + ': ids and names are well formed');
-    ok(LOOKS[k].every(i => /^(free|grant|podium|pvp-podium|supporter|pilot:\w+|awake:\w+|runs:\d+|pvp-league:\w+)$/.test(i.gate)), k + ': every gate is in the language', LOOKS[k].map(i => i.gate));
+    ok(LOOKS[k].every(i => /^(free|grant|podium|pvp-podium|supporter|pilot:\w+|awake:\w+|runs:\d+|pvp-league:\w+|pack:[a-z0-9-]+)$/.test(i.gate)), k + ': every gate is in the language', LOOKS[k].map(i => i.gate));
   }
   ok(LOOKS.banner.some(i => i.id === 'world' && i.gate === 'free') && LOOKS.picture.some(i => i.id === 'sigil' && i.gate === 'free'), 'the defaults are free');
 }

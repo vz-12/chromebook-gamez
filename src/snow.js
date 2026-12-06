@@ -47,7 +47,7 @@ export const SNOW = {
     from: '2026-12-07', to: '2026-12-31',     // UTC days, inclusive
     sides: ['faithful', 'thaw'],
     days: 12,                                // THE TWELVE DAYS: a day is a wave
-    pay: { run: 250, win: 1000 },            // the currency: a run flown, once; each winner, once
+    pay: { run: 25, win: 100 },              // VOID CREDITS: a run flown, once; each winner, once (worth a lot each: a pack is 100)
     notes: { run: 'THE FIRST SNOW: a run flown', win: 'THE FIRST SNOW: your side won' }
   }
 };
