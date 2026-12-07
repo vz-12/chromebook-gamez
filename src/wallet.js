@@ -30,6 +30,11 @@
 
    SPENDING is a negative row, kind 'spent', written in the same batch as the
    thing it buys, and refused when the whole balance would go below zero.
+
+   GIFTS are credits every player is given just for turning up while one is
+   on (GIFTS, below): the first read of their wallet inside its window pays
+   it, once a player like any reason, and the reply says so (`gift`) for the
+   game to announce. Nothing asks for a gift, so nothing can ask twice.
    ========================================================================= */
 import { sessionOf, accountPids } from './auth.js';
 
@@ -58,6 +63,14 @@ export const isPid = v => typeof v === 'string' && /^[0-9a-f]{16,64}$/.test(v);
 export const REASON = /^[a-z0-9][a-z0-9:._-]{0,79}$/;
 const HISTORY = 20;              // rows the game is shown
 const MAX_PAY = 1000000;         // no one payment is ever this large
+
+/* Each gift: its reason (paid once a player), what it pays, and the UTC days,
+   inclusive, a wallet read pays it in. */
+export const GIFTS = {
+  'first-snow-2026:gift': { amount: 200, from: '2026-12-07', to: '2026-12-31',
+                            note: 'THE FIRST SNOW: a Christmas gift' }   // the user, 7 Dec 2026
+};
+const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
 const reply = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -100,6 +113,19 @@ export async function walletOf(db, pids) {
                                                            note: r.note || '', at: r.at })) };
 }
 
+/* Pays these profiles (the asker first, then the rest of its account) every
+   gift open today that none of them holds yet. What this call paid. */
+export async function giveGifts(db, pids, today = utcDay()) {
+  const list = [...new Set(pids.filter(isPid))];
+  if (!list.length) return 0;
+  let paid = 0;
+  for (const [reason, g] of Object.entries(GIFTS)) {
+    if (today < g.from || today > g.to) continue;
+    if (await pay(db, list[0], g.amount, reason, { note: g.note, others: list.slice(1) })) paid += g.amount;
+  }
+  return paid;
+}
+
 /* The profile asking, and, signed in, every profile of its account. */
 export async function pidsOf(req, env, pid) {
   const s = await sessionOf(req, env, { peek: true }).catch(() => null);
@@ -112,5 +138,6 @@ export default async function wallet(req, env) {
   const pid = new URL(req.url).searchParams.get('pid');
   const who = await pidsOf(req, env, pid);
   if (!who.pids.length) return reply({ error: 'bad pid' }, 400);
-  return reply(await walletOf(env.DB, who.pids));
+  const gift = await giveGifts(env.DB, who.pids);
+  return reply(Object.assign(await walletOf(env.DB, who.pids), { gift }));
 }

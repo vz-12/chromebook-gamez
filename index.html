@@ -91796,6 +91796,8 @@ const Wallet = {
       Wallet.earned = d.earned | 0; Wallet.paid = d.paid | 0;
       Wallet.rows = Array.isArray(d.rows) ? d.rows.slice(0, 20) : [];
       Wallet.status = 'ok'; Wallet.at = Date.now();
+      // a gift (src/wallet.js, GIFTS): paid by this very read, once a player
+      if ((d.gift | 0) > 0) fsNote(Wallet.text(d.gift) + '   A CHRISTMAS GIFT', CUR.col);
     } catch (e) { Wallet.status = 'offline'; }
   },
   text(n) { return CUR.sym + ' ' + Math.max(0, n | 0).toLocaleString() + ' ' + CUR.n; },
@@ -91831,7 +91833,6 @@ const Snow = {
   },
   why(status) {
     return status === 409 ? (fsEarly() ? 'TEST MODE: THE SIDES OPEN ON 7 DECEMBER' : 'THE SIDES ARE CLOSED')
-         : status === 429 ? 'TOO MANY NEW PROFILES FROM HERE TODAY'
          : 'COULD NOT REACH THE SERVER';
   },
   async pick(side) {

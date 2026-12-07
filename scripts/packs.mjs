@@ -16,13 +16,15 @@
    ========================================================================= */
 import { spawnSync } from 'node:child_process';
 import { makeD1 } from './lib/d1-sqlite.mjs';
-import { pay } from '../src/wallet.js';
+import { pay, GIFTS } from '../src/wallet.js';
 import { CALENDAR, CAL_ID, setPackRandom, drawPack, givePack } from '../src/packs.js';
 import { PACKS, PACK_ITEMS, RARITIES, DUPE_REFUND } from '../src/pack-items.js';
 
 const worker = (await import('../src/index.js')).default;
 const DB = makeD1();
 const env = { DB, ASSETS: { fetch: () => new Response('asset') } };
+// a wallet read inside a gift's window pays it (scripts/wallet.mjs tests that): shut here, so balances are exact
+for (const g of Object.values(GIFTS)) { g.from = '2000-01-01'; g.to = '2000-01-01'; }
 
 let fails = 0, passes = 0;
 function ok(cond, what, extra) {

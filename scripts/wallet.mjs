@@ -7,21 +7,29 @@
                   an account adds up its profiles; earned and paid kept apart
      the window   nothing before the event or after it
      a side       joined once, for the profile and its whole account; from our
-                  own pages, as JSON; new profiles limited per address
+                  own pages, as JSON; any number of new profiles from one address
      a run        needs a side; refused when implausible; the best of the day
                   kept; the first one long enough pays the run prize, once
      standings    per head: an account on two devices is one player; a side's
                   day is its members' average, members who did not fly as 0
      the verdict  filed once after the last day; each winner who flew paid
                   the win prize once, however often the cron runs
+     a gift       paid by a wallet read inside its window, once a player
+                  across an account's devices, and nothing outside it
    ========================================================================= */
 import { makeD1 } from './lib/d1-sqlite.mjs';
-import { pay, walletOf } from '../src/wallet.js';
+import { pay, walletOf, GIFTS, giveGifts } from '../src/wallet.js';
 import { SNOW, snowVerdicts, haulPlausible } from '../src/snow.js';
 
 const worker = (await import('../src/index.js')).default;
 const DB = makeD1();
 const env = { DB, ASSETS: { fetch: () => new Response('asset') } };
+/* Any wallet read inside a gift's window pays it. The real ones are kept for
+   their own section and closed until then, so every other balance below is
+   only what its section paid. */
+const GIFTS_REAL = JSON.parse(JSON.stringify(GIFTS));
+const giftsShut = () => { for (const g of Object.values(GIFTS)) { g.from = '2000-01-01'; g.to = '2000-01-01'; } };
+giftsShut();
 
 let fails = 0, passes = 0;
 function ok(cond, what, extra) {
@@ -142,11 +150,12 @@ section('joining a side');
   await side(b1, 'thaw', 'HEARTH');
   const b = await side(b2, 'faithful');
   ok(b.d.already === true && b.d.mine.side === 'thaw', 'the account already has a side: the other device keeps it', b.d);
-  // new profiles from one address
+  // new profiles from one address: no daily limit (it was six; lifted 7 Dec 2026)
   const ip = '10.77.0.1';
-  let last = null;
-  for (let i = 0; i < 7; i++) last = await side(device(ip), 'thaw');
-  ok(last.status === 429, 'the seventh new profile from one address in a day: 429', last);
+  const joins = [];
+  for (let i = 0; i < 12; i++) joins.push(await side(device(ip), 'thaw'));
+  ok(joins.every(r => r.status === 200 && r.d.joined === 'thaw'), 'a dozen new profiles from one address in a day: every one joins',
+     joins.map(r => r.status));
 }
 
 /* ---------------------------------------------------------------------- */
@@ -181,7 +190,7 @@ section('a run');
 /* ---------------------------------------------------------------------- */
 section('standings, per head');
 {
-  DB.sql.exec('DELETE FROM snow_side; DELETE FROM snow_run; DELETE FROM snow_ip;');
+  DB.sql.exec('DELETE FROM snow_side; DELETE FROM snow_run;');
   const f1 = await signUp('head_f1'), f1b = await signIn('head_f1');
   const f2 = device(), t1 = device(), t2 = device(), t3 = device();
   await side(f1, 'faithful', 'ONE'); await side(f2, 'faithful', 'TWO');
@@ -221,6 +230,43 @@ section('the verdict');
   ok(after.verdict && after.verdict.winner.includes(winners), 'the standings carry the verdict', after.verdict);
   const w = await walletOf(DB, [f3.pid]);
   ok(w.balance === EV.pay.run + EV.pay.win, 'a winner holds both prizes', w);
+}
+
+/* ---------------------------------------------------------------------- */
+section('the Christmas gift');
+{
+  const G = 'first-snow-2026:gift', real = GIFTS_REAL[G];
+  ok(real && real.amount === 200 && real.from <= '2026-12-07' && real.to >= '2026-12-25',
+     '200 to everyone, from the first day of THE FIRST SNOW to past Christmas Day', real);
+  const g = GIFTS[G];
+  [g.from, g.to] = [today, today];
+  const d = device();
+  const w = await purse(d);
+  ok(w.status === 200 && w.d.gift === 200 && w.d.balance === 200, 'a new profile\'s first wallet read pays it, and says so', w.d);
+  ok(w.d.rows.some(r => r.reason === G && r.note === g.note), 'the history names it', w.d.rows);
+  const w2 = await purse(d);
+  ok(w2.d.gift === 0 && w2.d.balance === 200, 'read again: not paid again', w2.d);
+  // an account's devices: one gift between them, whichever reads first
+  const a1 = await signUp('gift_a'), a2 = await signIn('gift_a');
+  const r2 = await purse(a2), r1 = await purse(a1);
+  ok(r2.d.gift === 200 && r1.d.gift === 0, 'the second device reads first and is paid; the first is not paid again', [r2.d.gift, r1.d.gift]);
+  ok(r1.d.balance === 200 && r2.d.balance === 200, 'both see the one gift', [r1.d.balance, r2.d.balance]);
+  // spent like any credit
+  ok((await d.call('POST', '/api/packs', { op: 'buy', pid: d.pid, kind: 'og-y1' })).status === 200, 'a gift buys a pack');
+  ok((await purse(d)).d.gift === 0, 'and having spent it does not pay it again');
+  // outside its window: nothing
+  [g.from, g.to] = [shift(today, 1), shift(today, 5)];
+  const early = await purse(device());
+  ok(early.d.gift === 0 && early.d.balance === 0, 'before its first day: nothing', early.d);
+  [g.from, g.to] = [shift(today, -5), shift(today, -1)];
+  const late = await purse(device());
+  ok(late.d.gift === 0 && late.d.balance === 0, 'after its last day: nothing', late.d);
+  [g.from, g.to] = [real.from, real.to];
+  const e = device();
+  ok(await giveGifts(DB, [e.pid], '2026-12-25') === 200 && await giveGifts(DB, [e.pid], '2026-12-26') === 0,
+     'the real window: paid on Christmas Day, once');
+  ok(await giveGifts(DB, [device().pid], '2027-01-01') === 0, 'New Year\'s Day: over');
+  giftsShut();
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

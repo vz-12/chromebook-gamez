@@ -11,7 +11,9 @@
                                  today, and once the event is over, the verdict
      POST {event, pid, op:'side', side, name}
                                  join a side: once a season, for the profile
-                                 and every profile of its account
+                                 and every profile of its account. Any number
+                                 of profiles may join from one address (the
+                                 old six-a-day limit was lifted, 7 Dec 2026)
      POST {event, pid, op:'run', mode:'haul', score, wave, kills, time, presents, longest, name}
                                  a run of THE HAUL, finished: what it delivered
                                  is its score, kept if it is the player's best
@@ -58,7 +60,6 @@ export const SNOW = {
     notes: { run: 'THE FIRST SNOW: a run flown', win: 'THE FIRST SNOW: your side won' }
   }
 };
-const NEW_PER_IP = 6;           // new profiles one address may bring to a side in a day
 const MIN_TIME = 15;            // s: a run shorter than this is not a run
 const PAY_TIME = 60;            // s: and the run prize asks for one this long
 const KILL_AVG = 100;           // as the boards' plausibility ceiling (leaderboard.js)
@@ -79,9 +80,6 @@ const SCHEMA = [
      score INTEGER NOT NULL, wave INTEGER, kills INTEGER, time INTEGER,
      at    INTEGER NOT NULL,
      PRIMARY KEY (event, pid, day))`,
-  `CREATE TABLE IF NOT EXISTS snow_ip (
-     event TEXT NOT NULL, ip TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL,
-     PRIMARY KEY (event, ip, day))`,
   `CREATE TABLE IF NOT EXISTS snow_verdict (
      event TEXT PRIMARY KEY,
      winner TEXT NOT NULL,          -- a side, or 'faithful,thaw' for a tie
@@ -101,8 +99,6 @@ export const snowOpen = (ev, day) => anytime() || (day >= ev.from && day <= ev.t
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const int = (v, max) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n <= max ? n : null; };
 const words = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim().slice(0, n) : '';
-const clientIp = req => ((req.headers.get('cf-connecting-ip') || '') ||
-  (req.headers.get('x-forwarded-for') || '').split(',')[0] || '').trim().slice(0, 45) || 'unknown';
 const reply = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
@@ -213,24 +209,15 @@ async function view(db, id, ev, today, pids) {
            verdict: v ? { winner: v.winner.split(','), totals: JSON.parse(v.totals), at: v.at } : null };
 }
 
-async function join(req, env, ev, id, b, today, who) {
+async function join(env, ev, id, b, today, who) {
   const side = String(b.side || '');
   if (!ev.sides.includes(side)) return reply({ error: 'no such side' }, 400);
   await ensureSnow(env.DB);
   const data = await readAll(env.DB, id);
   const had = sideOfPids(data, who.pids);
   if (had) return reply(Object.assign({ already: true }, await view(env.DB, id, ev, today, who.pids)));
-  // a new profile, counted against the address for the day
-  const ip = clientIp(req);
-  const a = await env.DB.prepare('SELECT n FROM snow_ip WHERE event = ?1 AND ip = ?2 AND day = ?3').bind(id, ip, today).first();
-  if (a && a.n >= NEW_PER_IP) return reply({ error: 'too many new profiles' }, 429);
-  await env.DB.batch([
-    env.DB.prepare('INSERT OR IGNORE INTO snow_side (event, pid, side, name, at) VALUES (?1, ?2, ?3, ?4, ?5)')
-      .bind(id, b.pid, side, words(b.name, 24) || null, Date.now()),
-    env.DB.prepare(`INSERT INTO snow_ip (event, ip, day, n) VALUES (?1, ?2, ?3, 1)
-                    ON CONFLICT (event, ip, day) DO UPDATE SET n = n + 1`).bind(id, ip, today),
-    env.DB.prepare('DELETE FROM snow_ip WHERE event = ?1 AND day <> ?2').bind(id, today)
-  ]);
+  await env.DB.prepare('INSERT OR IGNORE INTO snow_side (event, pid, side, name, at) VALUES (?1, ?2, ?3, ?4, ?5)')
+    .bind(id, b.pid, side, words(b.name, 24) || null, Date.now()).run();
   return reply(Object.assign({ joined: side }, await view(env.DB, id, ev, today, who.pids)));
 }
 
@@ -332,7 +319,7 @@ export default async function snow(req, env) {
   if (!isPid(b.pid)) return reply({ error: 'bad pid' }, 400);
   if (!snowOpen(ev, today)) return reply({ error: 'the event is closed' }, 409);
   const who = await pidsOf(req, env, b.pid);
-  if (b.op === 'side') return join(req, env, ev, id, b, today, who);
+  if (b.op === 'side') return join(env, ev, id, b, today, who);
   if (b.op === 'run') return run(req, env, ev, id, b, today, who);
   return reply({ error: 'bad op' }, 400);
 }
