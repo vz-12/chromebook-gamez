@@ -89123,6 +89123,7 @@ function dailySheet(day) {
 const Daily = {
   day: null,            // the day the current sheet was built for
   from: 'local',        // 'server' once the board has told us the date
+  skew: null,           // ms: the server's clock less the device's, from the board's Date (fsServerNow)
   sheet: null,
   top: [], status: 'idle', rank: null, note: '',
 
@@ -89160,6 +89161,8 @@ const Daily = {
       const r = await fetch(Board.url + '?day=' + encodeURIComponent(Daily.day || dailyDayOf()),
                             { cache: 'no-store' });
       if (!r.ok) throw new Error('http ' + r.status);
+      const at = Date.parse(r.headers.get('date') || '');
+      if (at) Daily.skew = at - Date.now();
       const d = await r.json();
       Season.read(d);
       // the server's date is the authority; ours was only ever a stand-in
@@ -89602,6 +89605,8 @@ const FS_EVENT = {
   id: 'first-snow-2026', n: 'THE FIRST SNOW', book: 'I',
   from: '2026-12-07',            // UTC days: the snow, the door and the sides
   to:   '2027-01-01',            // exclusive: the Legion leaves at 00:00 UTC on New Year's Day
+  openAt: Date.UTC(2026, 11, 7, 11),   // its first day it opens at 11:00 UTC (05:00 in Chicago); before
+                                       // that only a dev account sees it ('unlock-event', fsEarly)
   built: 6,                      // days of THE TWELVE DAYS built: the rest come on 14 December
   film: 'first-snow.mp4',
   pay: { run: 25, win: 100 }     // what the server pays (src/snow.js has the real figures)
@@ -89634,9 +89639,44 @@ function fsLive() {
   if (PVP) return false;
   if (fsEarly()) return true;
   const d = hlToday();
-  return !!d && d >= FS_EVENT.from && d < FS_EVENT.to;
+  if (!d || d < FS_EVENT.from || d >= FS_EVENT.to) return false;
+  return d > FS_EVENT.from || fsServerNow() >= FS_EVENT.openAt;
+}
+/* The server's clock, from the Date its board answered with: like the day,
+   never the device's own, which anybody can set forward. 0 until it has answered. */
+function fsServerNow() {
+  try { return Daily.skew === null ? 0 : Date.now() + Daily.skew; } catch (e) { return 0; }
 }
 function fsNote(text, col) { FS.note = { text, col: col || FS_COL, at: uiTime }; }
+
+/* ================================ the art file ==============================
+   The art is not in this page. It is fs-art.js, beside it, fetched only while
+   it can be seen: while the event is live, or while WOLF IN STITCHES is kept
+   for the ordinary game. Until it arrives, and if it never does, the stand-ins
+   below draw; its functions replace them by name as it loads (the ART HOOKS
+   above). FS_ART_VER is stamped from the file's contents by the art kit's
+   bundle.mjs, so a new art file is never served out of a stale cache.
+=========================================================================== */
+const FS_ART_VER = '555f060017';
+const FS_ART = { status: 'none', t0: 0, ms: 0 };
+function fsArtWanted() {
+  if (fsLive()) return true;
+  try { return fsWolfOwned(Save.profile); } catch (e) { return false; }
+}
+/* Cheap enough for every frame: a flag until there is work to do. */
+function fsArtEnsure() {
+  if (FS_ART.status === 'none' && fsArtWanted()) fsArtLoad();
+}
+function fsArtLoad() {
+  FS_ART.status = 'loading';
+  FS_ART.t0 = performance.now();
+  const el = document.createElement('script');
+  el.src = 'fs-art.js?v=' + FS_ART_VER;
+  el.async = true;
+  el.onload = () => { FS_ART.status = 'ready'; FS_ART.ms = performance.now() - FS_ART.t0; };
+  el.onerror = () => { FS_ART.status = 'failed'; };     // the stand-ins stay
+  document.head.appendChild(el);
+}
 
 /* ================================== profile ================================= */
 function fsP() {
@@ -89774,6 +89814,7 @@ const Snow = {
    a player comes back to the face they left. The game itself stays as it is:
    the snow and the lights belong to event mode and to the event's run. */
 function fsMenuTick(dt) {
+  fsArtEnsure();
   if (!fsLive() || state !== 'menu') return;
   if (Date.now() - FS.lastLoad > 3 * 60000) { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); if (fsEventMode()) Packs.load(); }
   // signed in from the packs screen: what it holds and may open, asked again
