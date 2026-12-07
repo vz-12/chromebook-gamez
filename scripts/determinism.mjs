@@ -308,10 +308,14 @@ const S = [
     starter: "P.stForms = [...Object.keys(ETYPE).filter(k => k !== 'boss'), ...Object.keys(BOSSES).map(b => 'b:' + b)]" },
   { name: 'vagrant',    char: 'melee',  seed: 104, steps: 18000, kit: true },
   { name: 'rush',       char: 'ember',  seed: 105, steps: 36000, kit: true, starter: 'startRush()' },
-  // THE FIRST SNOW: THE TWELVE DAYS, its days, the horde, the golden rings, a prowler's hold (forced on: the event has dates)
-  { name: 'snow',       char: 'runner', seed: 135, steps: 14400, starter: 'FS.force = true; startSnow()' },
-  // and WOLF IN STITCHES flying it: event mode's STITCHES slot, the prowler worn from the start, its presents
+  // THE FIRST SNOW: THE HAUL, the ordinary run with the horde in it, the line of presents, the chimney
+  // (forced on: the event has dates)
+  { name: 'snow',       char: 'runner', seed: 135, steps: 14400, starter: 'FS.force = true; startHaul()' },
+  // and THE TWELVE DAYS, WOLF IN STITCHES' alone: a boss a day, from the first, and from days five, nine and twelve
   { name: 'wolf',       char: 'stitches', seed: 136, steps: 10800, starter: "FS.force = true; fsP().mode = 'event'; startSnow()" },
+  { name: 'twelve5',    char: 'stitches', seed: 137, steps: 7200, starter: "FS.force = true; fsP().mode = 'event'; startSnow(); FsRun.day = 4" },
+  { name: 'twelve9',    char: 'stitches', seed: 138, steps: 7200, starter: "FS.force = true; fsP().mode = 'event'; startSnow(); FsRun.day = 8" },
+  { name: 'twelve12',   char: 'stitches', seed: 139, steps: 7200, starter: "FS.force = true; fsP().mode = 'event'; startSnow(); FsRun.day = 11" },
   { name: 'keeper',     char: 'runner', seed: 106, steps: 7200,  starter: 'startKeeperFight()' },
   // THE UNWRITTEN from IT CLOSES, so every beat is on the page (the ink, the seam, the tears, the draft,
   // the rush), and from the start again each time it rewinds

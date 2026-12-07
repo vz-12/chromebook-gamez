@@ -3,17 +3,23 @@
 
    Every December the Frost Legion comes down out of THE GRID's sky. Half the
    void kneels to it (THE FAITHFUL) and half keeps the fires lit against it
-   (THE THAW). A player picks a side once, and every run of THE TWELVE DAYS
-   they fly counts for it.
+   (THE THAW). A player picks a side once, and every run of THE HAUL (the
+   event's main mode) they fly counts for it. THE TWELVE DAYS, its story, is
+   filed here too, for the quests (src/quests.js), and counts for no side.
 
      GET  ?event=&pid=           the standings, this player's side, its best
                                  today, and once the event is over, the verdict
      POST {event, pid, op:'side', side, name}
                                  join a side: once a season, for the profile
                                  and every profile of its account
-     POST {event, pid, op:'run', score, wave, kills, time, name}
-                                 a TWELVE DAYS run, finished: kept if it is the
-                                 player's best today. The first one pays the
+     POST {event, pid, op:'run', mode:'haul', score, wave, kills, time, presents, longest, name}
+                                 a run of THE HAUL, finished: what it delivered
+                                 is its score, kept if it is the player's best
+                                 today, for their side
+     POST {event, pid, op:'run', mode:'days', score, wave, kills, time, cleared, tally}
+                                 a run of THE TWELVE DAYS: counted toward the
+                                 quests, never toward a side
+                                 Either one's first of a minute or more pays the
                                  currency's run prize (wallet.js)
 
    A PLAYER IS A HEAD. A profile signed in to an account counts as that
@@ -40,14 +46,14 @@
    ========================================================================= */
 import { originOk } from './auth.js';
 import { pay, pidsOf, isPid } from './wallet.js';
-import { questTurnIn, questView, TALLY_KEYS } from './quests.js';
+import { questTurnIn, questView, TALLY_KEYS, TWELVE, daysOpen } from './quests.js';
 
 export const SNOW = {
   'first-snow-2026': {
     n: 'THE FIRST SNOW',
     from: '2026-12-07', to: '2026-12-31',     // UTC days, inclusive
     sides: ['faithful', 'thaw'],
-    days: 12,                                // THE TWELVE DAYS: a day is a wave
+    days: 12,                                // THE TWELVE DAYS: a day is a boss
     pay: { run: 25, win: 100 },              // VOID CREDITS: a run flown, once; each winner, once (worth a lot each: a pack is 100)
     notes: { run: 'THE FIRST SNOW: a run flown', win: 'THE FIRST SNOW: your side won' }
   }
@@ -56,6 +62,9 @@ const NEW_PER_IP = 6;           // new profiles one address may bring to a side 
 const MIN_TIME = 15;            // s: a run shorter than this is not a run
 const PAY_TIME = 60;            // s: and the run prize asks for one this long
 const KILL_AVG = 100;           // as the boards' plausibility ceiling (leaderboard.js)
+const HAUL_LINE = 60;           // THE HAUL: the longest a line can be (index.html, HAUL.max) …
+const HAUL_PER = { base: 10, per: 2, kill: 3, extra: 40 };   // … what a present in it can be worth, and how many a body can leave
+const DAYS_PTS = { boss: 1200, clean: 800, finish: 1500 };   // THE TWELVE DAYS' scoring (index.html, FS_BOSS_PTS …)
 const PLAYERS_SHOWN = 40;       // names per side in a reply
 
 const SCHEMA = [
@@ -225,18 +234,37 @@ async function join(req, env, ev, id, b, today, who) {
   return reply(Object.assign({ joined: side }, await view(env.DB, id, ev, today, who.pids)));
 }
 
+/* THE HAUL's score is what it delivered: never more presents than its kills
+   could have left, never more for them than the longest line pays. */
+export function haulPlausible(r) {
+  if (!(r.time >= MIN_TIME) || !(r.score > 0)) return false;
+  if (r.presents > r.kills * HAUL_PER.kill + HAUL_PER.extra) return false;
+  const each = (HAUL_PER.base + HAUL_PER.per * Math.min(HAUL_LINE, r.longest || HAUL_LINE)) * (1 + 0.05 * r.wave) * 2;   // × 2: an escalated run's score
+  return r.score <= r.presents * each + 1000;
+}
+/* THE TWELVE DAYS' score: a boss a day and its bonuses, and what its bodies
+   are worth, bounded by the days it held. */
+export function daysPlausible(r, open) {
+  if (!(r.time >= MIN_TIME) || !(r.score > 0)) return false;
+  if (r.cleared > r.wave || r.cleared > open || r.wave > open) return false;
+  const n = r.wave, perDays = n * (n + 1) / 2;
+  const top = (DAYS_PTS.boss * 2 + DAYS_PTS.clean) * perDays + DAYS_PTS.finish * n + KILL_AVG * r.kills * (1 + 0.05 * 25) + 300 * 60;
+  return r.score <= top * 2;
+}
+
 async function run(req, env, ev, id, b, today, who) {
-  const r = { score: int(b.score, 1e9), wave: int(b.wave, ev.days), kills: int(b.kills, 1e5), time: int(b.time, 86400) };
+  return b.mode === 'days' ? runDays(req, env, ev, id, b, today, who) : runHaul(req, env, ev, id, b, today, who);
+}
+// the run prize: the first run of a minute or more, of either kind
+async function runPrize(env, ev, id, b, r, who) {
+  return r.time >= PAY_TIME && await pay(env.DB, b.pid, ev.pay.run, id + ':run',
+    { note: ev.notes.run, others: who.pids.filter(p => p !== b.pid) }) ? ev.pay.run : 0;
+}
+async function runHaul(req, env, ev, id, b, today, who) {
+  const r = { score: int(b.score, 1e9), wave: int(b.wave, 1000), kills: int(b.kills, 1e5), time: int(b.time, 86400),
+              presents: int(b.presents, 1e6), longest: int(b.longest === undefined ? HAUL_LINE : b.longest, 1e4) };
   for (const f of Object.keys(r)) if (r[f] === null) return reply({ error: 'bad field: ' + f }, 400);
-  if (!snowPlausible(r)) return reply({ error: 'implausible run' }, 422);
-  /* What the quests count (src/quests.js): what it felled of the horde, the
-     presents it opened, the days it held. Never more bodies than it killed,
-     nor more days than it reached. */
-  const tally = {};
-  for (const k of TALLY_KEYS) { const v = int(b.tally && b.tally[k], 1e5); tally[k] = v === null ? 0 : v; }
-  const felled = TALLY_KEYS.filter(k => k !== 'presents').reduce((a, k) => a + tally[k], 0);
-  const cleared = b.cleared === undefined ? Math.max(0, r.wave - 1) : int(b.cleared, ev.days);
-  if (felled > r.kills || tally.presents > r.kills || cleared === null || cleared > r.wave) return reply({ error: 'implausible run' }, 422);
+  if (!haulPlausible(r)) return reply({ error: 'implausible run' }, 422);
   await ensureSnow(env.DB);
   const data = await readAll(env.DB, id);
   if (!sideOfPids(data, who.pids)) return reply({ error: 'pick a side first' }, 409);
@@ -253,11 +281,33 @@ async function run(req, env, ev, id, b, today, who) {
   if (name) stmts.push(env.DB.prepare(`UPDATE snow_side SET name = ?2 WHERE event = ?1 AND pid IN (${mine.map((_, i) => '?' + (i + 3)).join(', ')})`)
     .bind(id, name, ...mine));
   await env.DB.batch(stmts);
-  let paid = 0;
-  if (r.time >= PAY_TIME && await pay(env.DB, b.pid, ev.pay.run, id + ':run',
-        { note: ev.notes.run, others: who.pids.filter(p => p !== b.pid) })) paid = ev.pay.run;
-  const q = await questTurnIn(env.DB, id, b.pid, who.pids, { time: r.time, score: r.score, kills: r.kills, wave: r.wave, cleared, tally }, today);
-  return reply(Object.assign({ filed: true, paid, questsDone: q.done }, await view(env.DB, id, ev, today, who.pids)));
+  const paid = await runPrize(env, ev, id, b, r, who);
+  return reply(Object.assign({ filed: true, mode: 'haul', paid, questsDone: [] }, await view(env.DB, id, ev, today, who.pids)));
+}
+async function runDays(req, env, ev, id, b, today, who) {
+  const r = { score: int(b.score, 1e9), wave: int(b.wave, ev.days), kills: int(b.kills, 1e5), time: int(b.time, 86400),
+              cleared: int(b.cleared, ev.days) };
+  for (const f of Object.keys(r)) if (r[f] === null) return reply({ error: 'bad field: ' + f }, 400);
+  const open = daysOpen(today);
+  if (!daysPlausible(r, open)) return reply({ error: 'implausible run' }, 422);
+  /* What the quests count (src/quests.js): the bosses it felled (each once a
+     run, and only the days it reached), the days it held without a hit, the
+     golden eggs it shot, the doves felled together. */
+  const t = b.tally && typeof b.tally === 'object' ? b.tally : {};
+  const tally = { felled: {} };
+  for (const k of TALLY_KEYS) { const v = int(t[k], 1e5); tally[k] = v === null ? 0 : v; }
+  const reached = TWELVE.slice(0, r.wave).map(D => D.boss);
+  let felled = 0;
+  for (const k of Object.keys(t.felled && typeof t.felled === 'object' ? t.felled : {})) {
+    const v = int(t.felled[k], 1);
+    if (v === null || !reached.includes(k)) return reply({ error: 'implausible run' }, 422);
+    if (v) { tally.felled[k] = 1; felled++; }
+  }
+  if (felled > r.cleared + 1 || tally.clean > r.cleared + 1 || tally.together > 1 || tally.eggs > r.kills)
+    return reply({ error: 'implausible run' }, 422);
+  const paid = await runPrize(env, ev, id, b, r, who);
+  const q = await questTurnIn(env.DB, id, b.pid, who.pids, { time: r.time, score: r.score, kills: r.kills, wave: r.wave, cleared: r.cleared, tally }, today);
+  return reply(Object.assign({ filed: true, mode: 'days', paid, questsDone: q.done }, await view(env.DB, id, ev, today, who.pids)));
 }
 
 export default async function snow(req, env) {

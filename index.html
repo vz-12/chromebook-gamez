@@ -3347,12 +3347,13 @@ const ETYPE = {
   crawler: { r: 12, hp: 12,  spd: 175, dmg: 8,  col: '#60a5fa', xp: 2, score: 24, sides: 6 },
   mauler:  { r: 26, hp: 90,  spd: 70,  dmg: 20, col: '#93c5fd', xp: 6, score: 55, sides: 6 },
   stalker: { r: 24, hp: 110, spd: 60,  dmg: 16, col: '#cbd5e1', xp: 7, score: 65, sides: 5 },
+  gilt:    { r: 13, hp: 36,  spd: 0,   dmg: 0,  col: '#fde047', xp: 1, score: 30, sides: 7 },   // an egg: THE GOOSE's golden ones, THE HENS' white
   boss:    { r: 60, hp: 1800,spd: 46,  dmg: 26, col: '#ef4444', xp: 60, score: 600, sides: 8 }
 };
 /* THE FIRST SNOW's bodies: an event's, so (as ALL HALLOWS' are) listed in the
    codex once met and never owed, and kept out of freeplay's spawns and the
    skin editor. Declared here, ahead of everything that asks. */
-const FS_ETYPES = { puff: 1, leaper: 1, prowler: 1, crawler: 1, mauler: 1, stalker: 1 };
+const FS_ETYPES = { puff: 1, leaper: 1, prowler: 1, crawler: 1, mauler: 1, stalker: 1, gilt: 1 };
 
 /* ---------------------------------- codex ---------------------------------
    Names and plain descriptions of what a thing actually does, for the log.
@@ -3412,7 +3413,8 @@ const CODEX_E = {
   prowler:  { n: 'PROWLER',     d: 'Circles low, then pounces and holds you down. A dash breaks the hold, and one dodged as it leaves the ground sails past, open. They hunt in pairs: kill one and the other rages.' },
   crawler:  { n: 'CRAWLER',     d: 'Six legs and four eyes. It keeps its distance, skittering, and flicks frost shards. One clean hit ends it. Some call up puffs.' },
   mauler:   { n: 'BRUTE',       d: 'A knuckle-walker in a blue mantle. It winds up with its knuckles in the snow, then charges in a straight line.' },
-  stalker:  { n: 'STALKER',     d: 'Reaches for you from twice its length and throws you. Shoot the hand while it reaches and it reels.' }
+  stalker:  { n: 'STALKER',     d: 'Reaches for you from twice its length and throws you. Shoot the hand while it reaches and it reels.' },
+  gilt:     { n: 'GOLDEN EGG',  d: 'Laid by THE GOOSE (and a white one by THE HENS). Left alone it hatches. Shot before it does, a golden one pays.' }
 };
 
 /* THE WAY UP's rooms, filed (19 Nov 2026). Their bodies and bosses live in a vault
@@ -3623,6 +3625,19 @@ const KEEPER_NOTES = {
 };
 
 const CODEX_B = {
+  // THE FIRST SNOW: THE TWELVE DAYS
+  fs_partridge: { d: 'A great frost bird in the pear tree. Out of reach in its branches, it drops frozen pears and dives: its shadow follows you and stops where it will land. Landed, it is stuck in the snow.' },
+  fs_doves:     { d: 'Two, wheeling, and a tether of frost between them that sweeps everything it crosses. Fell one and the other mourns, then rages, unless it follows its mate first.' },
+  fs_hens:      { d: 'Three hens and three jobs, swapped every few seconds: one shields the others, one charges, one lays. The one shielding is the one to hit.' },
+  fs_callers:   { d: 'Four birds on the walls. They sing their song first, then call it for real, a cone of frost a note. Only the one calling can be hit.' },
+  fs_rings:     { d: 'A core in five golden rings. It throws them one by one, each closing in round you with a gap in it; with all five thrown, it is open.' },
+  fs_goose:     { d: 'Lays golden eggs that hatch into charging goslings. An egg shot before it hatches pays. She honks.' },
+  fs_swans:     { d: 'The floor is a frozen lake. It glides under the ice and bursts up where it cracks, and others crack it too. Surfaced, it is open.' },
+  fs_maids:     { d: 'A churn on eight arms. Its pails pour milk that sets into ridges of ice, and the room closes in until they melt.' },
+  fs_dancers:   { d: 'Nine in a ring, dancing frost on the beat. Only one of them is there: the one with a shadow. The rest are reflections, and a blow goes through them.' },
+  fs_lords:     { d: 'A leaper grown huge. Ten leaps in a chain, each crouch shorter than the last. After the tenth it lies spent.' },
+  fs_piper:     { d: 'Its tune marches the puffs after you in a line. Shoot the pipe while it goes for the high note and it chokes.' },
+  fs_giant:     { d: 'The giant from the rift. It drums on THE GRID, and the eleven before it come back, counting down.' },
   backlog:    { d: 'Buys everything and finishes nothing. Every attack it starts, it abandons partway, and the abandoned thing waits exactly where it stopped until something finishes it: you, or a binge.' },
   deadgame:   { d: 'Says nobody comes here any more, and comes here every day to say it. He is only solid while the room is alive: every death in it brings him back into it, and an empty room makes him a rumour. He sends the others away himself, to keep it empty.' },
   ragequit:   { d: 'Closes the tab before a run can end on him, and blames the lag. Every time it starts to go badly he runs for a gate, and if he gets through it, that one did not count. A gate is shut while someone stands in it.' },
@@ -5306,7 +5321,20 @@ const BOSSES = {
   /* VOIDRUNNER's finale. Not fought as a boss shell: the body carries the
      record and takes hits, the fight is opoTick's (ONE POINT OH). */
   onepointoh:  { name: 'ONE POINT OH', col: '#e2e8f0', r: 40, sides: 8, hpMul: 1,
-                 spd: 0, ai: () => {}, secret: true, endgame: true }
+                 spd: 0, ai: () => {}, secret: true, endgame: true },
+  // THE FIRST SNOW: THE TWELVE DAYS' twelve, one a day, in no rotation (FS_DAYS; their fights are FS_FIGHT's)
+  fs_partridge: { name: 'THE PARTRIDGE',     col: '#fda4af', r: 40,  sides: 7,  hpMul: 1.0,  spd: 60,  ai: fsAiPartridge, secret: true },
+  fs_doves:     { name: 'THE DOVES',         col: '#c7d2fe', r: 30,  sides: 6,  hpMul: 1.0,  spd: 90,  ai: fsAiDoves, secret: true },
+  fs_hens:      { name: 'THE FRENCH HENS',   col: '#fcd34d', r: 34,  sides: 7,  hpMul: 1.05, spd: 80,  ai: fsAiHens, secret: true },
+  fs_callers:   { name: 'THE CALLING BIRDS', col: '#93c5fd', r: 34,  sides: 6,  hpMul: 1.0,  spd: 40,  ai: fsAiCallers, secret: true },
+  fs_rings:     { name: 'THE GOLDEN RING',   col: '#fbbf24', r: 40,  sides: 10, hpMul: 1.0,  spd: 50,  ai: fsAiRings, secret: true },
+  fs_goose:     { name: 'THE GOOSE',         col: '#fef08a', r: 48,  sides: 8,  hpMul: 1.0,  spd: 85,  ai: fsAiGoose, secret: true },
+  fs_swans:     { name: 'THE SWANS',         col: '#e0f2fe', r: 42,  sides: 7,  hpMul: 1.0,  spd: 60,  ai: fsAiSwans, secret: true },
+  fs_maids:     { name: 'THE MILKMAIDS',     col: '#e7e5e4', r: 50,  sides: 8,  hpMul: 1.05, spd: 34,  ai: fsAiMaids, secret: true },
+  fs_dancers:   { name: 'THE DANCERS',       col: '#c4b5fd', r: 30,  sides: 9,  hpMul: 0.95, spd: 0,   ai: fsAiDancers, secret: true },
+  fs_lords:     { name: 'THE LORDS',         col: '#7dd3fc', r: 52,  sides: 4,  hpMul: 1.0,  spd: 0,   ai: fsAiLords, secret: true },
+  fs_piper:     { name: 'THE PIPER',         col: '#86efac', r: 34,  sides: 5,  hpMul: 1.0,  spd: 110, ai: fsAiPiper, secret: true },
+  fs_giant:     { name: 'THE GIANT',         col: '#38bdf8', r: 110, sides: 12, hpMul: 1.25, spd: 60,  ai: fsAiGiant, secret: true }
 };
 
 /* -------------------------------- stages ---------------------------------
@@ -6610,6 +6638,7 @@ function damageEnemy(e, dmg, crit, srcX, srcY, opts = {}) {
   if (e.type === 'jack' && !opts.enemy) dmg = hlJackFace(e, dmg, srcX, srcY);   // THE PATCH: the face
   if (e.boss === 'backlog' && !opts.hlKick) { dmg *= hlHeapTakes(e); opts = hlHeapHit(e, srcX, srcY, opts); }   // his heap: only his own gets through
   if (e.boss === 'ragequit' && hlRqRunning(e)) dmg *= RQ_BACK_MUL;            // THE YARD: running, his back is to you
+  if (FS_BOSS_KEYS[e.boss]) dmg *= fsBossTakes(e);                              // THE TWELVE DAYS: the hens' shield
   if (e.type === 'lurker' && e.hlLit && !opts.enemy) dmg *= LURK_LIT_MUL;        // THE HOUSE: the light burns it
   if (P.hlGhost && !opts.enemy && !opts.hacked) dmg *= GHOST_DMG;               // STILL HERE: a ghost hits half as hard
   dmg *= (e.vuln || 1);        // stunned enemies take extra
@@ -7599,6 +7628,7 @@ function pickEnemyType() {
   // a challenge that names its spawns gets those and nothing else
   const forced = chalSwarm();
   if (forced) return forced[simRndi(forced.length)];
+  if (haulOn() && !bossAlive && simRand() < HAUL.horde) return haulPick();   // THE HAUL: THE FROST LEGION among them
   const pool = (bossAlive && stage.bossPool) || stage.pool;   // ALL HALLOWS: a boss wave's own roster
   let tot = 0; for (const p of pool) tot += p[1];
   let r = simRand() * tot;
@@ -7774,6 +7804,7 @@ function onBossDefeat(e) {
   P.suAscUsed = false;                   // SUPERUSER's V: once an area, and an area ends with its boss
   if (e && e.boss === 'root' && rootRite) { rrWin(e); return; }
   if (hlAreaOn() && e && HL_BOSSES[e.boss]) { hlBossDown(e); return; }   // ALL HALLOWS
+  if (snowOn() && e && FS_BOSS_KEYS[e.boss]) { fsBossDown(e); return; }    // THE FIRST SNOW: a day of THE TWELVE DAYS
   const wasKeeper = !!(e && e.boss === 'keeper');
   chalCheckGoal(wasKeeper ? 'keeper' : (e && e.boss) || stage.boss);
   const bd = BOSSES[wasKeeper ? 'keeper' : stage.boss];
@@ -34048,7 +34079,7 @@ const Codex = {
     for (const k of Object.keys(CODEX_E)) if (codexOwed(k) && !c.e.has(k)) return false;
     for (const k of Object.keys(BOSSES))
       if (BOSSES[k].up) continue;   // THE WAY UP's: never owed
-      else if (BOSSES[k].endgame || HL_BOSSES[k]) { if (!c.e.has(k)) continue; }   // may not exist yet, or not this month
+      else if (BOSSES[k].endgame || HL_BOSSES[k] || FS_BOSS_KEYS[k]) { if (!c.e.has(k)) continue; }   // may not exist yet, or not this month
       else if (!c.e.has(k)) return false;
     for (const u of UPGRADES) if (!u.lock && !c.u.has(u.id)) return false;
     for (const m of MALWARE) if (!c.m.has(m.id)) return false;
@@ -34277,6 +34308,7 @@ function talesAll() {
     mk('e:' + k, 'e', 'enemy', k, CODEX_UP[k].n, CODEX_UP[k].col, { sides: CODEX_UP[k].sides, up: true });
   for (const k of Object.keys(BOSSES)) {
     if (BOSSES[k].up) continue;            // a module's: its entry, if it has one, is CODEX_UP's or the vault's
+    if (FS_BOSS_KEYS[k]) continue;         // THE TWELVE DAYS': their tale is to be written
     const b = BOSSES[k], who = TALE_PEOPLE.find(x => x.boss === k);
     mk((who ? 'x:' : 'b:') + k, 'x', 'boss', k, b.name, b.col,
        { sides: b.sides, secret: !!b.secret, hl: !!HL_BOSSES[k], link: who ? 'n:' + who.id : null });
@@ -34785,7 +34817,7 @@ function talesWho(o) {
 // whether a deed done now is this machine's to count (WHAT COUNTS, above)
 function talesCount() {
   if (freeRun || PVP) return false;
-  if (Chal.on && !Chal.on.daily && !Chal.on.rush && !Chal.on.hl && !Chal.on.snow) return false;
+  if (Chal.on && !Chal.on.daily && !Chal.on.rush && !Chal.on.hl && !Chal.on.snow && !Chal.on.haul) return false;
   const mine = coopMine();
   return !(mine && mine.outside);
 }
@@ -43369,12 +43401,12 @@ function gameOverRun(quiet) {
     }
     return;
   }
-  // THE TWELVE DAYS: a death files the run for its side, and never touches the boards
-  if (Chal.on && Chal.on.snow) {
+  // THE TWELVE DAYS: a death files the run for the quests; THE HAUL, for its side. Never the boards
+  if (Chal.on && (Chal.on.snow || Chal.on.haul)) {
     lastStats = { score, wave, kills: P.kills, level: P.level, time: elapsed,
                   sector: stage.name, loop: loopNum, isRecord: false,
-                  chal: Chal.on, chalWon: false, reward: null, snow: true };
-    snowFinish(false);
+                  chal: Chal.on, chalWon: false, reward: null, snow: !!Chal.on.snow, haul: !!Chal.on.haul };
+    if (Chal.on.haul) haulFinish(); else snowFinish(false);
     Codex.flush();
     if (!quiet) {
       explode(P.x, P.y, 180, 0, COL.player);
@@ -43553,11 +43585,11 @@ function handleKey(k) {
     const wasChal = !!Chal.on, wasDaily = !!(Chal.on && Chal.on.daily);
     const wasRush = !!(Chal.on && Chal.on.rush);
     const wasHl = !!(Chal.on && Chal.on.hl);
-    const wasSnow = !!(Chal.on && Chal.on.snow);
+    const wasSnow = !!(Chal.on && (Chal.on.snow || Chal.on.haul));
     quitToMenu();
     // an event area goes back down to the vigil
     if (wasHl) { if (hlLive()) enterVigil(); return; }
-    // and THE TWELVE DAYS back to its panel
+    // and THE FIRST SNOW's runs back to event mode
     if (wasSnow) { if (fsLive()) fsOpen(); return; }
     // back to whichever ladder you were actually on
     if (wasRush) openRush('menu');
@@ -43649,6 +43681,7 @@ function handleKey(k) {
          so the second run of a day comes back as practice by itself. */
       if (Chal.on.hl) { const id = Chal.on.hl; chalQuit(); hlAreaStart(id); return; }
       if (Chal.on.snow) { chalQuit(); startSnow(); return; }
+      if (Chal.on.haul) { chalQuit(); startHaul(); return; }
       if (Chal.on.rush) { chalQuit(); startRush(); return; }
       if (Chal.on.daily) { chalQuit(); startDaily(); return; }
       const c = Chal.on; chalQuit(); startChallenge(c); return;
@@ -43945,6 +43978,7 @@ function handleClick() {
     if (deadButtonClick()) return;       // SHARE and MAIN MENU; anywhere else is "again"
     if (Chal.on && Chal.on.hl) { const id = Chal.on.hl; chalQuit(); hlAreaStart(id); return; }
     if (Chal.on && Chal.on.snow) { chalQuit(); startSnow(); return; }
+    if (Chal.on && Chal.on.haul) { chalQuit(); startHaul(); return; }
     if (Chal.on && Chal.on.rush) { chalQuit(); startRush(); return; }
     if (Chal.on && Chal.on.daily) { chalQuit(); startDaily(); return; }
     if (Chal.on) { const c = Chal.on; chalQuit(); startChallenge(c); return; }
@@ -45533,7 +45567,7 @@ function updateEnemies(dt) {
       case 'risen': case 'gravedigger': case 'bellringer':
         hlYardAI(e, dt, ux, uy, d, sp, dx, dy); break;
       // THE FIRST SNOW: THE FROST LEGION's six
-      case 'puff': case 'leaper': case 'prowler': case 'crawler': case 'mauler': case 'stalker':
+      case 'puff': case 'leaper': case 'prowler': case 'crawler': case 'mauler': case 'stalker': case 'gilt':
         fsEnemyAI(e, dt, ux, uy, d, sp, dx, dy, TG); break;
       // and THE WAY UP's own
       // LONG RUNS: the specialists, and LEGION's cells
@@ -62921,6 +62955,8 @@ function updatePickups(dt) {
         }
       } else if (d0.kind === 'present') {
         pilotDo(dt0.pid || 0, () => fsOpenPresent(d0));   // THE FIRST SNOW: the wolf's present, opened by whoever walked onto it
+      } else if (d0.kind === 'gift') {
+        pilotDo(dt0.pid || 0, () => haulTake(d0));        // THE HAUL: into the line
       } else if (d0.kind === 'gear') {
         /* Held up rather than applied: the whole point of the slot is the
            comparison, so picking a thing up opens the decision and nothing
@@ -77792,6 +77828,7 @@ function drawEnemiesBody() {
     // ALL HALLOWS: its bodies are drawn by their own hooks
     if (hlOwnsBody(e)) { hlDrawBody(e, ea); continue; }
     if (FS_ETYPES[e.type] && fsDrawBody(e, ea)) continue;   // THE FIRST SNOW: the horde
+    if (FS_BOSS_KEYS[e.boss] && fsArtBoss(e, ea)) continue; // and THE TWELVE
 
     ctx.save();
     ctx.globalAlpha = ea;
@@ -79016,6 +79053,7 @@ function drawEBullets() {
   for (const b of ebullets) {
     if (!inView(b.x, b.y, b.r * 4)) continue;
     if (b.hlKind) { b.hlPiece ? hlQuietDraw(b.hlPiece, drawHlEBullet, b) : hlDrawEBullet(b); continue; }   // ALL HALLOWS: its rounds draw themselves
+    if (b.fsKind) { fsArtShot(b); continue; }   // THE TWELVE DAYS: a feather, a note, a snowflake
     if (FXO.bglow) drawGlow(b.x, b.y, b.r * 3, b.col, 0.55);
     motionStreak(b.x, b.y, b.vx, b.vy, b.r * 1.5, b.col, 0.85);
     const r = b.r;
@@ -79535,6 +79573,7 @@ function drawDrops() {
     const s = 1 + Math.sin(d.t) * 0.16;
     drawGlow(d.x, d.y, d.r * 3.4 * s, d.col, 0.8);
     if (d.kind === 'present') { fsArtPresent(d); continue; }   // THE FIRST SNOW: a present, wrapped
+    if (d.kind === 'gift') { fsArtGift(d); continue; }         // and THE HAUL's, to go in the line
     /* Gear is the one drop worth crossing a room for, so it is the one drop
        with a shape: the slot's own glyph, in its rarity colour, standing on a
        column of light. A heal and a credit stay bare glows — they are picked up
@@ -81043,7 +81082,7 @@ function drawHUD() {
   let hw1 = ctx.measureText(runStr).width;
 
   ctx.letterSpacing = '0.09em';
-  const secStr = rushOn() ? rushHudLine()
+  const secStr = rushOn() ? rushHudLine() : snowOn() ? snowHudLine()
                : stage.name + (loopNum > 0 ? '  ×' + (loopNum + 1) : '') +
                  '   ' + (((wave - 1) % 5) + 1) + '/5';
   fitFont(secStr, rMax, '600', 12, "'Chakra Petch', Barlow, system-ui, sans-serif", 8);
@@ -81087,7 +81126,7 @@ function drawHUD() {
     ctx.fillStyle = 'rgba(8,12,20,0.75)';
     roundRect(x2, y2, w2, 14, 7); ctx.fill();
     ctx.fillStyle = bcol;
-    roundRect(x2 + 2, y2 + 2, Math.max(0, (w2 - 4) * clamp(boss.hp / boss.maxHp, 0, 1)), 10, 5); ctx.fill();
+    roundRect(x2 + 2, y2 + 2, Math.max(0, (w2 - 4) * clamp(snowOn() && FS_BOSS_KEYS[boss.boss] ? fsFightFrac() : boss.hp / boss.maxHp, 0, 1)), 10, 5); ctx.fill();
     ctx.strokeStyle = rgba(bcol, 0.5); ctx.lineWidth = 1;
     roundRect(x2, y2, w2, 14, 7); ctx.stroke();
     if (hlAreaOn() && HL_BOSSES[boss.boss]) hlDrawBossBar(boss, x2, y2, w2);   // ALL HALLOWS: where he binges, or whether he is there
@@ -82713,7 +82752,7 @@ const FREE_ROWS = [
                                     hackKeepArmy(false); ebullets.length = 0; } },
   { n: 'SPAWN BOSS',     f: () => {
       // (never a vault module's: those live only in their own rooms, and have the page below)
-      const keys = Object.keys(BOSSES).filter(k => !BOSSES[k].endgame && !HL_BOSSES[k] && !BOSSES[k].up);
+      const keys = Object.keys(BOSSES).filter(k => !BOSSES[k].endgame && !HL_BOSSES[k] && !BOSSES[k].up && !FS_BOSS_KEYS[k]);
       const k = keys[(freeBoss = (freeBoss + 1) % keys.length)];
       const a = simRnd(TAU);
       spawnEnemy('boss', clamp(P.x + Math.cos(a) * 340, arena.x0 + 90, arena.x1 - 90),
@@ -87527,7 +87566,7 @@ Object.assign(QOL, {
 function runSaveable() {
   if (PVP || BETA || freeRun || MP.on || LS.on || netLive() || PILOTS.length > 1) return false;
   if (state !== 'play' && state !== 'pause') return false;
-  if (P.outside || inHub || inVigil || (Chal.on && (Chal.on.hl || Chal.on.snow))) return false;
+  if (P.outside || inHub || inVigil || (Chal.on && (Chal.on.hl || Chal.on.snow || Chal.on.haul))) return false;
   if (intrusion || amalOpen || choice || campVisit || turning || con.open || arrival) return false;
   if (opo || opoRevert) return false;    // ONE POINT OH: the fight and the way in are never kept
   if (upIn() || upLiftT >= 0) return false;   // THE WAY UP: its rooms (and those apart) are never kept
@@ -89489,8 +89528,8 @@ function drawMenuDaily() {
    It snowed in THE GRID, and a rift opened in its sky. THE FROST LEGION came
    down out of it, a white-and-blue horde in fur (the film, THE FIRST SNOW).
    Half the void kneels to it (THE FAITHFUL); half keeps the fires lit against
-   it (THE THAW). A player picks a side once, and every run of THE TWELVE DAYS
-   they fly counts for it, per head, every day (src/snow.js keeps the count).
+   it (THE THAW). A player picks a side once, and every run of THE HAUL they
+   fly counts for it, per head, every day (src/snow.js keeps the count).
 
      event mode      a switch at the foot of the menu ([E], or a click) between
                      the game as it always is and the event's own main screen:
@@ -89504,14 +89543,18 @@ function drawMenuDaily() {
      the film        offered once, on the first visit while the event is on, and
                      on event mode's screen after that (first-snow.mp4, beside
                      this file: a runtime asset like hl-art.js)
-     the look        the snow and the lights are event mode's and THE TWELVE
-                     DAYS': the ordinary game looks as it always does
-     THE TWELVE DAYS a wave a day, cumulative like the carol: every day brings
-                     back every group of the days before it (FS_DAYS)
+     the look        the snow and the lights are event mode's and its two runs':
+                     the ordinary game looks as it always does
+     THE HAUL        the main mode, any pilot, and the sides' count: the ordinary
+                     run, the horde among its bodies, and presents in a line
+                     behind the hull to fly into a chimney (HAUL; Space)
+     THE TWELVE DAYS the story, the wolf's alone: a boss a day of the carol, each
+                     day opening on its date, every quest pointing at it
+                     (FS_DAYS, FS_FIGHT, THE TWELVE; T)
      the wolf        WOLF IN STITCHES: event mode's pilot, in STITCHES' slot; kept for the
-                     ordinary game by holding THE TWELVE DAYS as it (FS_WOLF)
-     the horde       six bodies (FS_ETYPES; their numbers are in ETYPE and
-                     CODEX_E, their script fsEnemyAI, their look fsArtBody)
+                     ordinary game by holding the twelfth day as it (FS_WOLF)
+     the horde       seven bodies, a golden egg among them (FS_ETYPES; their numbers
+                     are in ETYPE and CODEX_E, their script fsEnemyAI, their look fsArtBody)
 
    THE CURRENCY (CUR) is the game's first that lasts between runs, and this
    event brings it in: only the server pays it (src/wallet.js), so nothing on
@@ -89528,7 +89571,16 @@ function drawMenuDaily() {
      fsArtBody(e, ea)            a horde body, in world space; true = drawn
      fsArtFloor(t)               the snow on a room's floor (world, under)
      fsArtTree(x, y, t)          THE TWELVE DAYS' pear tree (world, under)
-     fsArtRing(R, t)             a golden ring of fire closing in (world, over)
+     fsArtBoss(e, ea)            one of THE TWELVE, in world space (FS_BOSS_ART holds each); true = drawn
+     fsArtEgg(e, ea)             a golden egg (THE GOOSE's) or a white one (THE HENS')
+     fsArtHaz(h)                 what a boss set on the floor, its tell and its blow (h.k, h.art; FsRun.haz)
+     fsArtShot(b)                a round of THE TWELVE (b.fsKind: feather, coo, milk, snowflake, note)
+     fsArtLake(t)                THE SWANS' floor, frozen over (world, under)
+     fsArtGift(d)                THE HAUL: a present (or kindling) on the floor; fsArtCargo(kindling, s)
+     fsArtLine(L, t)             THE HAUL: the line behind the hull (world, over)
+     fsArtChimney(C, t, warn)    THE HAUL: the chimney (the Legion's tree, or the fire)
+     fsArtHaulHud(t)             THE HAUL: the line's worth, and a pointer to the chimney (CSS px)
+     fsArtWayIn(r, title, key, sub, can, hover, t, s, which)  event mode: THE HAUL's and THE TWELVE DAYS' way in
      fsArtLights(t)              the lights along the walls (world, over)
      fsArtSnow(t, menu)          the snow falling over the screen (CSS px)
      fsArtEventSky(t, lead)      event mode: the night, the aurora, the rift; lead
@@ -89833,7 +89885,6 @@ function fsPickPress(side) {
   FS.arm = side; FS.armAt = Date.now();
   Audio_.select();
 }
-function fsCanFly() { return !netLive() && (!!Snow.side() || fsEarly()); }
 // whole days until the Legion leaves (00:00 UTC on New Year's Day), by the server's date
 function fsDaysLeft() {
   const d = hlToday();
@@ -89861,7 +89912,8 @@ function fsEventRects() {
     cards: { faithful: { x: cx - cardW - 10, y: midY - cardH / 2, w: cardW, h: cardH },
              thaw:     { x: cx + 10,         y: midY - cardH / 2, w: cardW, h: cardH } },
     meter: { x: cx - meterW / 2, y: midY - meterH / 2, w: meterW, h: meterH },
-    fly:   { x: cx - 200 * s, y: flyY - 22 * s, w: 400 * s, h: 40 * s },
+    haul:  { x: cx - 300 * s, y: flyY - 26 * s, w: 290 * s, h: 50 * s },
+    days:  { x: cx + 10 * s,  y: flyY - 26 * s, w: 290 * s, h: 50 * s },
     you:   { x: 18, y: titleY + 64 * s, w: sideW, h: 236 * s },
     count: { x: W - 18 - sideW, y: titleY + 64 * s, w: sideW, h: 248 * s },
     film:  { x: 18, y: H - 82, w: 128, h: 28 },
@@ -89884,9 +89936,17 @@ function fsCyclePilot() {
   }
   menuPickPilot(n);
 }
+// Space: THE HAUL, for your side
 function fsFly() {
-  if (fsCanFly()) { startSnow(); return; }
+  if (fsCanHaul()) { startHaul(); return; }
   if (!Snow.side()) fsNote('PICK A SIDE FIRST:  1  OR  2', '#94a3b8');
+  Audio_.tone(150, 0.12, 'square', 0.06, 90);
+}
+// T: THE TWELVE DAYS, as the wolf
+function fsFlyDays() {
+  if (fsCanDays()) { startSnow(); return; }
+  const nx = fsNextOpen();
+  if (nx && fsDaysOpen() === 0) fsNote('THE FIRST DAY OPENS ' + fsDayName(nx.opens), '#94a3b8');
   Audio_.tone(150, 0.12, 'square', 0.06, 90);
 }
 /* true: the key is taken. S, X, N and A go on to the menu's own. */
@@ -89901,6 +89961,7 @@ function fsEventKey(k) {
   if (k === '2') { fsPickPress('thaw'); return true; }
   if (k === 'f') { fsFilmPlay(); return true; }
   if (k === 'c') { fsCyclePilot(); return true; }
+  if (k === 't') { fsFlyDays(); return true; }
   if (k === ' ' || k === 'enter') { fsFly(); return true; }
   return !['s', 'x', 'n', 'a'].includes(k);
 }
@@ -89914,7 +89975,8 @@ function fsEventClick() {
   if (inRect(mouse.x, mouse.y, g.toggle)) { fsToggle(); return; }
   if (inRect(mouse.x, mouse.y, g.film)) { fsFilmPlay(); return; }
   if (!Snow.side()) for (const s of FS_SIDE_IDS) if (inRect(mouse.x, mouse.y, g.cards[s])) { fsPickPress(s); return; }
-  if (inRect(mouse.x, mouse.y, g.fly)) { fsFly(); return; }
+  if (inRect(mouse.x, mouse.y, g.haul)) { fsFly(); return; }
+  if (inRect(mouse.x, mouse.y, g.days)) { fsFlyDays(); return; }
   const i = fsPilotAt(mouse.x, mouse.y, g);
   if (i >= 0) menuPickPilot(i);
 }
@@ -89927,6 +89989,27 @@ function fsButton(r, label, col, on, hover) {
   ctx.fillStyle = on ? '#f8fafc' : '#475569';
   ctx.textAlign = 'center';
   ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 4);
+}
+
+/* A way in, on event mode's screen: its name, its key, a line under it, lit
+   when it can be flown (which: 'haul' or 'days'). An art hook. */
+function fsArtWayIn(r, title, key, sub, can, hover, t, s, which) {
+  const col = which === 'haul' ? '#fde68a' : FS_COL, face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.save();
+  ctx.fillStyle = can ? rgba(col, hover ? 0.16 : 0.08) : 'rgba(15,23,42,0.55)';
+  roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
+  ctx.strokeStyle = can ? rgba(col, 0.45 + (hover ? 0.4 : 0.2 * Math.sin(t * 3.4))) : 'rgba(148,163,184,0.18)'; ctx.lineWidth = 1.4;
+  roundRect(r.x, r.y, r.w, r.h, 10); ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.letterSpacing = '0.06em';
+  ctx.font = '800 ' + Math.round(15 * s) + 'px ' + face;
+  ctx.fillStyle = can ? '#f8fafc' : '#475569';
+  ctx.fillText(title + (key ? '   [' + key + ']' : ''), r.x + r.w / 2, r.y + r.h * 0.46);
+  ctx.letterSpacing = '0.14em';
+  fitFont(sub, r.w - 20, '700', Math.round(8.5 * s + 0.5), face, 7);
+  ctx.fillStyle = can ? rgba(col, 0.85) : '#475569';
+  ctx.fillText(sub, r.x + r.w / 2, r.y + r.h * 0.8);
+  ctx.restore();
 }
 
 /* The whole screen. Scene first, then what is read, then the switch. */
@@ -89961,18 +90044,14 @@ function fsRenderEvent() {
   const mine = Snow.side();
   if (mine) fsDrawMeter(g, mine); else fsDrawSideCards(g);
 
-  // the way in
-  const hot = inRect(mouse.x, mouse.y, g.fly), can = fsCanFly();
-  ctx.save();
-  ctx.textAlign = 'center';
-  const pulse = 0.55 + Math.sin(t * 3.4) * 0.45;
-  if (hot && can) { ctx.fillStyle = rgba(FS_COL, 0.08); roundRect(g.fly.x, g.fly.y, g.fly.w, g.fly.h, 10); ctx.fill(); }
-  ctx.font = '700 ' + Math.round(16 * s) + 'px ' + face;
-  ctx.letterSpacing = '0.06em';
-  ctx.fillStyle = can ? rgba('#e0f2fe', pulse) : '#475569';
-  ctx.fillText(can ? (Pad.active ? 'PRESS START   ·   THE TWELVE DAYS' : keys ? 'PRESS SPACE TO FLY THE TWELVE DAYS' : 'TAP TO FLY THE TWELVE DAYS')
-                   : 'PICK A SIDE TO FLY THE TWELVE DAYS', g.cx, g.flyY + 5 * s);
-  ctx.restore();
+  // the two ways in: THE HAUL (the sides' count) and THE TWELVE DAYS (the story, the wolf's)
+  const open = fsDaysOpen(), nx = fsNextOpen();
+  fsArtWayIn(g.haul, 'THE HAUL', keys ? (Pad.active ? 'START' : 'SPACE') : '',
+             fsCanHaul() ? (mine ? 'FOR ' + FS_SIDES[mine].n : 'ANY PILOT') : 'PICK A SIDE FIRST', fsCanHaul(), inRect(mouse.x, mouse.y, g.haul), t, s, 'haul');
+  fsArtWayIn(g.days, 'THE TWELVE DAYS', keys ? 'T' : '',
+             !open ? (nx ? 'OPENS ' + fsDayName(nx.opens) : 'CLOSED')
+                   : FS_WOLF.n + '   ·   ' + (open >= FS_DAYS.length ? 'ALL TWELVE DAYS' : open + ' OF 12 DAYS OPEN'),
+             fsCanDays(), inRect(mouse.x, mouse.y, g.days), t, s, 'days');
 
   // the pilot
   fsDrawPilots(g);
@@ -90014,7 +90093,7 @@ function fsRenderEvent() {
     ctx.save(); ctx.textAlign = 'right';
     ctx.font = '600 9px ' + face; ctx.letterSpacing = '0.12em';
     ctx.fillStyle = '#475569';
-    ctx.fillText('C PILOT   ·   P PACKS   ·   Q QUESTS   ·   E THE GAME', W - 18, H - 28);
+    ctx.fillText('SPACE THE HAUL   ·   T THE TWELVE DAYS   ·   C PILOT   ·   P PACKS   ·   Q QUESTS   ·   E THE GAME', W - 18, H - 28);
     ctx.restore();
   }
   fsDrawToggle(g.toggle, true);
@@ -90182,15 +90261,15 @@ function fsDrawYou(g) {
   ctx.font = "700 " + Math.round(10 * s + 0.5) + "px 'JetBrains Mono', ui-monospace, monospace";
   ctx.letterSpacing = '0';
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText('BEST TODAY  ' + (d && d.mine ? d.mine.today : 0).toLocaleString(), r.x + 14, y);
+  ctx.fillText('HAUL TODAY  ' + (d && d.mine ? d.mine.today : 0).toLocaleString(), r.x + 14, y);
   y += 15 * s;
   ctx.fillStyle = '#7c8ba1';
-  ctx.fillText('RUNS  ' + (b.runs | 0) + '   BEST  ' + (b.best | 0).toLocaleString(), r.x + 14, y);
+  ctx.fillText('HAUL BEST  ' + (b.haulBest | 0).toLocaleString() + '   DAYS  ' + (b.deepest | 0) + '/12', r.x + 14, y);
   y += 18 * s;
   ctx.font = '600 ' + Math.round(9.5 * s + 0.5) + 'px ' + face;
   ctx.fillStyle = fsWolfOwned(Save.profile) ? '#bae6fd' : '#64748b';
   for (const L of wrapLines(fsWolfOwned(Save.profile) ? FS_WOLF.n + ': yours in the game too.'
-                            : 'Hold every day of THE TWELVE DAYS as ' + FS_WOLF.n + ' and he is yours in the game too.', r.w - 28).slice(0, 3)) {
+                            : 'Hold the twelfth day of THE TWELVE DAYS (from 25 December) and ' + FS_WOLF.n + ' is yours in the game too.', r.w - 28).slice(0, 3)) {
     ctx.fillText(L, r.x + 14, y); y += 13 * s;
   }
   y += 18 * s;
@@ -90930,83 +91009,133 @@ function fsArtPresentOpen(d) {
 }
 
 /* ============================ THE TWELVE DAYS ===============================
-   A door on the event's panel queues it, as BOSS RUSH's does. Twelve waves,
-   one a day of the carol, each bringing back every group of the days before
-   it: day n sings its own line first and then counts down, as the song does.
-   The run is won by clearing the last day built (FS_EVENT.built). A reward
-   room (the shop or the planetarium) opens after every third day. Flown
-   alone: a co-op run of it comes later.
+   THE FIRST SNOW's story, and WOLF IN STITCHES' alone (the user, 5 Dec 2026:
+   the story quest is "only playable by" the event's pilot, every quest
+   points at it, and "make all the enemies in the 12 day event like a boss
+   rush but with flashy bosses that require skill, turn off planetariums and
+   shops and instead let [him] gain abilities as he kills them").
 
-   The score is the game's own (every kill, every wave cleared) and a bonus for
-   the run held to its end. It goes to the server for the player's side
-   (snowFinish → Snow.turnIn), and never to the boards. */
+   A day is one boss of the carol (FS_DAYS), fought alone on a floor under
+   snow. Each day opens on its date (by the server's day: four on 7 December,
+   four on the 14th, three on the 21st, and the twelfth on Christmas Day), so
+   the story grows through December. A run starts at day one and goes as far
+   as the open days go; holding the last open day wins it. Between days a rest
+   (FS_REST) and some health back, and no reward room: what the wolf gets
+   instead is STITCHES' own rule, that whatever he kills is a shape he knows
+   (stLearn). Each of THE TWELVE has a kit built from its own moves
+   (FS_BOSS_KITS), so by the twelfth day he fights with eleven of them. His
+   own cards still come, from what each day pays (FS_XP).
+
+   EACH BOSS asks one thing of you, and shows you what before it does it:
+   every attack is a tell first (a shadow, a line, a cone, a crack) and then
+   the blow (FsRun.haz, fsHazTick). The table is FS_FIGHT; each boss's script
+   is its ai in BOSSES. A fight of several bodies (the doves, the hens, the
+   calling birds) is over when the last of them falls (fsBossDown).
+
+   THE SCORE, a boss at a time as BOSS RUSH's: FS_BOSS_PTS × the day, as much
+   again for speed (gone by FS_PAR s), and FS_CLEAN_PTS × the day for a day
+   held without a hit; a run held to its end adds FS_FINISH_PTS × the days.
+   It goes to the server for the quests (snowFinish → Snow.turnIn, mode
+   'days'), never to the sides' count (that is THE HAUL's) and never to the
+   boards. Holding the twelfth day as the wolf keeps him for the ordinary game.
+   ========================================================================= */
 const FS_DAYS = [
-  { n: 'A PARTRIDGE IN A PEAR TREE', group: () => [{ type: 'stalker', n: 1, o: { fsPartridge: 1 } }] },
-  { n: 'TWO TURTLE DOVES',           group: () => [{ type: 'prowler', n: 2, o: { fsPair: 1 } }] },
-  { n: 'THREE FRENCH HENS',          group: () => [{ type: 'leaper', n: 3 }] },
-  { n: 'FOUR CALLING BIRDS',         group: () => [{ type: 'crawler', n: 4, o: { fsCalls: 1 } }] },
-  { n: 'FIVE GOLDEN RINGS',          group: () => [{ rings: 5 }] },
-  { n: 'SIX GEESE A-LAYING',         group: () => [{ type: 'puff', n: 6, o: { fsNest: 1 } }] }
+  { boss: 'fs_partridge', n: 'A PARTRIDGE IN A PEAR TREE', opens: '2026-12-07' },
+  { boss: 'fs_doves',     n: 'TWO TURTLE DOVES',           opens: '2026-12-07' },
+  { boss: 'fs_hens',      n: 'THREE FRENCH HENS',          opens: '2026-12-07' },
+  { boss: 'fs_callers',   n: 'FOUR CALLING BIRDS',         opens: '2026-12-07' },
+  { boss: 'fs_rings',     n: 'FIVE GOLDEN RINGS',          opens: '2026-12-14' },
+  { boss: 'fs_goose',     n: 'SIX GEESE A-LAYING',         opens: '2026-12-14' },
+  { boss: 'fs_swans',     n: 'SEVEN SWANS A-SWIMMING',     opens: '2026-12-14' },
+  { boss: 'fs_maids',     n: 'EIGHT MAIDS A-MILKING',      opens: '2026-12-14' },
+  { boss: 'fs_dancers',   n: 'NINE LADIES DANCING',        opens: '2026-12-21' },
+  { boss: 'fs_lords',     n: 'TEN LORDS A-LEAPING',        opens: '2026-12-21' },
+  { boss: 'fs_piper',     n: 'ELEVEN PIPERS PIPING',       opens: '2026-12-21' },
+  { boss: 'fs_giant',     n: 'TWELVE DRUMMERS DRUMMING',   opens: '2026-12-25' }
 ];
-const FS_GROUP_GAP   = 2.2;    // s between one day's group and the next
-const FS_FINISH_PTS  = 1500;   // × the last day held: the run's bonus
-const FS_PUFF_MAX    = 26;     // puffs alive at once, whatever is laying or calling them
-const FS_CLING_MAX   = 5;      // puffs that can ride one hull
-const FS_CLING_BITE  = 0.7;    // s between a riding puff's bites
-const FS_NEST_LAY    = 4.2;    // s between a nest's puffs
-const FS_CALL_T      = 5.5;    // s between a calling crawler's calls
-const FS_PIN_T       = 1.5;    // s a prowler holds what it lands on
-const FS_RING_R0     = 560, FS_RING_R1 = 46, FS_RING_SPD = 74, FS_RING_GAP = 0.62, FS_RING_W = 12;
-const FS_RING_EVERY  = 2.6;    // s between one ring and the next
+const FS_BOSS_KEYS = Object.fromEntries(FS_DAYS.map(D => [D.boss, 1]));
+const FS_DAY_WAVE   = [4, 6, 8, 10, 12, 14, 16, 18, 20, 21, 23, 25];   // where each day sits in the game's own loop (what it pays, what its bodies hit for)
+const FS_BOSS_HP    = 1.4;     // a boss's health (all its bodies together), times an ordinary boss's at the day's wave
+const FS_BOSS_PTS   = 1200;    // × the day: a boss felled
+const FS_CLEAN_PTS  = 800;     // × the day: held without a hit
+const FS_FINISH_PTS = 1500;    // × the last day held: the run's bonus
+const FS_PAR        = 90;      // s: the speed bonus is gone by here
+const FS_HEAL       = 0.35;    // of max health, back when a day is held
+const FS_XP         = 0.8;     // of what the waves between two days would have paid, paid when one is held
+const FS_REST       = 3.4;     // s between one day and the next
+const FS_ADD_HP     = { puff: [14, 2], mauler: [60, 10], gilt: [36, 5] };   // what a boss's adds are made of: base, and per day
 
-const FsRun = { day: 0, queue: [], gapT: 0, rings: [], ringsDue: 0, ringT: 0, ringCd: 0, pinBy: 0, pinT: 0, tally: {} };
+/* What a run is up to. Plain data, so a snapshot carries it (SNAP_OBJS). The
+   horde's hold (pinBy, pinT) is THE HAUL's too. */
+const FsRun = { day: 0, open: 0, bossT: 0, hit: false, hpSeen: 0, ph: 0, haz: [], fight: {}, pinBy: 0, pinT: 0, tally: {} };
 const snowOn = () => !!(Chal.on && Chal.on.snow);
 function fsRunReset() {
-  FsRun.day = 0; FsRun.queue = []; FsRun.gapT = 0;
-  FsRun.rings = []; FsRun.ringsDue = 0; FsRun.ringT = 0; FsRun.ringCd = 0;
+  FsRun.day = 0; FsRun.open = fsDaysOpen(); FsRun.bossT = 0; FsRun.hit = false; FsRun.hpSeen = 0; FsRun.ph = 0;
+  FsRun.haz = []; FsRun.fight = {};
   FsRun.pinBy = 0; FsRun.pinT = 0;
-  // what the quests count (src/quests.js): the horde felled, by kind, and the wolf's presents opened
-  FsRun.tally = { puff: 0, leaper: 0, prowler: 0, crawler: 0, mauler: 0, stalker: 0, presents: 0 };
+  // what the quests count (src/quests.js)
+  FsRun.tally = { felled: {}, clean: 0, eggs: 0, together: 0, presents: 0, shapes: 0 };
 }
+// whether day i (from 0) is open, by the server's day; a dev account or ?snow=1 has them all
+function fsDayOpen(i) {
+  if (!FS_DAYS[i]) return false;
+  if (fsEarly()) return true;
+  const d = hlToday();
+  return !!d && d >= FS_DAYS[i].opens && d < FS_EVENT.to;
+}
+function fsDaysOpen() { let n = 0; while (n < FS_DAYS.length && fsDayOpen(n)) n++; return n; }
+// the next day to open, if any is still shut
+function fsNextOpen() { const n = fsDaysOpen(); return n < FS_DAYS.length ? FS_DAYS[n] : null; }
+const fsWolfIdx = () => CHARS.findIndex(c => c.id === 'stitches');
+function fsCanDays() { return !netLive() && fsDaysOpen() > 0 && fsWolfIdx() >= 0; }
+/* From the event's screen (T), and again from its run's end: the wolf is
+   chosen for it, as the slot is his in event mode. */
 function startSnow() {
-  if (netLive()) return;                   // flown alone, for now
-  if (!fsCanFly()) return;
+  if (!fsCanDays()) return;
+  const wi = fsWolfIdx();
+  if (selectedChar !== wi) { applyChar(wi); Save.profile.charIdx = selectedChar; Save.writeLocal(); }
+  if (!fsWolfPicked()) { fsNote('THE TWELVE DAYS ARE ' + FS_WOLF.n + '’S, IN EVENT MODE', '#94a3b8'); return; }
   resetGame();
   Chal.on = { id: 'snow', n: 'THE TWELVE DAYS', tier: 0, goal: null, snow: true,
-              accent: FS_COL, d: 'A wave a day, as the carol counts.', m: {} };
+              accent: FS_COL, d: 'A boss a day, as the carol counts.', m: {} };
   Chal.won = false; Chal.reward = null;
   Chal.waveT = 0; Chal.moveT = 1.2; Chal.curseT = 2;
   fsRunReset();
+  fsPayXp(1, FS_DAY_WAVE[0] - 1);          // the waves before day one, as BOSS RUSH pays them
   betweenWaves = 2.8;
   state = 'play';
   uiArm = 0.3;
-  banner('THE TWELVE DAYS', FS_COL, 3.0);
+  banner('THE TWELVE DAYS', FS_COL, 3.0, FsRun.open < FS_DAYS.length ? FsRun.open + ' OF TWELVE DAYS OPEN' : '');
   Audio_.select();
+}
+function fsPayXp(w0, w1) {
+  if (w1 < w0) return;
+  const s = rushSkipped(w0, w1);
+  P.xp += Math.round(s.xp * P.xpMul * FS_XP);
 }
 /* Called from startWave() in place of everything it would ordinarily do. */
 function snowWave() {
   FsRun.day++;
-  wave = FsRun.day;
-  betweenWaves = 0;
   const D = FS_DAYS[FsRun.day - 1];
-  banner('DAY ' + FsRun.day + '   ·   ' + D.n, FS_COL, 3.4);
-  Audio_.wave();
-  FsRun.queue = [];
-  for (let k = FsRun.day; k >= 1; k--) FsRun.queue.push(...FS_DAYS[k - 1].group(k));
-  FsRun.gapT = 1.0;
+  wave = FS_DAY_WAVE[FsRun.day - 1];
+  stageAbs = FsRun.day - 1; loopNum = 0;
+  betweenWaves = 0;
+  bossAlive = true;
+  FsRun.bossT = 0; FsRun.hit = false; FsRun.hpSeen = P.hp; FsRun.ph = 0;
+  FsRun.haz.length = 0;
+  banner('DAY ' + FsRun.day + '   ·   ' + D.n, FS_COL, 3.4, BOSSES[D.boss].name);
+  Audio_.boss();
+  fsBossEnter(D.boss);
   spawnBudget = 0; spawnT = 0; waveTimer = 0;
 }
-/* updateWaves asks this before its own spawning: while the day still has
-   groups to send, or rings still to come or closing in, the day is not over
-   and nothing else is sent. Once the run is won, nothing at all: the clear
-   would otherwise pay its bonus again every frame until the run closes. */
-const snowHolds = () => snowOn() && (Chal.won || FsRun.queue.length > 0 || FsRun.ringsDue > 0 || FsRun.rings.length > 0);
-/* updateWaves, at a day cleared: true when it has taken it over (the run is won). */
+/* updateWaves asks this before its own spawning: a day sends nothing but its
+   boss, and once the run is won, nothing at all. */
+const snowHolds = () => snowOn() && (Chal.won || bossAlive);
+/* updateWaves, at a day held: true when it has taken it over (the run is won). */
 function snowDayClear() {
-  FsRun.rings.length = 0; FsRun.ringsDue = 0;
+  FsRun.haz.length = 0;
   fsUnpin();
-  if (FsRun.day >= FS_EVENT.built) { snowWin(); return true; }
-  if (FsRun.day % 3 === 0) shopPending = true;   // a reward room after every third day
+  if (FsRun.day >= FsRun.open) { snowWin(); return true; }
   return false;
 }
 function snowWin() {
@@ -91015,82 +91144,163 @@ function snowWin() {
   Chal.won = true;
   const bonus = Math.round(FS_FINISH_PTS * FsRun.day * hardScore());
   score += bonus;
-  banner('THE TWELVE DAYS   ·   DAY ' + FsRun.day + ' HELD   +' + bonus.toLocaleString(), FS_COL, 4.0);
+  const all = FsRun.day >= FS_DAYS.length;
+  banner(all ? 'THE TWELVE DAYS   ·   HELD   +' + bonus.toLocaleString()
+             : 'DAY ' + FsRun.day + ' HELD   ·   THE REST OPEN LATER   +' + bonus.toLocaleString(), FS_COL, 4.0);
   drawFlashT = 0.3; shake(1.2);
   Audio_.levelup();
   ringFx(P.x, P.y, 12, 460, FS_COL, 1.0, 7);
   burst(P.x, P.y, 70, '#e0f2fe', 420, 4, 1.1);
   simAfter(3.6, 'chalEnd', c);
-  fsWolfKeep();                              // held as the wolf: it is yours in the ordinary game too
+  if (all) fsWolfKeep();                   // the twelfth day held as the wolf: he is yours in the ordinary game too
 }
 /* From gameOver() (a death) and chalEnd() (held to the end). */
 function snowFinish(won) {
   const b = fsP();
   b.runs = (b.runs | 0) + 1;
   if (score > (b.best | 0)) b.best = Math.round(score);
+  if (FsRun.day > (b.deepest | 0)) b.deepest = won ? FsRun.day : FsRun.day - 1;
   Save.writeLocal(); Save.flush();
   fsUnpin();
   if (!(score > 0) || freeRun) return;
-  try { if (coopMine().outside) return; } catch (e) {}   // an outside pilot's run counts for nothing (OUTSIDE PILOTS)
-  Snow.turnIn({ score: Math.round(score), wave: Math.max(1, Math.min(12, FsRun.day)), kills: P.kills | 0,
+  FsRun.tally.shapes = P.stForms ? P.stForms.length : 0;
+  Snow.turnIn({ mode: 'days', score: Math.round(score), wave: Math.max(1, Math.min(12, FsRun.day)), kills: P.kills | 0,
                 time: Math.round(elapsed), day: hlToday(), won: !!won,
                 cleared: Math.max(0, Math.min(12, won ? FsRun.day : FsRun.day - 1)),   // days held to their end
-                tally: Object.assign({}, FsRun.tally) });
+                tally: JSON.parse(JSON.stringify(FsRun.tally)) });
 }
 function snowChipTitle() {
   const D = FS_DAYS[FsRun.day - 1];
   return D ? 'DAY ' + FsRun.day + '  ·  ' + D.n : 'THE TWELVE DAYS';
 }
 function snowChipGoal() {
-  const S = FS_SIDES[Snow.side()];
-  return FsRun.queue.length ? 'MORE ARE COMING' : (S ? 'FOR ' + S.n : 'CLEAR THE DAY');
+  const D = FS_DAYS[FsRun.day - 1];
+  return bossAlive && D ? BOSSES[D.boss].name : FsRun.day < FsRun.open ? 'NEXT: DAY ' + (FsRun.day + 1) : 'HOLD THE DAY';
+}
+// the HUD's sector line in a run of it
+function snowHudLine() { return 'DAY ' + Math.max(1, FsRun.day) + ' / ' + FsRun.open; }
+
+/* ------------------------------ a boss's fight ------------------------------ */
+// its bodies, alive
+function fsFightBodies() {
+  const k = FsRun.fight.key;
+  return enemies.filter(o => !o.dead && o.type === 'boss' && o.boss === k && !o.stitch && !o.hacked);
+}
+const fsById = id => enemies.find(o => o.id === id && !o.dead) || null;
+// the fight's phase, 0 to 2, by the health of all its bodies together
+const fsPh = () => FsRun.ph;
+function fsFightFrac() {
+  let hp = 0;
+  for (const e of fsFightBodies()) hp += Math.max(0, e.hp);
+  return FsRun.fight.max ? hp / FsRun.fight.max : 1;
+}
+/* A body of a boss, made to the day: all of a fight's bodies together come to
+   an ordinary boss's health at the day's wave (FS_DAY_WAVE), times
+   FS_BOSS_HP, share by share, with the game's own boss armour for that wave.
+   Its blows are the day's, not the wave's. */
+function fsBody(key, x, y, share) {
+  const e = spawnEnemy('boss', clamp(x, arena.x0 + 60, arena.x1 - 60), clamp(y, arena.y0 + 60, arena.y1 - 60), { boss: key, elite: false });
+  const day = Math.max(1, FsRun.day);
+  e.maxHp = ETYPE.boss.hp * bossHpCurve(wave) * FS_BOSS_HP * BOSSES[key].hpMul * (share || 1) * hardHp() * (assist ? ASSIST.bossHp : 1);
+  e.hp = e.maxHp;
+  e.lockPhase = 0;                        // the shell's novas are not theirs: the fight's phase is (fsPhaseTick)
+  e.dmg = (14 + day * 2) * hardDmg();
+  e.atkT = 1.2;
+  e.fsI = 0;
+  ringFx(e.x, e.y, 8, e.r * 3, e.col, 0.6, 4);
+  return e;
+}
+// one of a boss's adds, made to the day (a boss's adds are not the run's waves: FS_ADD_HP)
+function fsAdd(type, x, y, o) {
+  const e = spawnEnemy(type, clamp(x, arena.x0 + 30, arena.x1 - 30), clamp(y, arena.y0 + 30, arena.y1 - 30), { elite: false });
+  if (!e) return null;
+  const h = FS_ADD_HP[type];
+  if (h && snowOn()) { e.maxHp = (h[0] + h[1] * Math.max(1, FsRun.day)) * hardHp(); e.hp = e.maxHp; }
+  e.fsAdd = 1; e.xp = Math.min(e.xp, 2); e.score = Math.min(e.score, 20);
+  if (o) Object.assign(e, o);
+  return e;
+}
+function fsBossEnter(key) {
+  FsRun.fight = { key, t: 0 };
+  const F = FS_FIGHT[key];
+  const bodies = F.enter() || [];
+  FsRun.fight.max = bodies.reduce((a, e) => a + e.maxHp, 0) || 1;
+  FsRun.fight.ids = bodies.map(e => e.id);
+}
+/* From onBossDefeat, for one of THE TWELVE's bodies. While others of the
+   fight stand it goes on (bossAlive again); the last one ends the day. */
+function fsBossDown(e) {
+  const F = FS_FIGHT[e.boss] || {};
+  const rest = fsFightBodies().filter(o => o !== e);
+  if (rest.length) {
+    bossAlive = true;
+    if (F.part) F.part(e, rest);
+    return;
+  }
+  const n = FsRun.day, took = FsRun.bossT;
+  const base = Math.round(FS_BOSS_PTS * n * hardScore());
+  const fast = Math.round(base * clamp(1 - took / FS_PAR, 0, 1));
+  const clean = FsRun.hit ? 0 : Math.round(FS_CLEAN_PTS * n * hardScore());
+  score += base + fast + clean;
+  FsRun.tally.felled[e.boss] = (FsRun.tally.felled[e.boss] | 0) + 1;
+  if (clean) FsRun.tally.clean++;
+  if (F.down) F.down(e);
+  banner(BOSSES[e.boss].name + '   FELLED   +' + (base + fast + clean).toLocaleString(), COL.crit, 3.0,
+         (fast ? 'FAST  ' + Math.round(took) + 's' : '') + (fast && clean ? '   ·   ' : '') + (clean ? 'NOT A SCRATCH' : ''));
+  drawFlashT = 0.25;
+  for (let i = 0; i < 5; i++) setTimeout(() => { if (state === 'play') shake(0.5); }, i * 90);
+  // the day's own end: its adds scatter, what it set on the floor goes, the wolf is patched up and paid
+  for (const o of enemies) {
+    if (o.dead || o.hacked || o.stitch || o.type === 'boss') continue;
+    o.dead = true;                        // swept up with the dead: never killed, so nothing is paid
+    burst(o.x, o.y, 8, o.col, 200, 2.4, 0.4);
+  }
+  ebullets.length = 0;
+  FsRun.haz.length = 0;
+  fsUnpin();
+  if (!chalNoHeal()) P.hp = Math.min(P.maxHp, P.hp + P.maxHp * FS_HEAL);
+  if (n < FS_DAYS.length) fsPayXp(FS_DAY_WAVE[n - 1] + 1, FS_DAY_WAVE[n] - 1);
+}
+// each step of a fight: its phase, by the health of all its bodies (no novas: a banner and a ring)
+function fsPhaseTick() {
+  if (!FsRun.fight.key || !bossAlive) return;
+  const f = fsFightFrac(), ph = f > 0.66 ? 0 : f > 0.33 ? 1 : 2;
+  if (ph <= FsRun.ph) return;
+  FsRun.ph = ph;
+  const bd = BOSSES[FsRun.fight.key];
+  banner(bd.name + '   ·   ' + (ph === 1 ? 'IT QUICKENS' : 'THE LAST OF IT'), bd.col, 2.0);
+  for (const e of fsFightBodies()) { ringFx(e.x, e.y, e.r, e.r * 5, e.col, 0.7, 5); e.flash = 1; }
+  shake(0.6); Audio_.boom();
+}
+// how a body of THE TWELVE takes a blow (damageEnemy): the hens' shield, the ring's
+function fsBossTakes(e) {
+  const F = FS_FIGHT[e.boss];
+  return F && F.takes ? F.takes(e) : 1;
 }
 
-/* Every frame of the run: the day's groups, the rings, a prowler's hold. */
+/* Every frame of a run of it, and of THE HAUL: the horde's hold, the floor,
+   the fight's clock and phase, and whether a hit has landed today. */
 function snowTick(dt) {
-  if (!snowOn() || state !== 'play') return;
-  if (FsRun.queue.length) {
-    FsRun.gapT -= dt;
-    if (FsRun.gapT <= 0) {
-      const g = FsRun.queue.shift();
-      fsSendGroup(g);
-      FsRun.gapT = FS_GROUP_GAP;
-    }
+  if (state !== 'play') return;
+  if (snowOn() || haulOn()) fsHordeTick(dt);
+  if (haulOn()) haulTick(dt);
+  if (!snowOn()) return;
+  if (bossAlive) {
+    FsRun.bossT += dt;
+    if (FsRun.fight.key) FsRun.fight.t += dt;
+    if (P.hp < FsRun.hpSeen - 0.01) FsRun.hit = true;
   }
-  // the golden rings: sent one after another, each closing in on where you were
-  if (FsRun.ringsDue > 0) {
-    FsRun.ringT -= dt;
-    if (FsRun.ringT <= 0) {
-      FsRun.ringT = FS_RING_EVERY;
-      FsRun.ringsDue--;
-      FsRun.rings.push({ x: clamp(P.x, arena.x0 + 200, arena.x1 - 200), y: clamp(P.y, arena.y0 + 200, arena.y1 - 200),
-                         r: FS_RING_R0, gap: simRnd(TAU), t: 0 });
-      Audio_.tone(392, 0.25, 'triangle', 0.05, 523);
-    }
-  }
-  FsRun.ringCd = Math.max(0, FsRun.ringCd - dt);
-  for (let i = FsRun.rings.length - 1; i >= 0; i--) {
-    const R = FsRun.rings[i];
-    R.t += dt;
-    R.r -= FS_RING_SPD * dt;
-    if (R.r <= FS_RING_R1) { FsRun.rings.splice(i, 1); continue; }
-    if (P.down || P.dashT > 0 || FsRun.ringCd > 0) continue;
-    const dd = len(P.x - R.x, P.y - R.y);
-    if (Math.abs(dd - R.r) > FS_RING_W + P.r * 0.6) continue;
-    let da = Math.atan2(P.y - R.y, P.x - R.x) - R.gap;
-    da = Math.atan2(Math.sin(da), Math.cos(da));
-    if (Math.abs(da) < FS_RING_GAP / 2) continue;       // through the gap
-    hurtPlayer(6 + wave * 0.7, {});
-    FsRun.ringCd = 0.45;
-    burst(P.x, P.y, 10, '#fbbf24', 180, 2.6, 0.35);
-  }
-  // a prowler's hold: a dash breaks it
-  if (FsRun.pinBy) {
-    FsRun.pinT -= dt;
-    const e = enemies.find(o => o.id === FsRun.pinBy);
-    if (!e || e.dead || FsRun.pinT <= 0 || P.down || P.dashT > 0) fsUnpin(e);
-    else { P.slowT = Math.max(P.slowT || 0, 0.1); P.slowV = 0.06; }
-  }
+  FsRun.hpSeen = P.hp;
+  fsHazTick(dt);
+  fsPhaseTick();
+}
+// the horde's hold on a hull (a prowler's pin): a dash breaks it
+function fsHordeTick(dt) {
+  if (!FsRun.pinBy) return;
+  FsRun.pinT -= dt;
+  const e = enemies.find(o => o.id === FsRun.pinBy);
+  if (!e || e.dead || FsRun.pinT <= 0 || P.down || P.dashT > 0) fsUnpin(e);
+  else { P.slowT = Math.max(P.slowT || 0, 0.1); P.slowV = 0.06; }
 }
 function fsUnpin(e) {
   if (!FsRun.pinBy) return;
@@ -91098,6 +91308,140 @@ function fsUnpin(e) {
   FsRun.pinBy = 0; FsRun.pinT = 0;
   if (o && !o.dead) { o.state = 3; o.atkT = 0.9; o.phased = false; o.vx = -Math.cos(o.ang) * 260; o.vy = -Math.sin(o.ang) * 260; }
 }
+
+/* ------------------------------- the floor ------------------------------------
+   What a boss sets on the floor: a tell first (drawn, harmless: tell s), then
+   live for live s. Plain data on FsRun.haz, drawn by fsArtHaz. Every one of
+   them is dodged by a dash (dodge), unless it says otherwise; `once` lands
+   one blow, the rest land every `every` s while you stand in them.
+     blast   x, y, r                  a circle: a pear, a landing, a stomp
+     cone    x, y, ang, half, reach   a call, a honk
+     line    x0, y0, x1, y1, w        a crack, a charge's path, a hand's slam
+     ridge   (a line that stays)      the milk, set into ice: it pushes you out
+     patch   x, y, r, slow            water through broken ice: it slows you
+     ring    x, y, r0, spd, gap, gapW, w   a golden ring, closing in
+     shock   x, y, r0, spd, gap, gapW, w   a drumbeat, going out
+     sweep   x, y, L, a0, w, width    a tether swung round a point
+     tether  a, b, w                  a line between two bodies, for as long as both stand
+   `art` names what it is to the art (a pear, a crack, a stomp). */
+function fsHaz(k, o) {
+  const h = Object.assign({ k, t: 0, tell: 0.6, live: 0.2, dmg: 10, once: true, hit: false, cd: 0, every: 0.5,
+                            dodge: true, went: false, col: FS_COL, art: k }, o);
+  FsRun.haz.push(h);
+  return h;
+}
+const fsHazR = h => h.k === 'ring' ? Math.max(0, h.r0 - h.spd * Math.max(0, h.t - h.tell))
+                                   : h.r0 + h.spd * Math.max(0, h.t - h.tell);
+// a sweep's line, as it stands now
+function fsSweepAt(h) {
+  const a = h.a0 + h.w * Math.max(0, h.t - h.tell);
+  return { x0: h.x - Math.cos(a) * h.L, y0: h.y - Math.sin(a) * h.L, x1: h.x + Math.cos(a) * h.L, y1: h.y + Math.sin(a) * h.L, a };
+}
+function fsHazOn(h) {
+  const pr = P.r * 0.6;
+  switch (h.k) {
+    case 'blast': case 'patch': return len(P.x - h.x, P.y - h.y) < h.r + pr;
+    case 'cone': {
+      const dx = P.x - h.x, dy = P.y - h.y, d = len(dx, dy);
+      if (d > h.reach + pr) return false;
+      let a = Math.atan2(dy, dx) - h.ang; a = Math.atan2(Math.sin(a), Math.cos(a));
+      return Math.abs(a) < h.half || d < P.r + 24;
+    }
+    case 'line': case 'ridge': case 'tether': return segCircle(h.x0, h.y0, h.x1, h.y1, P.x, P.y, h.w + pr);
+    case 'sweep': { const s = fsSweepAt(h); return segCircle(s.x0, s.y0, s.x1, s.y1, P.x, P.y, h.width + pr); }
+    case 'ring': case 'shock': {
+      const r = fsHazR(h), dx = P.x - h.x, dy = P.y - h.y, d = len(dx, dy);
+      if (Math.abs(d - r) > h.w + pr) return false;
+      if (h.gapW && d > 8) { let a = Math.atan2(dy, dx) - h.gap; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) < h.gapW / 2) return false; }
+      return true;
+    }
+  }
+  return false;
+}
+// out of a ridge: the hull is put back on the side of it it was on
+function fsHazPush(h) {
+  const vx = h.x1 - h.x0, vy = h.y1 - h.y0, L2 = vx * vx + vy * vy || 1;
+  const u = clamp(((P.x - h.x0) * vx + (P.y - h.y0) * vy) / L2, 0, 1);
+  const cx = h.x0 + vx * u, cy = h.y0 + vy * u;
+  let nx = P.x - cx, ny = P.y - cy, d = len(nx, ny);
+  if (d < 0.01) { nx = -vy; ny = vx; d = len(nx, ny) || 1; }
+  const want = h.w + P.r + 2;
+  if (d < want) { P.x = clamp(cx + nx / d * want, arena.x0 + P.r, arena.x1 - P.r); P.y = clamp(cy + ny / d * want, arena.y0 + P.r, arena.y1 - P.r); }
+}
+// the moment one goes off
+function fsHazWent(h) {
+  if (h.k === 'blast') {
+    ringFx(h.x, h.y, h.r * 0.3, h.r, h.col, 0.4, 4);
+    burst(h.x, h.y, 18, h.col, 260, 3, 0.5);
+    shakeAt(h.x, h.y, h.r > 90 ? 0.5 : 0.25);
+    Audio_.tone(h.art === 'pear' ? 520 : 140, 0.14, 'triangle', 0.05, h.art === 'pear' ? 260 : 70);
+  } else if (h.k === 'cone') {
+    for (let i = 0; i < 14; i++) { const a = h.ang + rnd(h.half, -h.half), r = rnd(h.reach, 40); burst(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, 1, h.col, 120, 2.6, 0.4); }
+    Audio_.tone(h.tone || 700, 0.22, 'square', 0.05, (h.tone || 700) * 0.5);
+  } else if (h.k === 'line') {
+    const n = Math.max(4, Math.round(len(h.x1 - h.x0, h.y1 - h.y0) / 40));
+    for (let i = 0; i <= n; i++) burst(lerp(h.x0, h.x1, i / n), lerp(h.y0, h.y1, i / n), 2, h.col, 160, 2.6, 0.4);
+    shakeAt((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, 0.3);
+    Audio_.noise(0.16, 0.06, 2400, 300, 2);
+  }
+  if (FS_HAZ_WENT[h.art]) FS_HAZ_WENT[h.art](h);
+}
+// what goes off with one, by what it is (a crack leaves water behind it)
+const FS_HAZ_WENT = {
+  crack: h => { if (h.water) fsHaz('patch', { x: h.x1, y: h.y1, r: FS_SWAN.waterR, slow: FS_SWAN.slow, tell: 0, live: FS_SWAN.water, dmg: 0, once: false, dodge: false, art: 'water', col: '#7dd3fc' }); },
+};
+function fsHazTick(dt) {
+  const H = FsRun.haz;
+  for (let i = H.length - 1; i >= 0; i--) {
+    const h = H[i];
+    h.t += dt;
+    if (h.k === 'tether') {
+      const a = fsById(h.a), b = fsById(h.b);
+      if (!a || !b) { H.splice(i, 1); continue; }
+      h.x0 = a.x; h.y0 = a.y; h.x1 = b.x; h.y1 = b.y;
+    }
+    if (h.k === 'ring' && h.t > h.tell && fsHazR(h) <= 0) { H.splice(i, 1); continue; }
+    if (h.t >= h.tell + h.live) { H.splice(i, 1); continue; }
+    if (h.t < h.tell) continue;
+    if (!h.went) { h.went = true; fsHazWent(h); }
+    if (h.cd > 0) h.cd -= dt;
+    if (P.down || P.hp <= 0 || (h.once && h.hit) || h.cd > 0) continue;
+    if (!fsHazOn(h)) continue;
+    if (h.k === 'patch') {                // water: it drags, it does not hurt
+      P.slowV = P.slowT > 0 && P.slowV ? Math.min(P.slowV, h.slow) : h.slow;
+      P.slowT = Math.max(P.slowT || 0, 0.1);
+      continue;
+    }
+    if (h.push) fsHazPush(h);
+    if (h.dodge && P.dashT > 0) continue;
+    if (h.dmg > 0) hurtPlayer(h.dmg, {});
+    if (h.knock) { const a = Math.atan2(P.y - h.y, P.x - h.x); P.vx += Math.cos(a) * h.knock; P.vy += Math.sin(a) * h.knock; }
+    if (h.slow) { P.slowT = Math.max(P.slowT || 0, h.slowT || 1); P.slowV = h.slow; }
+    h.hit = true; h.cd = h.every;
+  }
+}
+/* A boss's round, from wherever it is said to come from (a reflection, a
+   hand, a pail): eshoot's, moved to (x, y), and named for its art. */
+function fsShot(e, x, y, ang, spd, dmg, r, kind) {
+  const b = eshoot(e, ang, spd, dmg, r || 6);
+  if (!b) return null;
+  if (x !== undefined && x !== null && !e.hacked) { b.x = x + Math.cos(ang) * (r || 6); b.y = y + Math.sin(ang) * (r || 6); }
+  b.fsKind = kind || e.boss;
+  return b;
+}
+// a fan of them at an angle
+function fsFan(e, x, y, ang, n, spread, spd, dmg, r, kind) {
+  for (let i = 0; i < n; i++) fsShot(e, x, y, ang + (n > 1 ? (i - (n - 1) / 2) * spread : 0), spd, dmg, r, kind);
+}
+const fsCentre = () => ({ x: (arena.x0 + arena.x1) / 2, y: (arena.y0 + arena.y1) / 2 });
+
+/* The horde's own numbers (fsEnemyAI). */
+const FS_PUFF_MAX    = 26;     // puffs alive at once, whatever is laying or calling them
+const FS_CLING_MAX   = 5;      // puffs that can ride one hull
+const FS_CLING_BITE  = 0.7;    // s between a riding puff's bites
+const FS_NEST_LAY    = 4.2;    // s between a nest's puffs
+const FS_CALL_T      = 5.5;    // s between a calling crawler's calls
+const FS_PIN_T       = 1.5;    // s a prowler holds what it lands on
 function fsPuffs() { let n = 0; for (const o of enemies) if (!o.dead && o.type === 'puff' && !o.fsNest) n++; return n; }
 function fsSpawn(type, o, at) {
   const e = at ? spawnEnemy(type, at.x, at.y, { elite: false }) : spawnRing(type, {});
@@ -91109,30 +91453,1043 @@ function fsSpawn(type, o, at) {
   }
   return e;
 }
-function fsSendGroup(g) {
-  if (g.rings) { FsRun.ringsDue += g.rings; FsRun.ringT = Math.min(FsRun.ringT, 0.4); return; }
-  const made = [];
-  for (let i = 0; i < g.n; i++) { const e = fsSpawn(g.type, g.o); if (e) made.push(e); }
-  // the turtle doves: two by two, each the other's
-  if (g.o && g.o.fsPair) for (let i = 0; i + 1 < made.length; i += 2) { made[i].fsMate = made[i + 1].id; made[i + 1].fsMate = made[i].id; }
-}
-/* From killBody: the pear tree's present, and a dove's mate. */
+/* From killBody: what a death means here. In THE HAUL it leaves presents; a
+   golden egg shot before it hatched pays; a prowler that had you lets go. */
 function fsOnKill(e) {
-  if (!FS_ETYPES[e.type]) return;
-  if (snowOn()) FsRun.tally[e.type] = (FsRun.tally[e.type] || 0) + 1;   // what the quests count
-  if (e.fsPartridge && snowOn()) {
-    for (let i = 0; i < 2; i++) drops.push(mkDrop(e.x + simRnd(40, -40), e.y + simRnd(40, -40), 'heal'));
-    floatText(e.x, e.y - e.r - 12, 'A PRESENT', '#86efac', 13);
-  }
-  if (e.fsMate) {
-    const m = enemies.find(o => o.id === e.fsMate && !o.dead);
-    if (m && !m.fsRage) {
-      m.fsRage = true; m.spd *= 1.35; m.dmg *= 1.3; m.flash = 1;
-      floatText(m.x, m.y - m.r - 10, 'ENRAGED', '#f87171', 12);
-      ringFx(m.x, m.y, m.r, m.r + 40, '#f87171', 0.5, 3);
-    }
+  if (haulOn()) haulDrop(e);
+  if (e.type === 'gilt' && e.fsHatch === 'gosling' && snowOn()) {
+    const pts = Math.round(FS_GOOSE.eggPts * hardScore());
+    score += pts; FsRun.tally.eggs++;
+    floatText(e.x, e.y - 18, 'GOLDEN EGG  +' + pts, '#fde047', 13);
   }
   if (FsRun.pinBy === e.id) fsUnpin(e);
+}
+/* An egg hatched (fsEnemyAI): gone without a death (nothing is paid), and
+   what was in it out: a gosling (THE GOOSE's), or two puffs (THE HENS'). */
+function fsHatch(e) {
+  e.dead = true;
+  burst(e.x, e.y, 12, e.col, 200, 2.6, 0.5);
+  if (e.fsHatch === 'gosling') {
+    if (enemies.filter(o => !o.dead && o.fsGosling).length >= FS_GOOSE.gosMax) return;
+    const g = fsAdd('mauler', e.x, e.y, { fsGosling: 1 });
+    if (g) { g.r *= 0.62; g.spd *= 1.25; g.cd = 0.8; floatText(e.x, e.y - 16, 'HATCHED', '#fde047', 12); }
+  } else {
+    for (let i = 0; i < 2; i++) {
+      const p = fsAdd('puff', e.x, e.y), a = simRnd(TAU);
+      if (p) { p.vx = Math.cos(a) * 240; p.vy = Math.sin(a) * 240; }
+    }
+  }
+}
+/* THE PIPER's line (fsEnemyAI): each puff follows the one ahead of it, the
+   first follows you; touching you, it bites. */
+function fsMarchStep(e, dt) {
+  e.fsMarchT -= dt;
+  if (e.fsFrenzy > 0) e.fsFrenzy -= dt;
+  if (e.fsBiteT > 0) e.fsBiteT -= dt;
+  const ahead = e.fsAhead ? fsById(e.fsAhead) : null;
+  const L = ahead && ahead.fsMarchT > 0 ? ahead : P;
+  const dx = L.x - e.x, dy = L.y - e.y, d = len(dx, dy) || 1;
+  const sp = 210 * (e.fsFrenzy > 0 ? 1.5 : 1);
+  if (d > (L === P ? 0 : 26)) steer(e, dx / d * sp, dy / d * sp, 6, dt); else steer(e, 0, 0, 6, dt);
+  e.ang = Math.atan2(dy, dx);
+  if (len(P.x - e.x, P.y - e.y) < e.r + P.r && !(P.dashT > 0) && !P.down && !(e.fsBiteT > 0)) { hurtPlayer(e.dmg, { src: e }); e.fsBiteT = 0.8; }
+}
+
+/* ================================ THE TWELVE =================================
+   One boss a day, each built round one thing it asks of you, and each
+   showing you what it is about to do before it does it. Their numbers are
+   first guesses (the user's call). Each fight's bodies are made by its
+   enter(); part(e, rest) is one of several falling with others still up;
+   takes(e) is how hard a blow lands on it (damageEnemy, fsBossTakes). */
+
+/* ----------------------------- 1 · THE PARTRIDGE -----------------------------
+   A great frost bird in the pear tree in the middle of the room. Perched it
+   is out of reach, dropping frozen pears (a shadow, then a burst). Then it
+   dives: its shadow follows you and stops, and a moment later it comes down
+   there and sits stuck in the snow, open. One dive a time, then two, then
+   three. Read the shadow; punish the landing. */
+const FS_PART = { perch: 2.6, aim: 1.15, lock: 0.42, aim2: 0.8, fly: 0.36, open: 1.7, rise: 0.55, land: 96,
+                  pear: 62, pearTell: 1.0, pearEvery: 1.7, openMul: 1.3 };
+const fsTreeAt = () => { const c = fsCentre(); return { x: c.x, y: c.y - 20 }; };
+function fsAiPartridge(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_PART, ph = fsPh(), tree = fsTreeAt();
+  if (!e.fsI) { e.fsI = 1; e.fsSt = 'perch'; e.fsT = S.perch; e.fsLeft = 0; e.fsPearT = 1.2; e.fsZ = 70; }
+  e.fsT -= dt;
+  e.vx = 0; e.vy = 0;
+  const air = e.fsSt !== 'ground';
+  e.phased = air; e.invuln = air ? 1 : 0; e.vuln = air ? 1 : S.openMul;
+  switch (e.fsSt) {
+    case 'perch': {
+      const k = 1 - Math.exp(-6 * dt);
+      e.x = lerp(e.x, tree.x, k); e.y = lerp(e.y, tree.y - 50, k); e.fsZ = lerp(e.fsZ, 70, k);
+      e.ang = Math.atan2(T.y - e.y, T.x - e.x);
+      if ((e.fsPearT -= dt) <= 0) {
+        e.fsPearT = S.pearEvery - ph * 0.35;
+        for (let i = 0; i < 1 + ph; i++) fsAtkPear(e, T.x + simRnd(170, -170), T.y + simRnd(170, -170), S.pearTell);
+      }
+      if (e.fsT <= 0) fsPartAim(e, T, S.aim, 1 + ph);
+      break;
+    }
+    case 'aim': {                          // the shadow follows, then stops where it will land
+      e.fsZ = lerp(e.fsZ, 130, 1 - Math.exp(-4 * dt));
+      if (e.fsT > S.lock) { const k = 1 - Math.exp(-5 * dt); e.fsAx = lerp(e.fsAx, T.x, k); e.fsAy = lerp(e.fsAy, T.y, k); }
+      const h = FsRun.haz.find(x => x.of === e.id && x.art === 'dive');
+      if (h) { h.x = e.fsAx; h.y = e.fsAy; }
+      if (e.fsT <= 0) { e.fsSt = 'fly'; e.fsT = S.fly; e.fsX0 = e.x; e.fsY0 = e.y; e.fsZ0 = e.fsZ; Audio_.noise(0.3, 0.08, 3600, 600, 3); }
+      break;
+    }
+    case 'fly': {
+      const u = clamp(1 - e.fsT / S.fly, 0, 1);
+      e.x = lerp(e.fsX0, e.fsAx, u); e.y = lerp(e.fsY0, e.fsAy, u); e.fsZ = lerp(e.fsZ0, 0, u * u);
+      e.ang = Math.atan2(e.fsAy - e.fsY0, e.fsAx - e.fsX0);
+      if (e.fsT <= 0) {
+        e.fsSt = 'ground'; e.fsT = S.open; e.fsZ = 0; e.fsLeft--;
+        if (ph >= 1) for (let i = 0; i < 10; i++) fsShot(e, e.x, e.y, i * TAU / 10 + simRnd(0.3), 230, e.dmg * 0.45, 6, 'feather');
+      }
+      break;
+    }
+    case 'ground':                          // stuck in the snow, open
+      if (e.fsT <= 0) {
+        if (e.fsLeft > 0) fsPartAim(e, T, S.aim2, e.fsLeft);
+        else { e.fsSt = 'rise'; e.fsT = S.rise; e.fsX0 = e.x; e.fsY0 = e.y; }
+      }
+      break;
+    case 'rise': {
+      const u = clamp(1 - e.fsT / S.rise, 0, 1);
+      e.x = lerp(e.fsX0, tree.x, u); e.y = lerp(e.fsY0, tree.y - 50, u); e.fsZ = 70 * u;
+      if (e.fsT <= 0) { e.fsSt = 'perch'; e.fsT = S.perch - ph * 0.5; }
+      break;
+    }
+  }
+}
+function fsPartAim(e, T, aim, left) {
+  e.fsSt = 'aim'; e.fsT = aim; e.fsAx = T.x; e.fsAy = T.y;
+  if (left !== undefined) e.fsLeft = left;
+  fsHaz('blast', { x: T.x, y: T.y, r: FS_PART.land, tell: aim + FS_PART.fly, live: 0.12, dmg: e.dmg * 1.4, of: e.id, art: 'dive', col: e.col });
+}
+function fsAtkPear(e, x, y, tell) {
+  fsHaz('blast', { x: clamp(x, arena.x0 + 40, arena.x1 - 40), y: clamp(y, arena.y0 + 40, arena.y1 - 40), r: FS_PART.pear,
+                   tell, live: 0.1, dmg: e.dmg * 0.9, art: 'pear', col: '#bef264' });
+}
+
+/* ------------------------------ 2 · THE DOVES --------------------------------
+   Two birds wheeling round the middle of the room on opposite sides, joined
+   by a frost tether that sweeps everything between them: dash through it.
+   Now and then they swing wide, and the tether reaches the walls. Kill one
+   and the other mourns it for a few seconds; kill that one too before it
+   stops, or it rages. */
+const FS_DOVE = { R: 430, wide: 760, w: 0.55, every: 2.5, mourn: 5, rageMul: 1.45, wideEvery: 7, wideFor: 2.2 };
+function fsAiDoves(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_DOVE, ph = fsPh(), F = FsRun.fight, C = fsCentre();
+  if (!e.fsI) { e.fsI = 1; e.fsT = S.every * (0.6 + 0.4 * e.fsIdx); e.fsSt = 'wheel'; }
+  const mate = fsById(e.fsMate);
+  if (mate) {
+    if (e.id < mate.id) {                // the one with the lower number keeps the clock for both
+      F.th += dt * S.w * (1 + 0.3 * ph) * F.dir;
+      if ((F.revT -= dt) <= 0) { F.revT = simRnd(8, 5); F.dir = -F.dir; e.flash = mate.flash = 1; }
+      if ((F.wideT -= dt) <= 0) { F.wideT = S.wideEvery - ph; F.wideOn = S.wideFor; }
+      if (F.wideOn > 0) F.wideOn -= dt;
+      F.R = lerp(F.R, F.wideOn > 0 ? S.wide : S.R, 1 - Math.exp(-2.4 * dt));
+    }
+    const a = F.th + e.fsIdx * Math.PI;
+    const tx = C.x + Math.cos(a) * F.R, ty = C.y + Math.sin(a) * F.R * 0.8;
+    steer(e, (tx - e.x) * 6, (ty - e.y) * 6, 10, dt);
+    e.ang = a + Math.PI / 2 * F.dir;
+    if ((e.fsT -= dt) <= 0) {
+      e.fsT = S.every - ph * 0.4;
+      fsFan(e, e.x, e.y, Math.atan2(T.y - e.y, T.x - e.x), 3 + ph, 0.16, 300, e.dmg * 0.5, 6, 'coo');
+    }
+    return;
+  }
+  // alone
+  if (e.fsMourn > 0) {
+    e.fsMourn -= dt;
+    steer(e, 0, 0, 3, dt);
+    if (e.fsMourn <= 0 && !e.fsRage) {
+      e.fsRage = 1; e.flash = 1;
+      banner(BOSSES[e.boss].name + '   ·   THE OTHER RAGES', '#f87171', 2.4);
+      ringFx(e.x, e.y, e.r, e.r * 6, '#f87171', 0.7, 5); shake(0.6);
+    }
+    return;
+  }
+  const m = e.fsRage ? S.rageMul : 1;
+  if (e.fsSt === 'wheel') {               // circling you, low
+    const want = 300, rad = d < want - 40 ? -0.7 : d > want + 40 ? 0.9 : 0;
+    steer(e, (ux * rad - uy) * e.spd * 3 * m, (uy * rad + ux) * e.spd * 3 * m, 2.4, dt);
+    e.ang = Math.atan2(e.vy, e.vx);
+    if ((e.fsT -= dt) <= 0) { e.fsSt = 'low'; e.fsT = 0.55 / m; fsHaz('line', { x0: e.x, y0: e.y, x1: T.x, y1: T.y, w: e.r, tell: 0.55 / m, live: 0.01, dmg: 0, art: 'path', col: e.col }); }
+  } else if (e.fsSt === 'low') {
+    steer(e, 0, 0, 8, dt);
+    e.ang = angLerp(e.ang, Math.atan2(T.y - e.y, T.x - e.x), 0.3);
+    if ((e.fsT -= dt) <= 0) { e.fsSt = 'swoop'; e.fsT = 0.42; e.vx = Math.cos(e.ang) * 860 * m; e.vy = Math.sin(e.ang) * 860 * m; e.fsHitOnce = 0; }
+  } else {
+    if (!e.fsHitOnce && len(P.x - e.x, P.y - e.y) < e.r + P.r && !(P.dashT > 0)) { e.fsHitOnce = 1; hurtPlayer(e.dmg * 1.1, { src: e }); }
+    if ((e.fsT -= dt) <= 0) {
+      e.fsSt = 'wheel'; e.fsT = (e.fsRage ? 1.2 : 2.2); e.vx *= 0.3; e.vy *= 0.3;
+      if (e.fsRage) for (let i = 0; i < 12; i++) fsShot(e, e.x, e.y, i * TAU / 12, 240, e.dmg * 0.45, 6, 'coo');
+    }
+  }
+}
+
+/* ------------------------------- 3 · THE HENS --------------------------------
+   Three hens and three jobs, and they swap every few seconds (a cluck, and
+   a flash): one SHIELDS the other two (they hardly feel a blow while it
+   stands), one CHARGES (its path shows first), one LAYS eggs that hatch
+   puffs unless they are shot. Whoever is shielding is the one to hit: keep
+   switching to it. */
+const FS_HEN = { swap: 7, wind: 0.6, charge: 900, chargeT: 0.45, chargeEvery: 2.0, lay: 2.4, hatch: 3.2, guard: 0.2, puffMax: 10 };
+const FS_HEN_ROLES = ['shield', 'charge', 'lay'];
+function fsHensRoles() {
+  const F = FsRun.fight, hens = fsFightBodies().sort((a, b) => a.fsIdx - b.fsIdx);
+  const roles = hens.length >= 3 ? FS_HEN_ROLES : hens.length === 2 ? ['shield', 'charge'] : [F.rot % 2 ? 'lay' : 'charge'];
+  hens.forEach((h, i) => { const r = roles[(i + F.rot) % roles.length]; if (h.fsRole !== r) { h.fsRole = r; h.fsSt = 'move'; h.fsT = 0.6; h.flash = 1; } });
+}
+function fsAiHens(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_HEN, ph = fsPh(), F = FsRun.fight;
+  if (!e.fsI) { e.fsI = 1; e.fsSt = 'move'; e.fsT = 1; }
+  const hens = fsFightBodies();
+  if (e === hens.reduce((a, b) => (a.id < b.id ? a : b), e)) {    // the first of them keeps the swap's clock
+    if ((F.swapT -= dt) <= 0) {
+      F.swapT = S.swap - ph;
+      F.rot++;
+      fsHensRoles();
+      for (const h of hens) floatText(h.x, h.y - h.r - 14, h.fsRole.toUpperCase(), '#fde68a', 12);
+      Audio_.tone(880, 0.08, 'square', 0.05, 660);
+    }
+  }
+  e.fsT -= dt;
+  switch (e.fsRole) {
+    case 'shield': {                       // back from you, near the others
+      let cx = 0, cy = 0, n = 0;
+      for (const h of hens) if (h !== e) { cx += h.x; cy += h.y; n++; }
+      const ax = n ? cx / n : e.x, ay = n ? cy / n : e.y;
+      const away = Math.atan2(ay - T.y, ax - T.x);
+      const tx = ax + Math.cos(away) * 140, ty = ay + Math.sin(away) * 140;
+      steer(e, clamp(tx - e.x, -1, 1) * e.spd * 2.2, clamp(ty - e.y, -1, 1) * e.spd * 2.2, 3, dt);
+      e.ang = Math.atan2(T.y - e.y, T.x - e.x);
+      break;
+    }
+    case 'charge': {
+      if (e.fsSt === 'move') {
+        const want = 330, rad = d < want - 50 ? -0.8 : d > want + 50 ? 1 : 0;
+        steer(e, (ux * rad - uy * 0.6) * e.spd * 2.4, (uy * rad + ux * 0.6) * e.spd * 2.4, 2.4, dt);
+        e.ang = Math.atan2(uy, ux);
+        if (e.fsT <= 0) {
+          e.fsSt = 'wind'; e.fsT = S.wind;
+          const L = S.charge * S.chargeT;
+          e.fsCa = Math.atan2(T.y - e.y, T.x - e.x);
+          fsHaz('line', { x0: e.x, y0: e.y, x1: e.x + Math.cos(e.fsCa) * L, y1: e.y + Math.sin(e.fsCa) * L, w: e.r * 0.8,
+                          tell: S.wind, live: 0.01, dmg: 0, art: 'path', col: e.col });
+        }
+      } else if (e.fsSt === 'wind') {
+        steer(e, 0, 0, 8, dt); e.ang = e.fsCa;
+        if (e.fsT <= 0) { e.fsSt = 'go'; e.fsT = S.chargeT; e.vx = Math.cos(e.fsCa) * S.charge; e.vy = Math.sin(e.fsCa) * S.charge; e.fsHitOnce = 0; }
+      } else {
+        if (!e.fsHitOnce && len(P.x - e.x, P.y - e.y) < e.r + P.r && !(P.dashT > 0)) { e.fsHitOnce = 1; hurtPlayer(e.dmg * 1.2, { src: e }); }
+        if (e.fsT <= 0) { e.fsSt = 'move'; e.fsT = S.chargeEvery - ph * 0.4; e.vx *= 0.25; e.vy *= 0.25; }
+      }
+      break;
+    }
+    default: {                             // laying, in a slow circle
+      const a = Math.atan2(e.y - T.y, e.x - T.x) + dt * 0.5;
+      steer(e, (T.x + Math.cos(a) * 460 - e.x) * 1.5, (T.y + Math.sin(a) * 460 - e.y) * 1.5, 2, dt);
+      e.ang = Math.atan2(e.vy, e.vx);
+      if (e.fsT <= 0) {
+        e.fsT = S.lay - ph * 0.4;
+        if (fsPuffs() < S.puffMax) fsAdd('gilt', e.x - Math.cos(e.ang) * e.r, e.y - Math.sin(e.ang) * e.r, { fsHatch: 'puff', fsHatchT: S.hatch, col: '#f8fafc' });
+      }
+    }
+  }
+}
+
+/* --------------------------- 4 · THE CALLING BIRDS ---------------------------
+   Four birds, one at the middle of each wall. They sing their song first,
+   each lighting as it calls (and each its own note), and then they call it
+   for real in the same order: each call a cone of frost at where you stood
+   as it began. Only the one calling can be hit. The song grows a note a
+   phase. Remember the order; stand where the next one is not. */
+const FS_CALL = { inset: 110, note: 0.5, gap: 0.16, pause: 0.9, tell: 0.6, live: 0.28, half: 0.42, reach: 1600, rest: 1.4,
+                  tones: [523, 659, 784, 988] };
+function fsAiCallers(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_CALL, F = FsRun.fight;
+  if (!e.fsI) { e.fsI = 1; }
+  // each holds its place on its wall, facing the room
+  const at = fsCallerAt(e.fsIdx);
+  steer(e, (at.x - e.x) * 4, (at.y - e.y) * 4, 6, dt);
+  e.ang = Math.atan2(T.y - e.y, T.x - e.x);
+  e.invuln = F.open === e.fsIdx ? 0 : 1;
+  const birds = fsFightBodies();
+  if (e !== birds.reduce((a, b) => (a.id < b.id ? a : b), e)) return;   // the first of them runs the song
+  const alive = birds.map(b => b.fsIdx);
+  F.t2 -= dt;
+  if (F.t2 > 0) return;
+  if (F.mode === 'rest' || !F.mode) {      // a new song
+    const n = Math.min(3 + fsPh(), 6);
+    F.seq = []; let last = -1;
+    for (let i = 0; i < n; i++) { let k = simPick(alive); if (k === last && alive.length > 1) k = simPick(alive.filter(x => x !== last)); F.seq.push(k); last = k; }
+    F.mode = 'show'; F.step = 0; F.open = -1; F.t2 = 0.3;
+    return;
+  }
+  if (F.mode === 'show') {
+    if (F.step >= F.seq.length) { F.mode = 'sing'; F.step = 0; F.lit = -1; F.t2 = S.pause; return; }
+    const k = F.seq[F.step++];
+    F.lit = k; F.litT = S.note;
+    const b = birds.find(x => x.fsIdx === k);
+    if (b) { b.flash = 1; ringFx(b.x, b.y, b.r, b.r * 2.6, b.col, S.note, 3); }
+    Audio_.tone(S.tones[k], S.note * 0.9, 'triangle', 0.07, S.tones[k]);
+    F.t2 = S.note + S.gap;
+    return;
+  }
+  if (F.mode === 'sing') {
+    if (F.step >= F.seq.length) { F.mode = 'rest'; F.open = -1; F.t2 = S.rest; return; }
+    const k = F.seq[F.step++];
+    const b = birds.find(x => x.fsIdx === k);
+    if (!b) { F.t2 = 0.05; return; }       // that one is down: its note is a rest now
+    F.open = k;
+    const a = Math.atan2(T.y - b.y, T.x - b.x);
+    fsHaz('cone', { x: b.x, y: b.y, ang: a, half: S.half, reach: S.reach, tell: S.tell, live: S.live, dmg: b.dmg * 1.2,
+                    art: 'call', col: b.col, tone: S.tones[k] });
+    F.t2 = S.tell + S.live + 0.14;
+  }
+}
+function fsCallerAt(i) {
+  const S = FS_CALL, c = fsCentre();
+  return [{ x: c.x, y: arena.y0 + S.inset }, { x: arena.x1 - S.inset, y: c.y }, { x: c.x, y: arena.y1 - S.inset }, { x: arena.x0 + S.inset, y: c.y }][i];
+}
+
+/* --------------------------- 5 · THE GOLDEN RING ----------------------------
+   A gold wheel of five rings round a core. While it wears its rings the core
+   hardly feels a blow. One by one it throws them, and each one comes down
+   round where you stand and closes in, a gap in it: go through the gap, or
+   dash. With all five thrown the core is open; then it calls them back. From
+   the second phase it throws them two at a time. */
+const FS_RING = { keep: 380, every: 2.6, r0: 540, spd: 100, gapW: 0.8, w: 13, open: 6, back: 1.1, shield: 0.15, openMul: 1.6 };
+function fsAiRings(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_RING, ph = fsPh();
+  if (!e.fsI) { e.fsI = 1; e.fsRings = 5; e.fsT = 1.6; e.fsOpenT = 0; e.fsBack = 0; }
+  const push = d < S.keep - 60 ? -0.7 : d > S.keep + 80 ? 0.8 : 0;
+  steer(e, (ux * push - uy * 0.35) * e.spd, (uy * push + ux * 0.35) * e.spd, 1.6, dt);
+  e.ang += dt * (0.6 + e.fsRings * 0.3);
+  if (e.fsOpenT > 0) {
+    e.fsOpenT -= dt; e.vuln = S.openMul; e.vx *= 0.9; e.vy *= 0.9;
+    if (e.fsOpenT <= 0) { e.fsBack = S.back; Audio_.tone(392, 0.4, 'triangle', 0.05, 784); }
+    return;
+  }
+  if (e.fsBack > 0) {
+    e.fsBack -= dt; e.vuln = S.shield;
+    if (e.fsBack <= 0) { e.fsRings = 5; e.fsT = 1.4; ringFx(e.x, e.y, e.r, e.r * 4, e.col, 0.5, 4); }
+    return;
+  }
+  e.vuln = e.fsRings > 0 ? S.shield : 1;
+  if ((e.fsT -= dt) > 0 || e.fsRings <= 0) return;
+  e.fsT = S.every - ph * 0.4;
+  const n = ph >= 1 && e.fsRings >= 2 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    fsAtkRing(e, T.x, T.y, S.r0 + i * 170, S.spd * (1 + 0.15 * ph));
+    e.fsRings--;
+  }
+  Audio_.tone(523, 0.2, 'triangle', 0.06, 1046);
+  if (e.fsRings <= 0) {
+    e.fsOpenT = S.open - ph * 0.8;
+    banner('ITS RINGS ARE THROWN   ·   NOW', e.col, 1.8);
+  }
+}
+function fsAtkRing(e, x, y, r0, spd) {
+  return fsHaz('ring', { x, y, r0, spd, gap: simRnd(TAU), gapW: FS_RING.gapW, w: FS_RING.w, tell: 0.35, live: r0 / spd + 0.4,
+                         dmg: e.dmg * 0.9, art: 'ring', col: '#fbbf24' });
+}
+
+/* -------------------------------- 6 · THE GOOSE -------------------------------
+   She waddles round you laying golden eggs; one left alone hatches a
+   gosling that charges in a line. An egg shot before it hatches pays
+   (FS_GOOSE.eggPts), so every egg is a choice: the score, or her. She honks
+   (a cone that throws you back), and now and then calls every gosling to
+   charge at once. */
+const FS_GOOSE = { keep: 450, lay: 3.4, hatch: 5, eggMax: 6, gosMax: 6, honkTell: 0.55, honkHalf: 0.38, honkReach: 470,
+                   honkEvery: 4.4, stampede: 10, eggPts: 300 };
+function fsAiGoose(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_GOOSE, ph = fsPh();
+  if (!e.fsI) { e.fsI = 1; e.fsLayT = 1.5; e.fsHonkT = 3; e.fsStampT = S.stampede; e.fsSide = 1; e.fsSideT = 4; }
+  if ((e.fsSideT -= dt) <= 0) { e.fsSideT = simRnd(6, 3.5); e.fsSide = -e.fsSide; }
+  const rad = d < S.keep - 60 ? -0.8 : d > S.keep + 80 ? 0.9 : 0;
+  steer(e, (ux * rad - uy * e.fsSide * 0.8) * e.spd, (uy * rad + ux * e.fsSide * 0.8) * e.spd, 1.8, dt);
+  e.ang = Math.atan2(e.vy, e.vx);
+  if ((e.fsLayT -= dt) <= 0) {
+    e.fsLayT = S.lay - ph * 0.45;
+    const eggs = enemies.filter(o => !o.dead && o.type === 'gilt').length;
+    if (eggs < S.eggMax) fsAdd('gilt', e.x - Math.cos(e.ang) * e.r * 1.2, e.y - Math.sin(e.ang) * e.r * 1.2, { fsHatch: 'gosling', fsHatchT: S.hatch });
+  }
+  if ((e.fsHonkT -= dt) <= 0) {
+    e.fsHonkT = S.honkEvery - ph * 0.6;
+    fsHaz('cone', { x: e.x, y: e.y, ang: Math.atan2(T.y - e.y, T.x - e.x), half: S.honkHalf, reach: S.honkReach, tell: S.honkTell, live: 0.25,
+                    dmg: e.dmg * 0.8, knock: 520, art: 'honk', col: e.col, tone: 220 });
+  }
+  if ((e.fsStampT -= dt) <= 0) {
+    e.fsStampT = S.stampede - ph * 1.5;
+    let n = 0;
+    for (const o of enemies) if (!o.dead && o.fsGosling && !o.hacked) { o.state = 1; o.atkT = 0.7; n++; }
+    if (n) { floatText(e.x, e.y - e.r - 18, 'STAMPEDE', e.col, 15); Audio_.tone(196, 0.5, 'sawtooth', 0.06, 130); }
+  }
+}
+
+/* -------------------------------- 7 · THE SWANS -------------------------------
+   The floor is a frozen lake. The swan glides under the ice where it cannot
+   be reached; then the ice cracks (a line out toward you) and it bursts up
+   along it. From the second phase the other six crack the ice too, out of
+   nothing: false swans, every crack as dangerous. Surfaced, it floats a
+   moment, open, and fans its wings. Broken ice leaves water that drags. */
+const FS_SWAN = { under: [1.6, 2.6], spd: 230, crack: 400, tell: 0.85, w: 28, float: 2.3, fakes: [0, 2, 4], water: 7, waterR: 74, slow: 0.55 };
+function fsAiSwans(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_SWAN, ph = fsPh();
+  if (!e.fsI) { e.fsI = 1; e.fsSt = 'under'; e.fsT = 1.2; FsRun.fight.lake = 1; }
+  e.fsT -= dt;
+  const under = e.fsSt === 'under' || e.fsSt === 'crack';
+  e.phased = under; e.invuln = under ? 1 : 0;
+  if (e.fsSt === 'under') {
+    steer(e, ux * S.spd, uy * S.spd, 2, dt);
+    e.ang = Math.atan2(e.vy, e.vx);
+    if (e.fsT <= 0) {
+      e.fsSt = 'crack'; e.fsT = S.tell;
+      const a = Math.atan2(T.y - e.y, T.x - e.x);
+      const x1 = clamp(e.x + Math.cos(a) * S.crack, arena.x0 + 40, arena.x1 - 40), y1 = clamp(e.y + Math.sin(a) * S.crack, arena.y0 + 40, arena.y1 - 40);
+      e.fsUp = { x: x1, y: y1 };
+      fsAtkCrack(e, e.x, e.y, x1, y1, S.tell);
+      for (let i = 0; i < S.fakes[ph]; i++) {
+        const fx = T.x + simRnd(420, -420), fy = T.y + simRnd(420, -420), fa = simRnd(TAU);
+        fsAtkCrack(e, fx, fy, fx + Math.cos(fa) * S.crack * 0.8, fy + Math.sin(fa) * S.crack * 0.8, S.tell + simRnd(0.3));
+      }
+      e.vx = 0; e.vy = 0;
+    }
+  } else if (e.fsSt === 'crack') {
+    steer(e, 0, 0, 8, dt);
+    if (e.fsT <= 0) {
+      e.fsSt = 'float'; e.fsT = S.float; e.x = e.fsUp.x; e.y = e.fsUp.y; e.vx = e.vy = 0;
+      burst(e.x, e.y, 30, '#e0f2fe', 320, 3.4, 0.7); shakeAt(e.x, e.y, 0.5);
+      fsFan(e, e.x, e.y, Math.atan2(T.y - e.y, T.x - e.x), 5 + ph * 2, 0.2, 270, e.dmg * 0.5, 7, 'feather');
+    }
+  } else if (e.fsSt === 'float') {
+    steer(e, -ux * 30, -uy * 30, 2, dt);
+    e.ang = Math.atan2(T.y - e.y, T.x - e.x);
+    if (e.fsT <= 0) { e.fsSt = 'under'; e.fsT = simRnd(S.under[1], S.under[0]) - ph * 0.3; ringFx(e.x, e.y, e.r, e.r * 2.4, '#7dd3fc', 0.4, 3); }
+  }
+}
+function fsAtkCrack(e, x0, y0, x1, y1, tell) {
+  return fsHaz('line', { x0, y0, x1, y1, w: FS_SWAN.w, tell, live: 0.22, dmg: e.dmg * 1.1, art: 'crack', water: 1, col: '#e0f2fe' });
+}
+
+/* ------------------------------ 8 · THE MILKMAIDS -----------------------------
+   A churn on eight arms, a pail at the end of each, turning slowly. Two at a
+   time the pails pour (a slick runs out first) and the milk sets into a
+   ridge of ice that pushes you out of it and hurts to cross: the room fills
+   with walls that close you in until they melt. Now and then the churn
+   spins, flinging drops round itself. Keep yourself room. */
+const FS_MAID = { arms: 8, spin: 0.35, pour: 3.3, pourTell: 0.95, life: 9, L: 900, w: 16, spiral: 8.5, spiralFor: 1.6, drift: 34, max: 10 };
+function fsAiMaids(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_MAID, ph = fsPh();
+  if (!e.fsI) { e.fsI = 1; e.fsArmA = 0; e.fsT = 1.6; e.fsSpinT = S.spiral; e.fsSpin = 0; e.fsDropT = 0; }
+  steer(e, ux * S.drift * (d > 300 ? 1 : -0.5), uy * S.drift * (d > 300 ? 1 : -0.5), 1, dt);
+  e.fsArmA += dt * S.spin * (e.fsSpin > 0 ? 6 : 1);
+  e.ang = e.fsArmA;
+  if (e.fsSpin > 0) {                      // the churn spun: drops off every pail
+    e.fsSpin -= dt;
+    if ((e.fsDropT -= dt) <= 0) {
+      e.fsDropT = 0.11;
+      for (let i = 0; i < S.arms; i += 2) {
+        const a = e.fsArmA + i * TAU / S.arms;
+        fsShot(e, e.x + Math.cos(a) * e.r * 1.6, e.y + Math.sin(a) * e.r * 1.6, a + Math.PI / 2, 230, e.dmg * 0.4, 6, 'milk');
+      }
+    }
+    return;
+  }
+  if ((e.fsSpinT -= dt) <= 0) { e.fsSpinT = S.spiral - ph; e.fsSpin = S.spiralFor; Audio_.noise(0.6, 0.06, 900, 200, 2); return; }
+  if ((e.fsT -= dt) > 0) return;
+  e.fsT = S.pour - ph * 0.45;
+  // the pails nearest the way to you pour
+  const toward = Math.atan2(T.y - e.y, T.x - e.x);
+  const arms = [];
+  for (let i = 0; i < S.arms; i++) { const a = e.fsArmA + i * TAU / S.arms; let da = Math.atan2(Math.sin(a - toward), Math.cos(a - toward)); arms.push({ a, da: Math.abs(da) }); }
+  arms.sort((p, q) => p.da - q.da);
+  const n = 2 + ph;
+  for (let i = 0; i < n; i++) fsAtkRidge(e, e.x, e.y, i < 2 ? arms[i].a : arms[(i * 3) % S.arms].a);
+  const ridges = FsRun.haz.filter(h => h.k === 'ridge');
+  while (ridges.length > S.max) { const h = ridges.shift(); h.live = Math.max(0, h.t - h.tell + 0.4); }
+}
+function fsAtkRidge(e, x, y, a, L) {
+  L = L || FS_MAID.L;
+  return fsHaz('ridge', { x0: x + Math.cos(a) * e.r * 1.2, y0: y + Math.sin(a) * e.r * 1.2, x1: x + Math.cos(a) * L, y1: y + Math.sin(a) * L,
+                          w: FS_MAID.w, tell: FS_MAID.pourTell, live: FS_MAID.life, once: false, every: 0.5, push: true,
+                          dmg: e.dmg * 0.6, art: 'milk', col: '#f5f5f4' });
+}
+
+/* ------------------------------- 9 · THE DANCERS ------------------------------
+   Nine in a ring, turning, dancing patterns of frost on the beat. Only one of
+   them is there: the one with a shadow. The rest are her reflections, and
+   their rounds are as real as hers, but a blow passes through them. Every
+   few seconds they blur and she takes another place in the ring. */
+const FS_DANCE = { n: 9, R: 300, w: 0.42, beat: 0.46, swap: 6, blur: 0.6 };
+function fsDancerAt(F, k) {
+  const a = F.th + k * TAU / FS_DANCE.n;
+  return { x: F.cx + Math.cos(a) * F.R, y: F.cy + Math.sin(a) * F.R, a };
+}
+function fsAiDancers(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_DANCE, ph = fsPh(), F = FsRun.fight;
+  if (!e.fsI) { e.fsI = 1; const c = fsCentre(); F.cx = c.x; F.cy = c.y - 80; F.th = 0; F.R = S.R; F.real = simRndi(S.n); F.beat = 1; F.k = 0; F.swapT = S.swap; F.blur = 0; }
+  F.th += dt * S.w * (1 + 0.25 * ph);
+  F.cx = lerp(F.cx, T.x, 1 - Math.exp(-0.18 * dt)); F.cy = lerp(F.cy, T.y, 1 - Math.exp(-0.18 * dt));
+  F.R = S.R * (ph >= 1 ? 1 + 0.25 * Math.sin(FsRun.fight.t * 1.4) : 1);
+  const at = fsDancerAt(F, F.real);
+  e.vx = 0; e.vy = 0; e.x = at.x; e.y = at.y; e.ang = at.a + Math.PI / 2;
+  if (F.blur > 0) {
+    F.blur -= dt; e.invuln = 1;
+    if (F.blur <= 0) { let r = simRndi(S.n - 1); if (r >= F.real) r++; F.real = r; }
+    return;
+  }
+  e.invuln = 0;
+  if ((F.swapT -= dt) <= 0) { F.swapT = S.swap - ph; F.blur = S.blur; Audio_.tone(1320, 0.3, 'sine', 0.05, 660); return; }
+  if ((F.beat -= dt) > 0) return;
+  F.beat = S.beat - ph * 0.08;
+  F.k++;
+  for (let k = 0; k < S.n; k++) {
+    if ((k + F.k) % 3) continue;
+    const p = fsDancerAt(F, k);
+    for (let j = 0; j < 1 + (ph >= 2 ? 1 : 0); j++)
+      fsShot(e, p.x, p.y, p.a + Math.PI / 2 + F.k * 0.2 + j * Math.PI, 210, e.dmg * 0.42, 6, 'snowflake');
+  }
+  if (F.k % 4 === 0) for (let j = 0; j < 3; j++) {   // and now and then three of them at you
+    const p = fsDancerAt(F, simRndi(S.n));
+    fsShot(e, p.x, p.y, Math.atan2(T.y - p.y, T.x - p.x), 300, e.dmg * 0.5, 7, 'snowflake');
+  }
+}
+
+/* -------------------------------- 10 · THE LORDS ------------------------------
+   A leaper grown huge. Ten leaps in a chain, each one landing where you
+   stood as it crouched (a ring on the floor shows where), each crouch
+   shorter than the last; from the second phase every landing sends out a
+   shock to dash through. After the tenth it lies spent, open. */
+const FS_LORD = { chain: 10, crouch0: 0.62, crouch1: 0.26, fly: 0.5, land: 112, open: 4, rest: 1.2, shockR: 380, shockSpd: 520, openMul: 2 };
+function fsAiLords(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_LORD, ph = fsPh();
+  if (!e.fsI) { e.fsI = 1; e.fsSt = 'rest'; e.fsT = 1; e.fsN = 0; e.fsZ = 0; }
+  e.fsT -= dt;
+  const air = e.fsSt === 'fly';
+  e.phased = air; e.invuln = air ? 1 : 0; e.vuln = e.fsSt === 'open' ? S.openMul : 1;
+  if (e.fsSt === 'rest' || e.fsSt === 'open') {
+    steer(e, 0, 0, 6, dt);
+    if (e.fsT <= 0) {
+      if (e.fsSt === 'open') { e.fsSt = 'rest'; e.fsT = S.rest; return; }
+      e.fsN = 0; fsLordCrouch(e, T);
+    }
+  } else if (e.fsSt === 'crouch') {
+    steer(e, 0, 0, 8, dt);
+    e.ang = Math.atan2(e.fsAy - e.y, e.fsAx - e.x);
+    if (e.fsT <= 0) { e.fsSt = 'fly'; e.fsT = S.fly; e.fsX0 = e.x; e.fsY0 = e.y; }
+  } else if (e.fsSt === 'fly') {
+    const u = clamp(1 - e.fsT / S.fly, 0, 1);
+    e.x = lerp(e.fsX0, e.fsAx, u); e.y = lerp(e.fsY0, e.fsAy, u); e.fsZ = Math.sin(u * Math.PI) * 150;
+    e.vx = 0; e.vy = 0;
+    if (e.fsT <= 0) {
+      e.fsZ = 0; e.fsN++;
+      if (ph >= 1) fsHaz('shock', { x: e.x, y: e.y, r0: S.land, spd: S.shockSpd, w: 14, gapW: 0, tell: 0, live: (S.shockR - S.land) / S.shockSpd,
+                                    dmg: e.dmg * 0.7, art: 'stomp', col: e.col });
+      if (e.fsN >= S.chain) { e.fsSt = 'open'; e.fsT = S.open; banner(BOSSES[e.boss].name + '   ·   SPENT', e.col, 1.6); }
+      else fsLordCrouch(e, T);
+    }
+  }
+}
+function fsLordCrouch(e, T) {
+  const S = FS_LORD, u = e.fsN / (S.chain - 1);
+  e.fsSt = 'crouch'; e.fsT = lerp(S.crouch0, S.crouch1, u) * (1 - 0.1 * fsPh());
+  e.fsAx = clamp(T.x, arena.x0 + 60, arena.x1 - 60); e.fsAy = clamp(T.y, arena.y0 + 60, arena.y1 - 60);
+  fsHaz('blast', { x: e.fsAx, y: e.fsAy, r: S.land, tell: e.fsT + S.fly, live: 0.12, dmg: e.dmg * 1.3, art: 'stomp', col: e.col, n: e.fsN + 1 });
+}
+
+/* -------------------------------- 11 · THE PIPER ------------------------------
+   Its tune marches the puffs after you in a line, and its notes come in
+   waves. Then it goes for the high note (the pipe glows): shoot the pipe
+   before it gets there (FS_PIPE.interrupt of its health) and it chokes,
+   stunned and open, and the line breaks apart. Let it finish and the note
+   goes off in rings, and the line runs at you faster. */
+const FS_PIPE = { keep: 420, march: [6, 8, 10], marchT: 9, high: 1.15, interrupt: 0.06, stun: 2.6, notes: 5, noteGap: 0.24, stunMul: 1.5,
+                  tunes: ['march', 'notes', 'high', 'notes'] };
+function fsAiPiper(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_PIPE, ph = fsPh();
+  if (!e.fsI) { e.fsI = 1; e.fsTune = -1; e.fsT = 1.4; e.fsSide = 1; e.fsSideT = 3; e.fsVol = 0; e.fsHigh = 0; e.fsStun = 0; }
+  e.vuln = e.fsStun > 0 ? S.stunMul : 1;
+  if (e.fsStun > 0) { e.fsStun -= dt; steer(e, 0, 0, 4, dt); return; }
+  if ((e.fsSideT -= dt) <= 0) { e.fsSideT = simRnd(5, 2.5); e.fsSide = -e.fsSide; }
+  const rad = d < S.keep - 60 ? -0.8 : d > S.keep + 80 ? 0.9 : 0;
+  steer(e, (ux * rad - uy * e.fsSide * 0.7) * e.spd, (uy * rad + ux * e.fsSide * 0.7) * e.spd, 2, dt);
+  e.ang = Math.atan2(T.y - e.y, T.x - e.x);
+  if (e.fsHigh > 0) {                     // going for the high note
+    e.fsHigh -= dt;
+    if (e.fsHp0 - e.hp >= e.maxHp * S.interrupt) {
+      e.fsHigh = 0; e.fsStun = S.stun; e.flash = 1;
+      banner('IT CHOKES ON THE NOTE', e.col, 1.6);
+      for (const o of enemies) if (!o.dead && o.fsMarch !== undefined) { o.fsMarchT = 0; o.fsStun = 1.4; o.vx = simRnd(300, -300); o.vy = simRnd(300, -300); }
+      Audio_.tone(330, 0.3, 'square', 0.06, 110);
+      return;
+    }
+    if (e.fsHigh <= 0) {
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 20; i++) {
+        const b = fsShot(e, e.x, e.y, i * TAU / 20 + r * 0.16, 170 + r * 45, e.dmg * 0.45, 7, 'note');
+      }
+      for (const o of enemies) if (!o.dead && o.fsMarch !== undefined) { o.fsMarchT = Math.max(o.fsMarchT, 4); o.fsFrenzy = 4; }
+      Audio_.tone(1760, 0.4, 'sine', 0.07, 1760);
+      shake(0.5);
+    }
+    return;
+  }
+  if (e.fsVol > 0) {                       // a wave of notes, in volleys
+    if ((e.fsVolT -= dt) <= 0) {
+      e.fsVol--; e.fsVolT = S.noteGap;
+      fsFan(e, e.x, e.y, e.ang + Math.sin(e.fsVol * 1.3) * 0.25, 5, 0.17, 290, e.dmg * 0.45, 7, 'note');
+      Audio_.tone(660 + e.fsVol * 90, 0.08, 'sine', 0.04, 660 + e.fsVol * 90);
+    }
+    return;
+  }
+  if ((e.fsT -= dt) > 0) return;
+  e.fsTune = (e.fsTune + 1) % S.tunes.length;
+  const tune = S.tunes[e.fsTune];
+  if (tune === 'march') {
+    const n = S.march[ph], a0 = e.ang + Math.PI;
+    let ahead = 0;
+    for (let i = 0; i < n; i++) {
+      const p = fsAdd('puff', e.x + Math.cos(a0) * (30 + i * 26), e.y + Math.sin(a0) * (30 + i * 26), { fsMarch: i, fsMarchT: S.marchT, fsAhead: ahead });
+      if (p) ahead = p.id;
+    }
+    e.fsT = 2.4;
+  } else if (tune === 'notes') { e.fsVol = S.notes + ph; e.fsVolT = 0; e.fsT = 2.2; }
+  else { e.fsHigh = S.high; e.fsHp0 = e.hp; e.fsT = 2.6; floatText(e.x, e.y - e.r - 18, 'THE HIGH NOTE', e.col, 14); Audio_.tone(880, S.high, 'sine', 0.05, 1760); }
+}
+
+/* -------------------------------- 12 · THE GIANT ------------------------------
+   The giant from the film, at the top of the room. It drums on THE GRID
+   itself: every beat a shock out from where its hand came down, a gap in
+   it (go through, or dash). And the eleven before come back, one by one,
+   counting down as the carol does (fsEcho): the piper's notes, the lords'
+   stomps, the dancers' frost, the maids' milk, the swans' cracks, the
+   goose's eggs, a golden ring, the birds' calls, a hen's charge, the doves'
+   tether, a partridge's pears. Then round again, faster. */
+const FS_GIANT = { beat: [1.7, 1.4, 1.1], shockSpd: 430, w: 16, gapW: 0.75, echo: [7.5, 6.5, 5.5], hand: 160 };
+function fsAiGiant(e, dt, ux, uy, d) {
+  const T = foe(e), S = FS_GIANT, ph = fsPh(), F = FsRun.fight, c = fsCentre();
+  if (!e.fsI) { e.fsI = 1; e.fsBeat = 1.6; e.fsEchoT = 4; F.echo = 11; e.fsHand = 1; e.fsSlam = 0; }
+  const home = { x: c.x + Math.sin(FsRun.fight.t * 0.4) * 120, y: arena.y0 + 190 };
+  steer(e, (home.x - e.x) * 2, (home.y - e.y) * 2, 3, dt);
+  e.ang = Math.PI / 2;
+  if (e.fsSlam > 0) e.fsSlam -= dt;
+  if ((e.fsBeat -= dt) <= 0) {
+    e.fsBeat = S.beat[ph];
+    e.fsHand = -e.fsHand; e.fsSlam = 0.35;
+    const hx = e.x + e.fsHand * S.hand, hy = e.y + 100;
+    fsHaz('shock', { x: hx, y: hy, r0: 40, spd: S.shockSpd, w: S.w, gap: Math.atan2(T.y - hy, T.x - hx) + simRnd(1.2, -1.2), gapW: S.gapW,
+                     tell: 0.3, live: 4, dmg: e.dmg * 0.8, art: 'drum', col: e.col });
+    shake(0.35); Audio_.tone(70, 0.3, 'sine', 0.12, 45);
+  }
+  if ((e.fsEchoT -= dt) <= 0) {
+    e.fsEchoT = S.echo[ph];
+    fsEcho(e, F.echo, T);
+    F.echo = F.echo <= 1 ? 11 : F.echo - 1;
+  }
+}
+/* An echo of day k, called up by the giant, round where you are. */
+function fsEcho(e, k, T) {
+  const D = FS_DAYS[k - 1], c = fsCentre();
+  if (D) floatText(e.x, e.y + e.r + 26, BOSSES[D.boss].name, BOSSES[D.boss].col, 14);
+  switch (k) {
+    case 11: e.fsVol = 3; for (let v = 0; v < 3; v++) fsFan(e, e.x, e.y + 60, Math.atan2(T.y - e.y, T.x - e.x) + (v - 1) * 0.3, 7, 0.14, 260 + v * 30, e.dmg * 0.4, 7, 'note'); break;
+    case 10: for (let i = 0; i < 3; i++) fsHaz('blast', { x: T.x + simRnd(140, -140), y: T.y + simRnd(140, -140), r: FS_LORD.land, tell: 0.9 + i * 0.45, live: 0.12, dmg: e.dmg, art: 'stomp', col: BOSSES.fs_lords.col }); break;
+    case 9: for (let i = 0; i < 9; i++) { const a = i * TAU / 9, x = T.x + Math.cos(a) * 420, y = T.y + Math.sin(a) * 420; for (let j = 0; j < 2; j++) fsShot(e, x, y, a + Math.PI + 0.5 + j * 0.3, 200, e.dmg * 0.4, 6, 'snowflake'); } break;
+    case 8: { const a = Math.atan2(T.y - e.y, T.x - e.x); for (const o of [-0.32, 0, 0.32]) fsAtkRidge(e, e.x, e.y, a + o, 1500); break; }
+    case 7: for (let i = 0; i < 3; i++) { const x = T.x + simRnd(300, -300), y = T.y + simRnd(300, -300), a = simRnd(TAU); fsAtkCrack(e, x, y, x + Math.cos(a) * 360, y + Math.sin(a) * 360, 0.85 + i * 0.2); } break;
+    case 6: for (let i = 0; i < 2; i++) fsAdd('gilt', T.x + simRnd(260, -260), T.y + simRnd(260, -260), { fsHatch: 'gosling', fsHatchT: FS_GOOSE.hatch }); break;
+    case 5: fsAtkRing(e, T.x, T.y, FS_RING.r0, FS_RING.spd * 1.1); break;
+    case 4: [arena.x0 + FS_CALL.inset, arena.x1 - FS_CALL.inset].forEach((x, i) =>
+              fsHaz('cone', { x, y: c.y, ang: Math.atan2(T.y - c.y, T.x - x), half: FS_CALL.half, reach: FS_CALL.reach, tell: 0.7 + i * 0.6, live: FS_CALL.live,
+                              dmg: e.dmg, art: 'call', col: BOSSES.fs_callers.col, tone: FS_CALL.tones[i] })); break;
+    case 3: fsHaz('line', { x0: e.x, y0: e.y + 80, x1: T.x + (T.x - e.x) * 0.4, y1: T.y + (T.y - e.y) * 0.4, w: 40, tell: 0.75, live: 0.18, dmg: e.dmg * 1.1, art: 'slam', col: e.col }); break;
+    case 2: fsHaz('sweep', { x: c.x, y: c.y, L: 1100, a0: Math.atan2(T.y - c.y, T.x - c.x) + Math.PI / 2, w: 0.85, width: 8, tell: 0.8, live: 4,
+                             once: false, every: 0.6, dmg: e.dmg * 0.6, art: 'tether', col: BOSSES.fs_doves.col }); break;
+    case 1: for (let i = 0; i < 4; i++) fsAtkPear(e, T.x + simRnd(200, -200), T.y + simRnd(200, -200), 0.9 + i * 0.15);
+            fsHaz('blast', { x: T.x, y: T.y, r: FS_PART.land, tell: 1.5, live: 0.12, dmg: e.dmg * 1.2, art: 'dive', col: BOSSES.fs_partridge.col }); break;
+  }
+}
+
+/* --------------------------------- the fights --------------------------------
+   Each boss's bodies, where they come in, and the rules a fight of several
+   keeps (who shields whom, who mourns whom). */
+const FS_FIGHT = {
+  fs_partridge: { enter() { const t = fsTreeAt(); return [fsBody('fs_partridge', t.x, t.y - 50, 1)]; } },
+  fs_doves: {
+    enter() {
+      const c = fsCentre(), F = FsRun.fight;
+      F.th = 0; F.dir = 1; F.R = FS_DOVE.R; F.revT = 7; F.wideT = FS_DOVE.wideEvery; F.wideOn = 0;
+      const a = fsBody('fs_doves', c.x + FS_DOVE.R, c.y, 0.5), b = fsBody('fs_doves', c.x - FS_DOVE.R, c.y, 0.5);
+      a.fsIdx = 0; b.fsIdx = 1; a.fsMate = b.id; b.fsMate = a.id;
+      fsHaz('tether', { a: a.id, b: b.id, w: 7, tell: 1.0, live: 1e9, once: false, every: 0.6, dmg: a.dmg * 0.7, art: 'tether', col: a.col });
+      return [a, b];
+    },
+    part(e, rest) {
+      const m = rest[0];
+      FsRun.fight.firstDown = FsRun.fight.t;
+      m.fsMourn = FS_DOVE.mourn; m.fsSt = 'wheel'; m.fsT = 1;
+      floatText(m.x, m.y - m.r - 18, 'IT MOURNS   ·   ' + FS_DOVE.mourn + 's', m.col, 15);
+    },
+    down(e) {
+      const F = FsRun.fight;
+      if (F.firstDown !== undefined && F.t - F.firstDown <= FS_DOVE.mourn) {
+        FsRun.tally.together++;
+        setTimeout(() => { if (state === 'play') banner('TOGETHER', '#e0e7ff', 2.0); }, 1500);
+      }
+    }
+  },
+  fs_hens: {
+    enter() {
+      const c = fsCentre(), F = FsRun.fight;
+      F.rot = 0; F.swapT = FS_HEN.swap;
+      const hens = [0, 1, 2].map(i => { const a = -Math.PI / 2 + (i - 1) * 0.7; const h = fsBody('fs_hens', c.x + Math.cos(a) * 360, c.y - 200 + Math.sin(a) * 120, 1 / 3); h.fsIdx = i; return h; });
+      fsHensRoles();
+      return hens;
+    },
+    part() { fsHensRoles(); },
+    // a hen under another's shield hardly feels a blow
+    takes(e) { return e.fsRole !== 'shield' && fsFightBodies().some(h => h !== e && h.fsRole === 'shield') ? FS_HEN.guard : 1; }
+  },
+  fs_callers: {
+    enter() {
+      const F = FsRun.fight;
+      F.mode = null; F.t2 = 1.2; F.open = -1; F.lit = -1; F.seq = [];
+      return [0, 1, 2, 3].map(i => { const at = fsCallerAt(i), b = fsBody('fs_callers', at.x, at.y, 0.25); b.fsIdx = i; return b; });
+    }
+  },
+  fs_rings:  { enter() { const c = fsCentre(); return [fsBody('fs_rings', c.x, arena.y0 + 260, 1)]; } },
+  fs_goose:  { enter() { const c = fsCentre(); return [fsBody('fs_goose', c.x, arena.y0 + 260, 1)]; } },
+  fs_swans:  { enter() { const c = fsCentre(); return [fsBody('fs_swans', c.x, c.y - 300, 1)]; } },
+  fs_maids:  { enter() { const c = fsCentre(); return [fsBody('fs_maids', c.x, c.y - 120, 1)]; } },
+  fs_dancers: { enter() { const c = fsCentre(); return [fsBody('fs_dancers', c.x, c.y - 300, 1)]; } },
+  fs_lords:  { enter() { const c = fsCentre(); return [fsBody('fs_lords', c.x, arena.y0 + 280, 1)]; } },
+  fs_piper:  { enter() { const c = fsCentre(); return [fsBody('fs_piper', c.x, arena.y0 + 300, 1)]; } },
+  fs_giant:  { enter() { const c = fsCentre(); return [fsBody('fs_giant', c.x, arena.y0 + 190, 1)]; } },
+};
+
+/* ------------------------------ the wolf's shapes ------------------------------
+   Each of THE TWELVE killed is a shape the wolf knows (STITCHES' rule), and
+   each fights with a kit of its own moves (ST_KIT takes these in, by
+   'b:' and the boss's key). What a move leaves to come due later is
+   K.later, as every kit's: { k: 'fs', fs: what, ... } comes back here. */
+const FS_BOSS_KITS = {
+  // THE PARTRIDGE: DIVE, up and down on the aim, a stomp that freezes what it lands among
+  'b:fs_partridge': { fire(s, K, A) {
+    stLunge(A.ang, 900, 0.24, 1.3, 0.8);
+    K.later.push({ k: 'thud', t: 0.24, r: 100, m: 1.2, kb: 220 });
+    K.later.push({ k: 'fs', fs: 'freeze', t: 0.24, r: 120 });
+    return 1.1;
+  } },
+  // THE DOVES: TETHER, a line pulled taut from the hull through the aim, cutting twice
+  'b:fs_doves': { fire(s, K, A) {
+    const L = 460, x1 = P.x + Math.cos(A.ang) * L, y1 = P.y + Math.sin(A.ang) * L;
+    K.later.push({ k: 'echo', t: 0, x0: P.x, y0: P.y, x1, y1, m: 1.1 });
+    K.later.push({ k: 'echo', t: 0.3, x0: P.x, y0: P.y, x1, y1, m: 0.8 });
+    return 0.8;
+  } },
+  // THE HENS: CLUTCH, three puffs of yours let out at the aim
+  'b:fs_hens': { fire(s, K, A) {
+    for (let i = 0; i < 3; i++) {
+      const a = A.ang + (i - 1) * 0.4;
+      const w = spawnEnemy('puff', P.x + Math.cos(a) * 16, P.y + Math.sin(a) * 16, { elite: false });
+      if (w) { w.vx = Math.cos(a) * 360; w.vy = Math.sin(a) * 360; }
+    }
+    return 1.2;
+  } },
+  // THE CALLING BIRDS: CALL, a cone of frost: everything in it hurt and slowed
+  'b:fs_callers': { fire(s, K, A) {
+    stCleave(s, A.ang, 0.5, 380, 1.1);
+    fsKitSlow(P.x, P.y, 380, A.ang, 0.5, 0.6, 1.6);
+    return 0.9;
+  } },
+  // THE GOLDEN RING: RING, three rings out of the hull, the last one burning
+  'b:fs_rings': { fire(s, K, A) {
+    K.later.push({ k: 'thud', t: 0, r: 90, m: 0.8, kb: 160 });
+    K.later.push({ k: 'thud', t: 0.14, r: 160, m: 0.7, kb: 160 });
+    K.later.push({ k: 'thud', t: 0.28, r: 230, m: 0.6, kb: 160 });
+    K.later.push({ k: 'fs', fs: 'burn', t: 0.28, r: 230 });
+    return 1.1;
+  } },
+  // THE GOOSE: LAY, a golden egg at the aim that goes off a moment later
+  'b:fs_goose': { fire(s, K, A) {
+    K.later.push({ k: 'pop', t: 0.9, x: A.x, y: A.y, r: 110, m: 2.2 });
+    burst(A.x, A.y, 8, '#fde047', 120, 3, 0.4);
+    return 0.9;
+  } },
+  // THE SWANS: GLIDE, under the ice for a moment: a slide at the aim nothing can land on
+  'b:fs_swans': { fire(s, K, A) {
+    P.stPhaseT = Math.max(P.stPhaseT || 0, 0.5);
+    stLunge(A.ang, 700, 0.3, 1.2, 0.7);
+    return 1.0;
+  } },
+  // THE MILKMAIDS: POUR, a run of milk out along the aim that bursts and drags
+  'b:fs_maids': { fire(s, K, A) {
+    for (let i = 0; i < 4; i++) {
+      const r = 80 + i * 90, x = P.x + Math.cos(A.ang) * r, y = P.y + Math.sin(A.ang) * r;
+      K.later.push({ k: 'pop', t: 0.08 * i, x, y, r: 60, m: 0.9 });
+      K.later.push({ k: 'fs', fs: 'freeze', t: 0.08 * i, x, y, r: 70 });
+    }
+    return 1.0;
+  } },
+  // THE DANCERS: WALTZ, a turn that takes every round near the hull and sends it back
+  'b:fs_dancers': { fire(s, K, A) {
+    let n = 0;
+    for (let i = ebullets.length - 1; i >= 0; i--) {
+      const b = ebullets[i];
+      if (len(b.x - P.x, b.y - P.y) > 170) continue;
+      ebullets.splice(i, 1);
+      fireBullet(b.x, b.y, Math.atan2(b.y - P.y, b.x - P.x), 0.9 * stTrophy(P), { sm: 0.8, foreign: true, noFrag: true });
+      n++;
+    }
+    stShock(s, P.x, P.y, 90, 0.6, 180);
+    if (!n) stPins(8, 0.5, -1);
+    return 0.8;
+  } },
+  // THE LORDS: LEAP, three leaps in a row, a stomp at each landing
+  'b:fs_lords': { fire(s, K, A) {
+    stLunge(A.ang, 820, 0.2, 1.2, 0.8);
+    K.later.push({ k: 'thud', t: 0.2, r: 110, m: 1.2, kb: 260 });
+    return K.n % 3 === 0 ? 1.3 : 0.32;
+  } },
+  // THE PIPER: PIPE, a tune that stops what hears it, and notes at the aim
+  'b:fs_piper': { fire(s, K, A) {
+    fsKitSlow(P.x, P.y, 300, 0, Math.PI, 0.85, 2);
+    stPins(7, 0.6, A.ang);
+    return 1.1;
+  } },
+  // THE GIANT: DRUM, the whole floor round the hull struck
+  'b:fs_giant': { fire(s, K, A) {
+    stShock(s, P.x, P.y, 220, 2, 320);
+    shake(0.4);
+    return 1.4;
+  } },
+  // a golden egg (THE GOOSE's): laid at the aim, it goes off
+  gilt: { fire(s, K, A) { K.later.push({ k: 'fs', fs: 'egg', t: 0.7, x: A.x, y: A.y, r: 80 }); burst(A.x, A.y, 6, '#fde047', 100, 3, 0.4); return 0.8; } },
+};
+// slowed: what is within r of (x, y), in the cone half either side of ang (π: all round)
+function fsKitSlow(x, y, r, ang, half, slow, t) {
+  for (const e of enemies) {
+    if (!isThreat(e) || e.phased) continue;
+    const dx = e.x - x, dy = e.y - y, d = len(dx, dy);
+    if (d > r + e.r) continue;
+    if (half < Math.PI) { let a = Math.atan2(dy, dx) - ang; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > half && d > e.r + 20) continue; }
+    e.slow = Math.max(e.slow || 0, slow); e.slowT = Math.max(e.slowT || 0, t);
+  }
+}
+// what a kit of THE TWELVE left to come due (stLaterTick)
+function fsKitLater(s, L, x, y) {
+  if (L.fs === 'freeze') { fsKitSlow(x, y, L.r, 0, Math.PI, 0.7, 2); ringFx(x, y, 10, L.r, '#bae6fd', 0.45, 3); }
+  else if (L.fs === 'egg') explode(x, y, L.r, Math.max(12, P.dmg) * 2.2 * stTrophy(P), '#fde047', false, true);   // an egg has no blow of its own: the body's, as a blast
+  else if (L.fs === 'burn') { for (const e of enemies) if (isThreat(e) && !e.phased && len(e.x - x, e.y - y) < L.r + e.r) applyBurn(e, 2); }
+}
+
+/* ================================= THE HAUL ===================================
+   THE FIRST SNOW's main mode, and the one the sides are counted on (the
+   user, 5 Dec 2026: the main loop should be "a fun spin on the game that
+   uses the mechanics", and good for the long term). Any pilot, the ordinary
+   run as it always is (its waves, cards, shops and bosses) with THE FROST
+   LEGION's horde in among its bodies, and one rule more:
+
+     THE LINE   what dies leaves presents (HAUL.drop; an elite more, a boss a
+                pile), and the ones you pick up trail behind your hull in a
+                line, one after another. It is your score, and the softest
+                thing you have: anything that touches it, a body or a round,
+                knocks loose every present behind that point (they lie loose
+                for HAUL.loose s, to be caught again). A puff that reaches it
+                rides it and eats its way along.
+     THE CHIMNEY  one at a time, somewhere in the room, moving on every
+                HAUL.chimMove s. Fly through it and the whole line is
+                delivered, each present worth more the longer the line:
+                n × (HAUL.base + HAUL.per × n). Bank now, or push your luck.
+
+   Endless, as the run is: a death keeps what was delivered and loses the
+   line. The day's best delivered score is the player's for their side
+   (src/snow.js); never the boards. The sides see it their own way: THE
+   FAITHFUL carry gifts to the Legion's tree, THE THAW carry kindling to the
+   fire (Haul.cargo; the same rules). Flown alone for now, as the event's
+   other run is; two lines and one chimney is for later. */
+const HAUL = { drop: 0.3, elite: 3, boss: 10, gap: 19, max: 60, chimR: 54, chimMove: 22, chimWarn: 3, chimFar: 520, relocate: 1.2,
+               loose: 4.5, base: 10, per: 2, horde: 0.32, ride: 1.1, cutCd: 0.35, life: 14 };
+const HAUL_HORDE = [['puff', 40, 1], ['crawler', 22, 1], ['prowler', 16, 2], ['leaper', 14, 2], ['stalker', 6, 4], ['mauler', 6, 6]];   // [kind, weight, from wave]
+// the run's own: plain data (SNAP_OBJS)
+const Haul = { line: [], banked: 0, delivered: 0, deliveries: 0, longest: 0, cut: 0, eaten: 0, chim: null, chimT: 0, cutCd: 0, cargo: 'gift', picked: 0 };
+const haulOn = () => !!(Chal.on && Chal.on.haul);
+function fsCanHaul() { return !netLive() && (!!Snow.side() || fsEarly()); }
+function haulReset() {
+  Haul.line = []; Haul.banked = 0; Haul.delivered = 0; Haul.deliveries = 0; Haul.longest = 0; Haul.cut = 0; Haul.eaten = 0;
+  Haul.chim = null; Haul.chimT = 0; Haul.cutCd = 0; Haul.picked = 0;
+  Haul.cargo = Snow.side() === 'thaw' ? 'kindling' : 'gift';
+}
+function startHaul() {
+  if (!fsCanHaul()) return;
+  resetGame();
+  Chal.on = { id: 'haul', n: 'THE HAUL', tier: 0, goal: null, haul: true,
+              accent: FS_COL, d: 'Presents behind you; the chimney ahead.', m: {} };
+  Chal.won = false; Chal.reward = null;
+  Chal.waveT = 0; Chal.moveT = 1.2; Chal.curseT = 2;
+  haulReset();
+  FsRun.pinBy = 0; FsRun.pinT = 0;
+  betweenWaves = 2.8;
+  state = 'play';
+  uiArm = 0.3;
+  banner('THE HAUL', FS_COL, 3.0, Haul.cargo === 'kindling' ? 'KINDLING TO THE FIRE' : 'GIFTS TO THE TREE');
+  Audio_.select();
+}
+// what a wave of it sends: now and then one of the horde instead of the sector's own (pickEnemyType)
+function haulPick() {
+  const pool = HAUL_HORDE.filter(h => wave >= h[2]);
+  let tot = 0; for (const h of pool) tot += h[1];
+  let r = simRand() * tot;
+  for (const h of pool) { r -= h[1]; if (r <= 0) return h[0]; }
+  return 'puff';
+}
+// what a death leaves (fsOnKill)
+function haulDrop(e) {
+  if (e.hacked || e.stitch || e.type === 'gilt') return;
+  const n = e.type === 'boss' ? HAUL.boss : e.elite ? HAUL.elite : simRand() < HAUL.drop ? 1 : 0;
+  for (let i = 0; i < n; i++) {
+    const d = mkDrop(e.x, e.y, 'gift');
+    d.life = HAUL.life; d.r = 10; d.col = Haul.cargo === 'kindling' ? '#fb923c' : '#f87171';
+    if (n > 1) { const a = simRnd(TAU), s = simRnd(220, 80); d.vx = Math.cos(a) * s; d.vy = Math.sin(a) * s; }
+    drops.push(d);
+  }
+}
+// a present picked up (updatePickups, as whoever walked onto it)
+function haulTake(d) {
+  if (!haulOn()) return;
+  if (Haul.line.length >= HAUL.max) { floatText(P.x, P.y - 30, 'THE LINE IS FULL', '#94a3b8', 12); return; }
+  const tail = Haul.line[Haul.line.length - 1] || { x: P.x, y: P.y };
+  Haul.line.push({ x: tail.x, y: tail.y });
+  Haul.picked++;
+  Haul.longest = Math.max(Haul.longest, Haul.line.length);
+  Audio_.tone(990 + Math.min(20, Haul.line.length) * 18, 0.05, 'triangle', 0.04, 1320);
+}
+// the line knocked from i on: what was behind it lies loose
+function haulCut(i, x, y) {
+  if (Haul.cutCd > 0 || i >= Haul.line.length) return;
+  const loose = Haul.line.splice(i);
+  Haul.cut += loose.length; Haul.cutCd = HAUL.cutCd;
+  for (const s of loose) {
+    const d = mkDrop(s.x, s.y, 'gift');
+    d.life = HAUL.loose; d.loose = 1; d.r = 10; d.col = Haul.cargo === 'kindling' ? '#fb923c' : '#f87171';
+    const a = simRnd(TAU), v = simRnd(200, 60); d.vx = Math.cos(a) * v; d.vy = Math.sin(a) * v;
+    drops.push(d);
+  }
+  floatText(x, y - 20, loose.length + ' KNOCKED LOOSE', '#f87171', 14);
+  burst(x, y, 12, '#fca5a5', 220, 2.6, 0.4);
+  Audio_.tone(220, 0.14, 'square', 0.05, 110);
+}
+function haulChimPlace() {
+  const m = 160;
+  for (let k = 0; k < 20; k++) {
+    const x = simRnd(arena.x1 - m, arena.x0 + m), y = simRnd(arena.y1 - m, arena.y0 + m);
+    if (len(x - P.x, y - P.y) >= HAUL.chimFar || k === 19) { Haul.chim = { x, y, t: 0 }; Haul.chimT = HAUL.chimMove; return; }
+  }
+}
+function haulDeliver() {
+  const n = Haul.line.length;
+  const pts = Math.round(n * (HAUL.base + HAUL.per * n) * (1 + wave * 0.05) * hardScore());
+  Haul.banked += pts; score += pts;
+  Haul.delivered += n; Haul.deliveries++;
+  Haul.line = [];
+  const C = Haul.chim;
+  banner(n + (Haul.cargo === 'kindling' ? ' TO THE FIRE' : ' DELIVERED') + '   +' + pts.toLocaleString(), Haul.cargo === 'kindling' ? '#fb923c' : '#fde68a', 2.2,
+         n >= 20 ? 'A HAUL' : '');
+  ringFx(C.x, C.y, 10, 240, '#fde68a', 0.7, 6);
+  burst(C.x, C.y, 30 + n * 2, '#fde68a', 380, 3.4, 0.9);
+  Audio_.levelup();
+  Haul.chimT = HAUL.relocate; Haul.chim.done = 1;
+}
+/* Every frame of it (snowTick): the line following the hull, what touches
+   it, the riders on it, the chimney and a delivery. */
+function haulTick(dt) {
+  const L = Haul.line;
+  if (Haul.cutCd > 0) Haul.cutCd -= dt;
+  // the line: each present follows the one ahead of it, at HAUL.gap
+  let ax = P.x, ay = P.y, gap = P.r + 8;
+  for (let i = 0; i < L.length; i++) {
+    const s = L[i], dx = s.x - ax, dy = s.y - ay, d = len(dx, dy);
+    if (d > gap) { s.x = ax + dx / d * gap; s.y = ay + dy / d * gap; }
+    ax = s.x; ay = s.y; gap = HAUL.gap;
+  }
+  // what touches it: a body (a puff rides it instead), or a round
+  if (L.length && !P.down) {
+    for (const e of enemies) {
+      if (!isThreat(e) || e.phased || e.stitch || e.fsRide !== undefined || e.fsCling) continue;
+      for (let i = 1; i < L.length; i++) {
+        const s = L[i];
+        if (Math.abs(s.x - e.x) > e.r + 10 || Math.abs(s.y - e.y) > e.r + 10 || len(s.x - e.x, s.y - e.y) > e.r + 8) continue;
+        if (e.type === 'puff' && !e.fsNest) { e.fsRide = i; e.phased = true; e.atkT = HAUL.ride; break; }
+        haulCut(i, s.x, s.y);
+        break;
+      }
+      if (!L.length) break;
+    }
+    for (let j = ebullets.length - 1; j >= 0 && L.length; j--) {
+      const b = ebullets[j];
+      for (let i = 1; i < L.length; i++) {
+        const s = L[i];
+        if (Math.abs(s.x - b.x) > b.r + 10 || Math.abs(s.y - b.y) > b.r + 10) continue;
+        if (len(s.x - b.x, s.y - b.y) > b.r + 8) continue;
+        haulCut(i, s.x, s.y);
+        ebullets.splice(j, 1);
+        break;
+      }
+    }
+  }
+  // the chimney
+  if (!Haul.chim) haulChimPlace();
+  const C = Haul.chim;
+  C.t += dt;
+  Haul.chimT -= dt;
+  if (Haul.chimT <= 0) { haulChimPlace(); return; }
+  if (!C.done && L.length && !P.down && len(P.x - C.x, P.y - C.y) < HAUL.chimR + P.r) haulDeliver();
+}
+// a puff riding the line (fsEnemyAI): it sits on its present and eats it, and the next; a dash throws it off
+function haulRide(e, dt) {
+  const L = Haul.line;
+  if (!haulOn() || e.fsRide >= L.length || P.dashT > 0 || P.down) {
+    e.fsRide = undefined; e.phased = false; e.fsStun = 0.6;
+    const a = simRnd(TAU); e.vx = Math.cos(a) * 320; e.vy = Math.sin(a) * 320;
+    return;
+  }
+  const s = L[e.fsRide];
+  e.x = s.x; e.y = s.y; e.vx = 0; e.vy = 0;
+  e.atkT -= dt;
+  if (e.atkT <= 0) {
+    e.atkT = HAUL.ride;
+    L.splice(e.fsRide, 1);
+    Haul.eaten++;
+    floatText(e.x, e.y - 14, 'EATEN', '#f87171', 11);
+    Audio_.tone(300, 0.06, 'square', 0.04, 200);
+    for (const o of enemies) if (o !== e && o.fsRide !== undefined && o.fsRide > e.fsRide) o.fsRide--;
+    if (e.fsRide >= L.length) e.fsRide = L.length - 1;
+    if (e.fsRide < 1) { e.fsRide = undefined; e.phased = false; e.fsStun = 0.6; }
+  }
+}
+/* A death, or the run quit (gameOver): what was delivered goes to the side. */
+function haulFinish() {
+  const b = fsP();
+  b.hauls = (b.hauls | 0) + 1;
+  if (Haul.banked > (b.haulBest | 0)) b.haulBest = Math.round(Haul.banked);
+  Save.writeLocal(); Save.flush();
+  fsUnpin();
+  if (!(Haul.banked > 0) || freeRun) return;
+  try { if (coopMine().outside) return; } catch (e) {}   // an outside pilot's run counts for nothing (OUTSIDE PILOTS)
+  Snow.turnIn({ mode: 'haul', score: Math.round(Haul.banked), wave: Math.max(1, wave | 0), kills: P.kills | 0,
+                time: Math.round(elapsed), day: hlToday(), won: false,
+                presents: Haul.delivered, longest: Haul.longest, picked: Haul.picked });
+}
+function haulChipTitle() { return 'THE HAUL  ·  WAVE ' + Math.max(1, wave); }
+function haulChipGoal() {
+  const n = Haul.line.length;
+  return n ? n + ' IN THE LINE  ·  ' + Math.round(n * (HAUL.base + HAUL.per * n) * (1 + wave * 0.05)).toLocaleString() + ' AT THE CHIMNEY'
+           : (Haul.cargo === 'kindling' ? 'KINDLING TO THE FIRE' : 'GIFTS TO THE TREE');
 }
 
 /* ================================ the horde ==================================
@@ -91153,6 +92510,8 @@ function fsEnemyAI(e, dt, ux, uy, d, sp, dx, dy, TG) {
   const onP = TG === P;
   switch (e.type) {
     case 'puff': {
+      if (e.fsRide !== undefined) { haulRide(e, dt); break; }                          // THE HAUL: riding the line
+      if (e.fsMarch !== undefined && e.fsMarchT > 0 && !(e.fsStun > 0)) { fsMarchStep(e, dt); break; }   // THE PIPER's line
       if (e.fsNest) {
         steer(e, 0, 0, 6, dt);
         e.ang += dt * 0.3;
@@ -91319,6 +92678,13 @@ function fsEnemyAI(e, dt, ux, uy, d, sp, dx, dy, TG) {
       }
       break;
     }
+    case 'gilt': {                             // an egg: it sits, it shakes, it hatches (fsHatch)
+      e.vx *= Math.pow(0.02, dt); e.vy *= Math.pow(0.02, dt);
+      if (e.fsHatchT === undefined) e.fsHatchT = FS_GOOSE.hatch;
+      e.fsHatchT -= dt;
+      if (e.fsHatchT <= 0) fsHatch(e);
+      break;
+    }
     case 'stalker': {
       e.cd -= dt;
       const reach = e.r * 2 + 130;
@@ -91366,21 +92732,32 @@ function fsThrowOff(e) {
 }
 
 /* =========================== drawing, and its hooks ========================= */
-function fsDrawBody(e, ea) { return fsArtBody(e, ea); }
-// the world, under everything: the snow on the floor, and the pear tree (THE TWELVE DAYS only:
-// the ordinary game looks as it always does)
+function fsDrawBody(e, ea) { return e.type === 'gilt' ? fsArtEgg(e, ea) : fsArtBody(e, ea); }
+// what lies on the floor of a boss's day: a hazard's tell, the milk's ridges, the water
+const fsHazUnder = h => h.k === 'blast' || h.k === 'cone' || h.k === 'line' || h.k === 'ridge' || h.k === 'patch';
+// the world, under everything: the snow on the floor (and the lake, the pear tree), what a boss set on it, the chimney
+// (THE TWELVE DAYS and THE HAUL only: the ordinary game looks as it always does)
 function fsDrawWorldUnder() {
-  if (!snowOn()) return;
+  if (!snowOn() && !haulOn()) return;
   fsArtFloor(uiTime);
-  if (snowOn()) fsArtTree((arena.x0 + arena.x1) / 2, (arena.y0 + arena.y1) / 2, uiTime);
+  if (snowOn()) {
+    if (FsRun.fight.lake) fsArtLake(uiTime);
+    fsArtTree(fsTreeAt().x, fsTreeAt().y + 20, uiTime);
+    for (const h of FsRun.haz) if (fsHazUnder(h)) fsArtHaz(h);
+  }
+  if (haulOn() && Haul.chim) fsArtChimney(Haul.chim, uiTime, Haul.chimT < HAUL.chimWarn);
 }
-// the world, over the bodies: the rings, and the lights along the walls
+// the world, over the bodies: the rings, shocks and tethers, THE HAUL's line, and the lights along the walls
 function fsDrawWorldOver() {
-  if (snowOn()) for (const R of FsRun.rings) fsArtRing(R, uiTime);
-  if (snowOn()) fsArtLights(uiTime);
+  if (snowOn()) for (const h of FsRun.haz) if (!fsHazUnder(h)) fsArtHaz(h);
+  if (haulOn()) fsArtLine(Haul.line, uiTime);
+  if (snowOn() || haulOn()) fsArtLights(uiTime);
 }
-// the screen, under the HUD: the snow falling
-function fsDrawScreen() { if (snowOn()) fsArtSnow(uiTime, false); }
+// the screen, under the HUD: the snow falling, and THE HAUL's line on the HUD
+function fsDrawScreen() {
+  if (snowOn() || haulOn()) fsArtSnow(uiTime, false);
+  if (haulOn() && state === 'play') fsArtHaulHud(uiTime);
+}
 
 /* -------------------------- the stand-in art ------------------------------- */
 function fsArtBody(e, ea) {
@@ -91495,17 +92872,6 @@ function fsArtTree(x, y, t) {
   poly(0, -118, 7, 5, t * 0.5); ctx.fill();
   ctx.restore();
 }
-function fsArtRing(R, t) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const a0 = R.gap + FS_RING_GAP / 2, a1 = R.gap - FS_RING_GAP / 2 + TAU;
-  const fade = clamp(R.t / 0.4, 0, 1);
-  ctx.strokeStyle = rgba('#fbbf24', 0.25 * fade); ctx.lineWidth = FS_RING_W * 2.4;
-  ctx.beginPath(); ctx.arc(R.x, R.y, R.r, a0, a1); ctx.stroke();
-  ctx.strokeStyle = rgba('#fde68a', 0.85 * fade); ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(R.x, R.y, R.r, a0, a1); ctx.stroke();
-  ctx.restore();
-}
 function fsArtLights(t) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -91543,6 +92909,412 @@ function fsArtSnow(t, menu) {
     if (f.x < -4) f.x = W + 4; else if (f.x > W + 4) f.x = -4;
     ctx.globalAlpha = (menu ? 0.55 : 0.35) * (0.4 + f.r / 2.2 * 0.6);
     ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+/* ----------------------- THE TWELVE and THE HAUL, drawn ------------------------
+   Stand-ins, every one of them an fsArt* hook an art drop replaces
+   (FIRST-SNOW-HOOKS.md). World space unless it says otherwise. */
+// a body of THE TWELVE (drawEnemiesBody): true = drawn
+function fsArtBoss(e, ea) {
+  const f = FS_BOSS_ART[e.boss];
+  if (!f) return false;
+  ctx.save();
+  ctx.globalAlpha = ea;
+  f(e, uiTime + e.id * 0.31);
+  ctx.restore();
+  // a fight of several: each body its own bar
+  if (e.boss === 'fs_doves' || e.boss === 'fs_hens' || e.boss === 'fs_callers') {
+    const w = e.r * 2, u = clamp(e.hp / e.maxHp, 0, 1);
+    ctx.save(); ctx.globalAlpha = ea * 0.9;
+    ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(e.x - w / 2, e.y + e.r + 10, w, 4);
+    ctx.fillStyle = e.col; ctx.fillRect(e.x - w / 2, e.y + e.r + 10, w * u, 4);
+    ctx.restore();
+  }
+  return true;
+}
+// shared pieces
+function fsArtFur(r, col, t, sq) {
+  sq = sq || 1;
+  const n = Math.max(12, Math.round(r * 1.2));
+  ctx.strokeStyle = rgba(col, 0.7); ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU, w = 0.92 + Math.sin(a * 3 + t * 2) * 0.06;
+    ctx.moveTo(Math.cos(a) * r * 0.84 * sq, Math.sin(a) * r * 0.84 / sq);
+    ctx.lineTo(Math.cos(a) * r * 1.12 * w * sq, Math.sin(a) * r * 1.12 * w / sq);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#eef6ff';
+  ctx.beginPath(); ctx.ellipse(0, 0, r * sq, r / sq, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = rgba(col, 0.38);
+  ctx.beginPath(); ctx.ellipse(-r * 0.2, 0, r * 0.6 * sq, r * 0.72 / sq, 0, 0, TAU); ctx.fill();
+}
+function fsArtEyes(x, y, r, rage) {
+  ctx.fillStyle = rage ? '#f87171' : '#0b1220';
+  ctx.beginPath(); ctx.arc(x, -y, r, 0, TAU); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+function fsArtShadow(e, z) {
+  ctx.fillStyle = 'rgba(2,6,23,0.4)';
+  const k = 1 - Math.min(0.6, z / 300);
+  ctx.beginPath(); ctx.ellipse(e.x, e.y, e.r * k, e.r * 0.5 * k, 0, 0, TAU); ctx.fill();
+}
+function fsArtBird(e, t, o) {
+  const r = e.r, z = e.fsZ || 0;
+  if (z > 0) fsArtShadow(e, z);
+  ctx.translate(e.x, e.y - z);
+  ctx.rotate(e.ang || 0);
+  const flap = Math.sin(t * (z > 0 ? 14 : 4)) * (z > 0 ? 0.5 : 0.15);
+  ctx.fillStyle = rgba(e.col, 0.55);
+  for (const s of [-1, 1]) {               // wings
+    ctx.beginPath(); ctx.moveTo(-r * 0.2, s * r * 0.4);
+    ctx.quadraticCurveTo(-r * 0.6, s * r * (1.6 + flap), -r * 1.3, s * r * (0.9 + flap));
+    ctx.lineTo(-r * 0.4, s * r * 0.2); ctx.fill();
+  }
+  ctx.beginPath(); ctx.moveTo(-r * 0.8, 0); ctx.lineTo(-r * 1.6, -r * (o && o.tail ? 0.55 : 0.35)); ctx.lineTo(-r * 1.6, r * (o && o.tail ? 0.55 : 0.35)); ctx.fill();   // tail
+  fsArtFur(r * 0.8, e.col, t);
+  ctx.fillStyle = '#eef6ff';
+  ctx.beginPath(); ctx.arc(r * 0.75, 0, r * 0.42, 0, TAU); ctx.fill();   // head
+  ctx.fillStyle = (o && o.beak) || '#fbbf24';
+  const open = o && o.open ? 0.35 : 0.06;
+  ctx.beginPath(); ctx.moveTo(r * 1.05, -r * open * 0.5); ctx.lineTo(r * 1.5, 0); ctx.lineTo(r * 1.05, r * open * 0.5 + 2); ctx.fill();
+  fsArtEyes(r * 0.85, r * 0.16, Math.max(1.6, r * 0.08), e.fsRage);
+  if (e.flash > 0.5) { ctx.globalCompositeOperation = 'lighter'; drawGlow(0, 0, r * 1.4, '#ffffff', e.flash * 0.5); }
+}
+const FS_BOSS_ART = {
+  fs_partridge(e, t) {
+    fsArtBird(e, t, { tail: 1, beak: '#fb923c' });
+    if (e.fsSt === 'ground') { ctx.rotate(-(e.ang || 0)); ctx.strokeStyle = rgba('#fde68a', 0.6 + 0.3 * Math.sin(t * 10)); ctx.lineWidth = 2; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(0, 0, e.r * 1.5, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+  },
+  fs_doves(e, t) { fsArtBird(e, t, { tail: 1, beak: '#fda4af' }); },
+  fs_hens(e, t) {
+    fsArtBird(e, t, { beak: '#f59e0b' });
+    ctx.fillStyle = '#ef4444';                // the comb
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(e.r * (0.55 + i * 0.14), -e.r * 0.35, e.r * 0.12, 0, TAU); ctx.fill(); }
+    ctx.rotate(-(e.ang || 0));
+    const role = e.fsRole;
+    ctx.strokeStyle = role === 'shield' ? '#a5f3fc' : role === 'charge' ? '#f87171' : '#fde68a'; ctx.lineWidth = 2.4;
+    if (role === 'shield') {                  // its shield over the others
+      ctx.beginPath(); ctx.arc(0, -e.r * 1.9, 9, Math.PI, 0); ctx.lineTo(9, -e.r * 1.9 + 8); ctx.lineTo(-9, -e.r * 1.9 + 8); ctx.closePath(); ctx.stroke();
+      for (const h of fsFightBodies()) if (h !== e) { ctx.globalAlpha *= 0.5; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(h.x - e.x, h.y - e.y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha *= 2;
+        ctx.beginPath(); ctx.arc(h.x - e.x, h.y - e.y, h.r * 1.35, 0, TAU); ctx.stroke(); }
+    } else if (role === 'charge') { ctx.beginPath(); ctx.moveTo(-8, -e.r * 1.9); ctx.lineTo(8, -e.r * 1.9); ctx.lineTo(3, -e.r * 1.9 - 5); ctx.moveTo(8, -e.r * 1.9); ctx.lineTo(3, -e.r * 1.9 + 5); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.ellipse(0, -e.r * 1.9, 6, 8, 0, 0, TAU); ctx.stroke(); }
+  },
+  fs_callers(e, t) {
+    const F = FsRun.fight, lit = F.mode === 'show' && F.lit === e.fsIdx, open = F.open === e.fsIdx;
+    if (lit || open) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(e.x, e.y, e.r * 2.6, open ? '#f8fafc' : e.col, 0.5); ctx.restore(); }
+    fsArtBird(e, t, { beak: '#38bdf8', open: lit || open });
+    if (!open) { ctx.rotate(-(e.ang || 0)); ctx.strokeStyle = rgba('#94a3b8', 0.5); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, e.r * 1.25, 0, TAU); ctx.stroke(); }
+  },
+  fs_rings(e, t) {
+    ctx.translate(e.x, e.y);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(0, 0, e.r * 2, '#fbbf24', e.fsOpenT > 0 ? 0.6 : 0.25); ctx.restore();
+    fsArtFur(e.r * 0.75, e.col, t);
+    fsArtEyes(e.r * 0.2, e.r * 0.2, 3, false);
+    const n = e.fsBack > 0 ? 5 : e.fsRings | 0;
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4;
+    for (let i = 0; i < n; i++) {
+      const a = e.ang + i * TAU / 5, back = e.fsBack > 0 ? 1 + e.fsBack * 3 : 1;
+      ctx.beginPath(); ctx.ellipse(Math.cos(a) * e.r * 1.15 * back, Math.sin(a) * e.r * 1.15 * back, 14, 6, a, 0, TAU); ctx.stroke();
+    }
+    if (e.fsOpenT > 0) { ctx.fillStyle = rgba('#fde68a', 0.6 + 0.3 * Math.sin(t * 9)); ctx.font = '700 12px Barlow, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('OPEN', 0, -e.r - 14); }
+  },
+  fs_goose(e, t) {
+    ctx.translate(e.x, e.y); ctx.rotate(e.ang || 0);
+    fsArtFur(e.r, e.col, t, 1.15);
+    const bob = Math.sin(t * 5) * 4;
+    ctx.strokeStyle = '#eef6ff'; ctx.lineWidth = e.r * 0.3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(e.r * 0.6, 0); ctx.quadraticCurveTo(e.r * 1.3, bob, e.r * 1.6, bob * 0.5); ctx.stroke();
+    ctx.fillStyle = '#eef6ff'; ctx.beginPath(); ctx.arc(e.r * 1.65, bob * 0.5, e.r * 0.24, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(e.r * 1.8, bob * 0.5 - 4); ctx.lineTo(e.r * 2.15, bob * 0.5); ctx.lineTo(e.r * 1.8, bob * 0.5 + 4); ctx.fill();
+    ctx.fillStyle = '#0b1220'; ctx.beginPath(); ctx.arc(e.r * 1.7, bob * 0.5 - 3, 2.4, 0, TAU); ctx.fill();
+  },
+  fs_swans(e, t) {
+    const under = e.fsSt === 'under' || e.fsSt === 'crack';
+    if (under) {                              // a shape under the ice
+      ctx.translate(e.x, e.y); ctx.rotate(e.ang || 0);
+      ctx.globalAlpha *= 0.35; ctx.fillStyle = '#0c4a6e';
+      ctx.beginPath(); ctx.ellipse(0, 0, e.r * 1.3, e.r * 0.6, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgba('#e0f2fe', 0.5); ctx.lineWidth = 1.2;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(0, 0, e.r * (1.5 + i * 0.4 + (t * 0.8 % 0.4)), e.r * (0.7 + i * 0.2), 0, 0, TAU); ctx.stroke(); }
+      return;
+    }
+    ctx.translate(e.x, e.y); ctx.rotate(e.ang || 0);
+    fsArtFur(e.r, e.col, t, 1.2);
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = e.r * 0.22; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(e.r * 0.5, 0); ctx.bezierCurveTo(e.r * 1.4, -e.r * 0.9, e.r * 1.6, e.r * 0.3, e.r * 1.4, e.r * 0.1); ctx.stroke();
+    ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.moveTo(e.r * 1.45, e.r * 0.05); ctx.lineTo(e.r * 1.8, e.r * 0.2); ctx.lineTo(e.r * 1.45, e.r * 0.3); ctx.fill();
+  },
+  fs_maids(e, t) {
+    ctx.translate(e.x, e.y);
+    for (let i = 0; i < FS_MAID.arms; i++) {
+      const a = (e.fsArmA || 0) + i * TAU / FS_MAID.arms;
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * e.r * 0.8, Math.sin(a) * e.r * 0.8); ctx.lineTo(Math.cos(a) * e.r * 1.6, Math.sin(a) * e.r * 1.6); ctx.stroke();
+      ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(Math.cos(a) * e.r * 1.7, Math.sin(a) * e.r * 1.7, 8, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    fsArtFur(e.r * 0.85, e.col, t);
+    ctx.fillStyle = '#a8a29e'; ctx.fillRect(-e.r * 0.5, -e.r * 0.15, e.r, e.r * 0.3);   // the churn's band
+  },
+  fs_dancers(e, t) {
+    const F = FsRun.fight, blur = F.blur > 0;
+    for (let k = 0; k < FS_DANCE.n; k++) {
+      const p = fsDancerAt(F, k), real = k === F.real;
+      ctx.save();
+      if (real && !blur) { ctx.fillStyle = 'rgba(2,6,23,0.55)'; ctx.beginPath(); ctx.ellipse(p.x + 6, p.y + e.r * 0.9, e.r * 0.9, e.r * 0.32, 0, 0, TAU); ctx.fill(); }   // her shadow: the only one
+      ctx.globalAlpha *= blur ? 0.35 + 0.3 * Math.sin(t * 30 + k) : real ? 1 : 0.88;
+      ctx.translate(p.x, p.y); ctx.rotate(p.a + Math.PI / 2 + Math.sin(t * 4 + k) * 0.3);
+      ctx.fillStyle = rgba(e.col, 0.35);
+      ctx.beginPath(); ctx.ellipse(0, e.r * 0.3, e.r * 1.1, e.r * 0.55, 0, 0, TAU); ctx.fill();   // the skirt, turning
+      fsArtFur(e.r * 0.6, e.col, t + k);
+      if (real && e.flash > 0.5) { ctx.globalCompositeOperation = 'lighter'; drawGlow(0, 0, e.r * 1.4, '#ffffff', 0.6); }
+      ctx.restore();
+    }
+  },
+  fs_lords(e, t) {
+    const z = e.fsZ || 0, sq = e.fsSt === 'crouch' ? 1.2 : 1;
+    if (z > 0) fsArtShadow(e, z);
+    ctx.save(); ctx.translate(e.x, e.y - z); ctx.rotate(e.ang || 0);
+    fsArtFur(e.r, e.col, t, sq);
+    ctx.fillStyle = e.col;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(-e.r * 0.4, s * e.r * 0.8, e.r * 1.0, e.r * 0.24, s * 0.35, 0, TAU); ctx.fill(); }
+    fsArtEyes(e.r * 0.5, e.r * 0.28, 4, e.fsSt === 'open');
+    ctx.restore();
+    if (e.fsSt !== 'rest') {
+      ctx.fillStyle = e.fsSt === 'open' ? '#fde68a' : '#e0f2fe';
+      ctx.font = '800 16px Barlow, system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(e.fsSt === 'open' ? 'SPENT' : (e.fsN | 0) + ' / ' + FS_LORD.chain, e.x, e.y - z - e.r - 18);
+    }
+  },
+  fs_piper(e, t) {
+    ctx.translate(e.x, e.y); ctx.rotate(e.ang || 0);
+    fsArtFur(e.r, e.col, t, 0.85);
+    const glow = e.fsHigh > 0 ? 1 - e.fsHigh / FS_PIPE.high : 0;
+    ctx.strokeStyle = glow ? rgba('#fde68a', 0.6 + glow * 0.4) : '#a16207'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(e.r * 0.5, 0); ctx.lineTo(e.r * 1.9, 0); ctx.stroke();   // the pipe: shoot it while it glows
+    if (glow) { ctx.globalCompositeOperation = 'lighter'; drawGlow(e.r * 1.9, 0, 18 + glow * 26, '#fde68a', 0.5 + glow * 0.4); ctx.globalCompositeOperation = 'source-over'; }
+    fsArtEyes(e.r * 0.3, e.r * 0.25, 3, e.fsStun > 0);
+  },
+  fs_giant(e, t) {
+    ctx.translate(e.x, e.y);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(0, 0, e.r * 2.2, '#38bdf8', 0.18); ctx.restore();
+    fsArtFur(e.r, e.col, t, 1.1);
+    for (const s of [-1, 1]) {                // its hands, on the drums
+      const down = e.fsHand === s && e.fsSlam > 0 ? 1 : 0;
+      ctx.fillStyle = '#e0f2fe'; ctx.strokeStyle = e.col; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(s * FS_GIANT.hand, 100 - down * 14, 34, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(s * FS_GIANT.hand, 120, 50, 18, 0, 0, TAU); ctx.stroke();   // its drum
+    }
+    const blink = (t % 6) > 5.85 ? 0.15 : 1;
+    ctx.fillStyle = '#7dd3fc';
+    ctx.beginPath(); ctx.ellipse(-30, -16, 10, 7 * blink, 0, 0, TAU); ctx.ellipse(30, -16, 10, 7 * blink, 0, 0, TAU); ctx.fill();
+  },
+};
+// a golden egg (THE GOOSE's, and the hens'): fsArtBody draws the horde; this, the egg
+function fsArtEgg(e, ea) {
+  const wob = e.fsHatchT < 1.2 ? Math.sin(uiTime * 30) * 0.25 : 0;
+  ctx.save(); ctx.globalAlpha = ea; ctx.translate(e.x, e.y); ctx.rotate(wob);
+  const gold = e.fsHatch === 'gosling';
+  ctx.fillStyle = gold ? '#fde047' : '#f8fafc'; ctx.strokeStyle = gold ? '#a16207' : '#94a3b8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, 0, e.r * 0.8, e.r, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  if (e.fsHatchT < 1.6) { ctx.beginPath(); ctx.moveTo(-e.r * 0.6, 0); ctx.lineTo(-e.r * 0.2, -3); ctx.lineTo(e.r * 0.1, 3); ctx.lineTo(e.r * 0.6, -2); ctx.stroke(); }
+  if (gold) { ctx.globalCompositeOperation = 'lighter'; drawGlow(0, 0, e.r * 2, '#fde047', 0.25); }
+  ctx.restore();
+  return true;
+}
+
+/* What a boss set on the floor: its tell (filling, u from 0 to 1), then live. */
+function fsArtHaz(h) {
+  const tell = h.t < h.tell, u = h.tell > 0 ? clamp(h.t / h.tell, 0, 1) : 1;
+  const col = h.col || FS_COL;
+  ctx.save();
+  switch (h.k) {
+    case 'blast': {
+      if (tell) {
+        ctx.fillStyle = rgba(h.art === 'pear' ? '#365314' : '#020617', 0.18 + 0.3 * u);
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r * (h.art === 'dive' ? 1 : 0.4 + 0.6 * u), 0, TAU); ctx.fill();
+        ctx.strokeStyle = rgba(col, 0.35 + 0.5 * u); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r * u, 0, TAU); ctx.stroke();
+        if (h.art === 'pear') { ctx.fillStyle = '#bef264'; ctx.beginPath(); ctx.arc(h.x, h.y - (1 - u) * 260, 9, 0, TAU); ctx.fill(); }
+        if (h.n) { ctx.fillStyle = rgba(col, 0.8); ctx.font = '800 15px Barlow, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(h.n), h.x, h.y + 5); }
+      } else { ctx.globalCompositeOperation = 'lighter'; drawGlow(h.x, h.y, h.r * 1.3, col, 0.7); }
+      break;
+    }
+    case 'cone': {
+      ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.arc(h.x, h.y, h.reach, h.ang - h.half, h.ang + h.half); ctx.closePath();
+      ctx.fillStyle = rgba(col, tell ? 0.06 + 0.16 * u : 0.42); ctx.fill();
+      ctx.strokeStyle = rgba(col, tell ? 0.4 + 0.4 * u : 0.9); ctx.lineWidth = 2; ctx.stroke();
+      break;
+    }
+    case 'line': case 'ridge': case 'tether': {
+      const live = !tell;
+      if (h.art === 'crack') {
+        ctx.strokeStyle = rgba('#e0f2fe', live ? 0.95 : 0.3 + 0.6 * u); ctx.lineWidth = live ? h.w * 1.4 : 2;
+        ctx.beginPath();
+        const n = 9;
+        for (let i = 0; i <= n * u + (live ? n : 0) && i <= n; i++) {
+          const x = lerp(h.x0, h.x1, i / n) + (i % 2 ? 7 : -7), y = lerp(h.y0, h.y1, i / n) + (i % 2 ? -5 : 5);
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
+      } else if (h.k === 'ridge') {
+        ctx.lineCap = 'round';
+        if (tell) { ctx.strokeStyle = rgba('#f5f5f4', 0.25 + 0.5 * u); ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+                    ctx.beginPath(); ctx.moveTo(h.x0, h.y0); ctx.lineTo(lerp(h.x0, h.x1, u), lerp(h.y0, h.y1, u)); ctx.stroke(); ctx.setLineDash([]); }
+        else { const fade = clamp((h.tell + h.live - h.t) / 1.2, 0, 1);
+               ctx.strokeStyle = rgba('#e2e8f0', 0.85 * fade); ctx.lineWidth = h.w * 2;
+               ctx.beginPath(); ctx.moveTo(h.x0, h.y0); ctx.lineTo(h.x1, h.y1); ctx.stroke();
+               ctx.strokeStyle = rgba('#ffffff', 0.7 * fade); ctx.lineWidth = 3;
+               ctx.beginPath(); ctx.moveTo(h.x0, h.y0); ctx.lineTo(h.x1, h.y1); ctx.stroke(); }
+      } else {
+        ctx.strokeStyle = rgba(col, live ? (h.art === 'path' ? 0 : 0.9) : 0.2 + 0.5 * u);
+        ctx.lineWidth = live ? Math.max(3, h.w * 0.8) : 2;
+        if (tell || h.art === 'tether') ctx.setLineDash(h.art === 'tether' ? [] : [12, 8]);
+        ctx.beginPath(); ctx.moveTo(h.x0, h.y0); ctx.lineTo(h.x1, h.y1); ctx.stroke(); ctx.setLineDash([]);
+        if (h.art === 'tether' && live) { ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = rgba(col, 0.25); ctx.lineWidth = h.w * 3; ctx.beginPath(); ctx.moveTo(h.x0, h.y0); ctx.lineTo(h.x1, h.y1); ctx.stroke(); }
+      }
+      break;
+    }
+    case 'patch': {
+      ctx.fillStyle = rgba('#0369a1', 0.3 * clamp((h.tell + h.live - h.t) / 1, 0, 1));
+      ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r, h.r * 0.75, 0, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'ring': case 'shock': {
+      const r = tell && h.k === 'shock' ? h.r0 : fsHazR(h);
+      const a0 = (h.gap || 0) + (h.gapW || 0) / 2, a1 = (h.gap || 0) - (h.gapW || 0) / 2 + TAU;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgba(col, tell ? 0.15 + 0.3 * u : 0.3); ctx.lineWidth = h.w * 2.2;
+      ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(1, r), a0, a1); ctx.stroke();
+      ctx.strokeStyle = rgba(col, tell ? 0.4 : 0.95); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(1, r), a0, a1); ctx.stroke();
+      break;
+    }
+    case 'sweep': {
+      const s = fsSweepAt(h);
+      ctx.strokeStyle = rgba(col, tell ? 0.2 + 0.4 * u : 0.9); ctx.lineWidth = tell ? 2 : h.width * 1.4;
+      ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1); ctx.stroke();
+      break;
+    }
+  }
+  ctx.restore();
+}
+// a round of THE TWELVE (drawEBullets): a feather, a coo, a drop of milk, a snowflake, a note
+function fsArtShot(b) {
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  const a = Math.atan2(b.vy, b.vx), k = b.fsKind;
+  ctx.rotate(k === 'snowflake' ? (b.spin || 0) + uiTime * 3 : a);
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(0, 0, b.r * 2.4, b.col, 0.35);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = b.col; ctx.lineWidth = 1.5;
+  if (k === 'feather') { ctx.beginPath(); ctx.ellipse(0, 0, b.r * 1.8, b.r * 0.6, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+  else if (k === 'snowflake') { ctx.beginPath(); for (let i = 0; i < 6; i++) { const q = i * TAU / 6; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(q) * b.r * 1.5, Math.sin(q) * b.r * 1.5); } ctx.stroke(); }
+  else if (k === 'note') { ctx.beginPath(); ctx.arc(0, 0, b.r * 0.8, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(b.r * 0.7, 0); ctx.lineTo(b.r * 0.7, -b.r * 2.2); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+// THE SWANS' floor: the lake, frozen over
+function fsArtLake(t) {
+  ctx.save();
+  const c = fsCentre();
+  ctx.fillStyle = 'rgba(56,189,248,0.07)';
+  ctx.fillRect(arena.x0, arena.y0, arena.x1 - arena.x0, arena.y1 - arena.y0);
+  ctx.strokeStyle = 'rgba(224,242,254,0.06)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 24; i++) {
+    const x = c.x + (hlHash(i + 600) - 0.5) * (arena.x1 - arena.x0), y = c.y + (hlHash(i + 640) - 0.5) * (arena.y1 - arena.y0);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (hlHash(i + 680) - 0.5) * 300, y + (hlHash(i + 720) - 0.5) * 200); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* THE HAUL, drawn: a present on the floor, the line, the chimney, and the
+   line's worth on the HUD (screen space) with a pointer to the chimney. */
+function fsArtGift(d) {
+  const kindling = Haul.cargo === 'kindling';
+  ctx.save();
+  ctx.translate(d.x, d.y);
+  ctx.rotate(Math.sin(d.t * 2) * 0.12);
+  ctx.globalAlpha = d.loose ? 0.55 + 0.45 * Math.abs(Math.sin(d.t * 8)) : 1;
+  fsArtCargo(kindling, 1);
+  ctx.restore();
+}
+function fsArtCargo(kindling, s) {
+  if (kindling) {
+    ctx.strokeStyle = '#92400e'; ctx.lineWidth = 3.4 * s; ctx.lineCap = 'round';
+    for (const o of [-4, 0, 4]) { ctx.beginPath(); ctx.moveTo(-8 * s, o * s); ctx.lineTo(8 * s, o * s - 2 * s); ctx.stroke(); }
+    ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(0, -7 * s); ctx.lineTo(0, 7 * s); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#b91c1c'; ctx.fillRect(-8 * s, -7 * s, 16 * s, 14 * s);
+    ctx.fillStyle = '#fde68a'; ctx.fillRect(-1.6 * s, -7 * s, 3.2 * s, 14 * s); ctx.fillRect(-8 * s, -1.6 * s, 16 * s, 3.2 * s);
+    ctx.beginPath(); ctx.ellipse(-4 * s, -9 * s, 4 * s, 2.4 * s, -0.5, 0, TAU); ctx.ellipse(4 * s, -9 * s, 4 * s, 2.4 * s, 0.5, 0, TAU); ctx.fill();
+  }
+}
+function fsArtLine(L, t) {
+  if (!L.length) return;
+  const kindling = Haul.cargo === 'kindling';
+  ctx.save();
+  ctx.strokeStyle = rgba('#fde68a', 0.35); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(P.x, P.y);
+  for (const s of L) ctx.lineTo(s.x, s.y);
+  ctx.stroke();
+  for (let i = L.length - 1; i >= 0; i--) {
+    const s = L[i];
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.sin(t * 3 + i * 0.7) * 0.2);
+    fsArtCargo(kindling, 0.85);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function fsArtChimney(C, t, warn) {
+  const kindling = Haul.cargo === 'kindling', on = Haul.line.length > 0 && !C.done;
+  ctx.save();
+  ctx.translate(C.x, C.y);
+  ctx.globalAlpha = warn ? 0.5 + 0.5 * Math.abs(Math.sin(t * 9)) : 1;
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(0, 0, HAUL.chimR * 2.2, kindling ? '#fb923c' : '#fde68a', on ? 0.5 : 0.2);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.strokeStyle = rgba(kindling ? '#fb923c' : '#fde68a', on ? 0.9 : 0.4); ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -t * 20;
+  ctx.beginPath(); ctx.arc(0, 0, HAUL.chimR, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  if (kindling) {                            // a fire, waiting for wood
+    ctx.fillStyle = '#7c2d12'; ctx.fillRect(-20, 8, 40, 8);
+    for (let i = 0; i < 3; i++) { const f = 0.8 + 0.2 * Math.sin(t * 10 + i * 2); ctx.fillStyle = ['#f97316', '#fbbf24', '#fde68a'][i];
+      ctx.beginPath(); ctx.moveTo(-14 + i * 4, 8); ctx.quadraticCurveTo(-4 + i * 4, -26 * f + i * 6, 6 + i * 2, 8); ctx.fill(); }
+  } else {                                   // the Legion's tree
+    for (let i = 0; i < 3; i++) { const w = 26 - i * 7, y0 = 14 - i * 14; ctx.fillStyle = 'rgba(22,101,52,0.9)';
+      ctx.beginPath(); ctx.moveTo(-w, y0); ctx.lineTo(0, y0 - 24); ctx.lineTo(w, y0); ctx.fill(); }
+    ctx.fillStyle = '#fde68a'; poly(0, -34, 6, 5, t); ctx.fill();
+  }
+  ctx.restore();
+}
+// screen space, over the HUD: the line's worth, and where the chimney is
+function fsArtHaulHud(t) {
+  const n = Haul.line.length, kindling = Haul.cargo === 'kindling';
+  const z = camZoom, C = Haul.chim;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const each = Math.round((HAUL.base + HAUL.per * n) * (1 + wave * 0.05));
+  ctx.font = "800 20px 'JetBrains Mono', ui-monospace, monospace";
+  ctx.fillStyle = n ? '#fde68a' : '#64748b';
+  ctx.fillText(n + '  ×  ' + each, W / 2, H - 58);
+  ctx.font = '700 10px Barlow, system-ui, sans-serif'; ctx.letterSpacing = '0.18em';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText((kindling ? 'KINDLING' : 'PRESENTS') + ' IN THE LINE   ·   DELIVERED ' + Haul.banked.toLocaleString(), W / 2, H - 40);
+  if (C && !C.done) {                        // the chimney, off the screen: a pointer at the edge
+    const sx = (C.x - cam.x) * z + W / 2 + cam.sx, sy = (C.y - cam.y) * z + H / 2 + cam.sy;
+    const m = 34;
+    if (sx < m || sx > W - m || sy < m || sy > H - m) {
+      const a = Math.atan2(sy - H / 2, sx - W / 2);
+      const k = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(Math.cos(a))), (H / 2 - m) / Math.max(1e-3, Math.abs(Math.sin(a))));
+      const px = W / 2 + Math.cos(a) * k, py = H / 2 + Math.sin(a) * k;
+      ctx.translate(px, py); ctx.rotate(a);
+      ctx.fillStyle = rgba(kindling ? '#fb923c' : '#fde68a', n ? 0.95 : 0.5);
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-4, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -101935,7 +103707,7 @@ const SNAP_LOCAL = new Set([
   'codexLiveOn',                          // the codex drawing a stand-in body (codexLiveDraw)
 ]);
 // objects the run writes into that do not start out empty
-const SNAP_OBJS = ['RUN', 'runView', 'Chal', 'Rush', 'Daily', 'arena', 'con', 'VRA', 'VRI', 'RC',
+const SNAP_OBJS = ['RUN', 'runView', 'Chal', 'Rush', 'FsRun', 'Haul', 'Daily', 'arena', 'con', 'VRA', 'VRI', 'RC',
                    'rsSIM', 'rsSpark', 'rsBlow', 'rsPlume', 'rsCam', 'HL', 'Vigil', 'vig', 'hubState', 'hub', 'hubTut'];
 // and containers that are this machine's own
 const SNAP_LOCAL_OBJS = new Set(['cam', 'mouse', 'keys', 'touchUI', 'inputQueue', 'partPool', 'fxSamples', '_matCache', 'Save', 'Board',
@@ -104798,6 +106570,7 @@ function stAfter(dt) {
    What a move sets going and comes back to (a fist on its way down, a pane in
    the air, a ghost's second pass) is K.later, played out by stLaterTick. */
 const ST_KIT = {
+  ...FS_BOSS_KITS,                       // THE TWELVE DAYS' bosses and the golden egg (THE FIRST SNOW)
   // SHARD: runs straight at you and does nothing else. A dart at the aim; its body lands on the way
   grunt: { body: 1, fire(s, K, A) { stLunge(A.ang, 700, 0.16, 1.3, 0.8); return 0.45; } },
   // HULK: slow, heavy, and it throws you when it arrives
@@ -105152,6 +106925,7 @@ function stLaterTick(s, K, dt) {
     K.later.splice(i, 1);
     const x = L.x !== undefined ? L.x : P.x, y = L.y !== undefined ? L.y : P.y;
     if (L.k === 'thud') stShock(s, x, y, L.r, L.m, L.kb);
+    else if (L.k === 'fs') fsKitLater(s, L, x, y);           // THE TWELVE DAYS' shapes (FS_BOSS_KITS)
     else if (L.k === 'throw') {               // a POLTERGEIST's thing, thrown at wherever the aim is now
       const A = stAimAt(P);
       const b = eshoot(s, A.ang, POLT_SPD, s.dmg * L.m, 14);
@@ -106275,6 +108049,7 @@ function chalEnd(won) {
                 sector: stage.name, loop: loopNum, isRecord: false,
                 chal: c, chalWon: won, reward: Chal.reward };
   if (c.snow) { lastStats.snow = true; snowFinish(won); }   // THE TWELVE DAYS, held to its end
+  if (c.haul) { lastStats.haul = true; haulFinish(); }        // THE HAUL never ends but in a death; should it, the same
   state = 'dead';
   uiArm = DEAD_ARM;
   runSaveClear();
@@ -106963,7 +108738,7 @@ function drawChalHud() {
   const timed = c.m.time && !Chal.won;
   const w = 190, cardH = timed ? 54 : 38, x = 16, y = hudBotY - cardH;
   hudBotY = y - 8;
-  const col = c.rush ? RUSH_COL : c.snow ? FS_COL : c.daily ? (c.accent || CHAL_GOLD)
+  const col = c.rush ? RUSH_COL : c.snow || c.haul ? FS_COL : c.daily ? (c.accent || CHAL_GOLD)
             : Chal.won ? '#6ee7b7' : CHAL_GOLD;
   ctx.save();
   ctx.textBaseline = 'middle';
@@ -106979,18 +108754,18 @@ function drawChalHud() {
   ctx.letterSpacing = '0.14em';
   ctx.font = "700 8.5px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = rgba(col, 0.75);
-  ctx.fillText(c.rush ? rushChipLabel() : c.snow ? 'THE TWELVE DAYS' : c.daily ? (Chal.on.dailyRanked ? 'DAILY' : 'DAILY  \u00b7  PRACTICE')
+  ctx.fillText(c.rush ? rushChipLabel() : c.snow ? 'THE TWELVE DAYS' : c.haul ? 'THE HAUL' : c.daily ? (Chal.on.dailyRanked ? 'DAILY' : 'DAILY  \u00b7  PRACTICE')
                        : Chal.won ? 'CLEARED' : 'CHALLENGE', x + 12, y + 11);
   ctx.restore();
   // a rush names the boss it is on; everything else names its sheet
-  const title = c.rush ? rushChipTitle() : c.snow ? snowChipTitle() : c.n;
+  const title = c.rush ? rushChipTitle() : c.snow ? snowChipTitle() : c.haul ? haulChipTitle() : c.n;
   fitFont(title, w - 24, '700', 11.5, "'Chakra Petch', Barlow, system-ui, sans-serif", 8);
   ctx.fillStyle = col;
   ctx.fillText(title, x + 12, y + 25);
   if (!Chal.won) {
     /* A daily names no boss — there is nothing to kill that ends it. What
        belongs here instead is the thing you would want to be sure of. */
-    const goal = c.rush ? rushChipGoal() : c.snow ? snowChipGoal()
+    const goal = c.rush ? rushChipGoal() : c.snow ? snowChipGoal() : c.haul ? haulChipGoal()
                : c.daily ? (c.d || 'RANKED RUN') : c.hl ? hlChipGoal() : 'KILL  ' + chalGoalName(c);
     fitFont(goal, w - 24, '600', 9, "Barlow, 'Segoe UI', system-ui, sans-serif", 7);
     ctx.fillStyle = '#64748b';

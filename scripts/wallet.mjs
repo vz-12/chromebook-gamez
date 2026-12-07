@@ -17,7 +17,7 @@
    ========================================================================= */
 import { makeD1 } from './lib/d1-sqlite.mjs';
 import { pay, walletOf } from '../src/wallet.js';
-import { SNOW, snowVerdicts, snowPlausible } from '../src/snow.js';
+import { SNOW, snowVerdicts, haulPlausible } from '../src/snow.js';
 
 const worker = (await import('../src/index.js')).default;
 const DB = makeD1();
@@ -68,7 +68,7 @@ const today = new Date().toISOString().slice(0, 10);
 const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const side = (d, s, name) => d.call('POST', '/api/snow', { event: ID, pid: d.pid, op: 'side', side: s, name: name || 'P' + d.pid.slice(-3) });
 const run = (d, over = {}) => d.call('POST', '/api/snow', Object.assign(
-  { event: ID, pid: d.pid, op: 'run', score: 5000, wave: 6, kills: 60, time: 240, name: 'P' + d.pid.slice(-3) }, over));
+  { event: ID, pid: d.pid, op: 'run', mode: 'haul', score: 5000, wave: 6, kills: 60, time: 240, presents: 60, longest: 30, name: 'P' + d.pid.slice(-3) }, over));
 const look = d => d.call('GET', '/api/snow?event=' + ID + '&pid=' + d.pid);
 const purse = d => d.call('GET', '/api/wallet?pid=' + d.pid);
 
@@ -157,7 +157,7 @@ section('a run');
   await side(d, 'thaw', 'FIRESTARTER');
   ok((await run(d, { score: 9e8 })).status === 422, 'implausible: 422');
   ok((await run(d, { time: 5 })).status === 422, 'too short to be a run: 422');
-  ok((await run(d, { wave: 13 })).status === 400, 'past day twelve: 400');
+  ok((await run(d, { mode: 'days', wave: 13, cleared: 12 })).status === 400, 'THE TWELVE DAYS past day twelve: 400');
   const short = await run(d, { score: 800, time: 40 });
   ok(short.status === 200 && short.d.filed && short.d.paid === 0, 'filed, but too short for the run prize', short.d);
   const r = await run(d, { score: 5000 });
@@ -169,7 +169,7 @@ section('a run');
   ok(r3.d.mine.today === 7000, 'a better one replaces it');
   ok(one('SELECT COUNT(*) AS n FROM snow_run WHERE pid = ?', d.pid).n === 1, 'one row a day');
   ok((await purse(d)).d.balance === EV.pay.run, 'the wallet shows it');
-  ok(snowPlausible({ score: 5000, wave: 6, kills: 60, time: 240 }) && !snowPlausible({ score: 5e6, wave: 2, kills: 3, time: 60 }),
+  ok(haulPlausible({ score: 5000, wave: 6, kills: 60, time: 240, presents: 40, longest: 20 }) && !haulPlausible({ score: 5e6, wave: 2, kills: 3, time: 60, presents: 5, longest: 5 }),
      'the ceiling');
   // an account's two devices: one run prize between them
   const c1 = await signUp('runner_c'), c2 = await signIn('runner_c');

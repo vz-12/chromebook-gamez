@@ -8,13 +8,19 @@
    (src/packs.js) or VOID CREDITS (src/wallet.js). Finite and named, never
    generic; a set's quests open by date.
 
-   ABOUT FIVE RUNS EACH (the user's word). The targets below are first
-   estimates of what an ordinary run does: a run held to day four, about 36
-   bodies, 6 prowlers, 3 or 4 stalkers, 12 puffs, 7,000 score; the wolf opens
-   about 4 presents a run. They live here, on the server, so they can be
-   tuned without shipping the game: every run filed is logged with what it
-   did (quest_log), and questAverages() says how many runs each quest really
-   takes.
+   THE FIRST SNOW's all point at THE TWELVE DAYS, its story (the user, 5 Dec:
+   "the main story quest could be what all the quests target"): a boss a
+   day, each day opening on its date (TWELVE, below). THE HAUL, its main
+   mode, counts for the sides and for no quest.
+
+   ABOUT FIVE RUNS EACH (the user's word), the twelfth day's aside. The
+   targets are first estimates of what an ordinary run does: in the first
+   week a run holds two or three of the four days open, one of them without
+   a hit, and fells both doves together about every other time; later, a
+   run that reaches THE GOOSE shoots about five of her eggs. They live here,
+   on the server, so they can be tuned without shipping the game: every run
+   filed is logged with what it did (quest_log), and questAverages() says how
+   many runs each quest really takes.
 
    PROGRESS is kept per pid, and an account adds up every pid it has played
    on, like the wallet: the same player on three devices fills one bar. A
@@ -27,38 +33,48 @@
 import { givePack } from './packs.js';
 import { pay, isPid } from './wallet.js';
 
-/* What a run can report, and how much of each it counts. A report is the
-   run as filed (src/snow.js checks it): time, score, kills, the days it
-   cleared, and a tally of what it felled and opened. */
+/* THE TWELVE DAYS: each day's boss, and the day it opens (UTC). The game
+   has the same table (index.html, FS_DAYS); a run that held more days than
+   are open is refused (src/snow.js). */
+export const TWELVE = [
+  ['fs_partridge', '2026-12-07'], ['fs_doves', '2026-12-07'], ['fs_hens', '2026-12-07'], ['fs_callers', '2026-12-07'],
+  ['fs_rings', '2026-12-14'], ['fs_goose', '2026-12-14'], ['fs_swans', '2026-12-14'], ['fs_maids', '2026-12-14'],
+  ['fs_dancers', '2026-12-21'], ['fs_lords', '2026-12-21'], ['fs_piper', '2026-12-21'],
+  ['fs_giant', '2026-12-25']
+].map(([boss, opens]) => ({ boss, opens }));
+const anyDay = () => !!(typeof process !== 'undefined' && process.env && (process.env.QUEST_ANYTIME || process.env.SNOW_ANYTIME));
+export const daysOpen = today => { if (anyDay()) return TWELVE.length; let n = 0; while (n < TWELVE.length && today >= TWELVE[n].opens) n++; return n; };
+
+/* What a run of THE TWELVE DAYS can report, and how much of each it counts.
+   A report is the run as filed (src/snow.js checks it): time, score, the
+   days it held, and a tally of what it did. */
 export const QUEST_METRICS = {
-  runs:       r => (r.time >= 60 ? 1 : 0),         // a run of a minute or more
-  days:       r => r.cleared,                      // days held to their end
-  kills:      r => r.kills,
-  score:      r => r.score,
-  'k:puff':    r => r.tally.puff,
-  'k:leaper':  r => r.tally.leaper,
-  'k:prowler': r => r.tally.prowler,
-  'k:crawler': r => r.tally.crawler,
-  'k:mauler':  r => r.tally.mauler,
-  'k:stalker': r => r.tally.stalker,
-  presents:   r => r.tally.presents                // opened as WOLF IN STITCHES
+  runs:     r => (r.time >= 60 ? 1 : 0),         // a run of a minute or more
+  days:     r => r.cleared,                      // days held to their end
+  score:    r => r.score,
+  clean:    r => r.tally.clean,                  // days held without a hit
+  eggs:     r => r.tally.eggs,                   // THE GOOSE's golden eggs, shot before they hatched
+  together: r => r.tally.together,               // both doves felled within five seconds of each other
+  shapes:   r => r.tally.shapes,                 // shapes the wolf knew at the end
 };
-export const TALLY_KEYS = ['puff', 'leaper', 'prowler', 'crawler', 'mauler', 'stalker', 'presents'];
+for (const D of TWELVE) QUEST_METRICS['f:' + D.boss] = r => Number(r.tally.felled && r.tally.felled[D.boss]) || 0;   // a boss felled
+export const TALLY_KEYS = ['clean', 'eggs', 'together', 'presents', 'shapes'];
 
 const CEL = { pack: 'celebration-y1' };
 export const QUEST_SETS = {
   'first-snow-2026': [
-    // the first week
-    { id: 'first-night',   n: 'THE FIRST NIGHT',        d: 'Fly THE TWELVE DAYS five times, a minute or more each.', m: 'runs',      target: 5,     opens: '2026-12-07', pay: CEL },
-    { id: 'partridges',    n: 'A PARTRIDGE, EVERY DAY', d: 'Fell 18 STALKERS.',                                       m: 'k:stalker', target: 18,    opens: '2026-12-07', pay: CEL },
-    { id: 'two-by-two',    n: 'TWO BY TWO',             d: 'Fell 30 PROWLERS.',                                       m: 'k:prowler', target: 30,    opens: '2026-12-07', pay: CEL },
-    // the second
-    { id: 'snowballing',   n: 'SNOWBALLING',            d: 'Fell 60 PUFFS.',                                          m: 'k:puff',    target: 60,    opens: '2026-12-14', pay: CEL },
-    { id: 'long-nights',   n: 'THE LONG NIGHTS',        d: 'Hold 20 days of THE TWELVE DAYS in all.',                 m: 'days',      target: 20,    opens: '2026-12-14', pay: CEL },
-    { id: 'wrapped',       n: 'WRAPPED',                d: 'As WOLF IN STITCHES, open 20 presents.',                  m: 'presents',  target: 20,    opens: '2026-12-14', pay: CEL },
-    // the third
-    { id: 'for-the-side',  n: 'FOR THE SIDE',           d: 'Win 35,000 score for your side.',                         m: 'score',     target: 35000, opens: '2026-12-21', pay: CEL },
-    { id: 'lords-leaping', n: 'LORDS A-LEAPING',        d: 'Fell 40 LEAPERS.',                                        m: 'k:leaper',  target: 40,    opens: '2026-12-21', pay: CEL }
+    // the first week: days one to four
+    { id: 'first-night',   n: 'THE FIRST NIGHT',   d: 'Fly THE TWELVE DAYS five times, a minute or more each.',     m: 'runs',       target: 5,     opens: '2026-12-07', pay: CEL },
+    { id: 'two-by-two',    n: 'TWO BY TWO',        d: 'Fell both DOVES within five seconds of each other, 3 times.', m: 'together',   target: 3,     opens: '2026-12-07', pay: CEL },
+    { id: 'long-nights',   n: 'THE LONG NIGHTS',   d: 'Hold 12 days of THE TWELVE DAYS in all.',                    m: 'days',       target: 12,    opens: '2026-12-07', pay: CEL },
+    // the second: days five to eight
+    { id: 'not-a-scratch', n: 'NOT A SCRATCH',     d: 'Hold 5 days without being hit.',                             m: 'clean',      target: 5,     opens: '2026-12-14', pay: CEL },
+    { id: 'golden-eggs',   n: 'GOLDEN EGGS',       d: 'Shoot 25 of THE GOOSE\'s golden eggs before they hatch.',    m: 'eggs',       target: 25,    opens: '2026-12-14', pay: CEL },
+    // the third: days nine to eleven
+    { id: 'lords-leaping', n: 'LORDS A-LEAPING',   d: 'Fell THE LORDS.',                                            m: 'f:fs_lords', target: 1,     opens: '2026-12-21', pay: CEL },
+    { id: 'the-story',     n: 'THE STORY SO FAR',  d: 'Score 200,000 in THE TWELVE DAYS in all.',                   m: 'score',      target: 200000, opens: '2026-12-21', pay: CEL },
+    // Christmas Day: the twelfth
+    { id: 'twelfth-day',   n: 'THE TWELFTH DAY',   d: 'Fell THE GIANT.',                                            m: 'f:fs_giant', target: 1,     opens: '2026-12-25', pay: CEL, once: true }
   ]
 };
 
