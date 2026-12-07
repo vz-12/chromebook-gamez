@@ -89635,8 +89635,11 @@ function drawMenuDaily() {
    DRAWN by ship-art.js (the pack kit's art file, fetched only while a ship
    look is worn or CUSTOMIZE is open), from drawPlayer: the trail under
    everything, the paint over the hull's fill (never while it flashes hurt or
-   phases: those have to read), the decals over the detail. Only on your own
-   ship: the other player in co-op flies stock (their picks are not sent yet).
+   phases: those have to read), the decals over the detail.
+   THE OTHER PLAYER (co-op, PvP): the hello carries what this machine's pilots
+   wear and own (wire), the other machine keeps it beside their award skin
+   (MP.peerSkin.look, cleaned), and their pilot is drawn in it (worn: pilotSkin
+   says whose ship is being drawn). Drawing only, like their award skin.
 
    GENERATED parts: SHIP_ART_VER and SHIP_GLOW are written by the pack kit
    (C:/voidrunner-xmas/packs/game/build.py <repo>), which lifts this block from
@@ -89710,6 +89713,41 @@ const ShipLook = {
     if (!p.shipLook || typeof p.shipLook !== 'object' || Array.isArray(p.shipLook)) p.shipLook = {};
     return p.shipLook;
   },
+  /* what the ship being drawn wears of `kind`: this machine's own pilot's pick,
+     or the other player's as their hello sent it (pilotSkin, set while their
+     pilot is drawn; CUSTOMIZE's award thumbnails set one with no looks) */
+  worn(hull, kind) {
+    if (!pilotSkin) return ShipLook.pick(hull, kind);
+    const h = pilotSkin.look && pilotSkin.look[hull], id = h && h[kind];
+    if (!id) return '';
+    if (!ShipLook.ready()) return kind === 'skin' && ShipLook.hasGlow(id) ? id : '';
+    const it = SHIP_ART.item(id);
+    return it && it.kind === kind ? id : '';
+  },
+  hasGlow: id => Object.prototype.hasOwnProperty.call(SHIP_GLOW, id),
+  // for the hello: what each pilot here wears, of what this account owns
+  wire() {
+    const d = Save.profile && Save.profile.shipLook, out = {};
+    if (d && typeof d === 'object') for (const h of Object.keys(d)) {
+      const o = {};
+      for (const k of SHIP_KINDS) { const id = ShipLook.pick(h, k); if (id) o[k] = id; }
+      if (Object.keys(o).length) out[h] = o;
+    }
+    return out;
+  },
+  // and the other side's, as it came: known pilots, ids of the right shape, nothing else
+  clean(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    for (const c of CHARS) {
+      const s = Object.prototype.hasOwnProperty.call(v, c.id) ? v[c.id] : null;
+      if (!s || typeof s !== 'object') continue;
+      const o = {};
+      for (const k of SHIP_KINDS) if (typeof s[k] === 'string' && /^[a-z0-9-]{1,40}$/.test(s[k])) o[k] = s[k];
+      if (Object.keys(o).length) out[c.id] = o;
+    }
+    return out;
+  },
   // what `hull` wears of `kind`, if the account still owns it
   pick(hull, kind) {
     const d = Save.profile && Save.profile.shipLook, h = d && d[hull];
@@ -89742,9 +89780,9 @@ const ShipLook = {
     for (const h in d) if (d[h] && typeof d[h] === 'object') d[h].skin = '';
   },
   col(k) {
-    if (k !== 'player' || pilotSkin) return null;
-    const id = ShipLook.pick(CHAR().id, 'skin');
-    return (id && SHIP_GLOW[id]) || null;
+    if (k !== 'player') return null;
+    const id = ShipLook.worn(CHAR().id, 'skin');
+    return (id && ShipLook.hasGlow(id) && SHIP_GLOW[id]) || null;
   },
   // the menu, each frame: the art in time for whatever is worn, and the list once signed in
   tick() {
@@ -89758,8 +89796,8 @@ const ShipLook = {
      flames take the trail's colours for the length of it, and THE WOLF's cloth
      goes on STITCHES. */
   begin() {
-    if (ShipLook.depth || pilotSkin || !ShipLook.ready() || !P) return false;
-    const h = P.charId, tr = ShipLook.pick(h, 'trail'), sk = ShipLook.pick(h, 'skin');
+    if (ShipLook.depth || !ShipLook.ready() || !P) return false;
+    const h = P.charId, tr = ShipLook.worn(h, 'trail'), sk = ShipLook.worn(h, 'skin');
     const ski = sk ? SHIP_ART.item(sk) : null;
     const wolf = !!(ski && ski.season === 'wolf' && P.weapon === 'body');
     if (!tr && !wolf) return false;
@@ -89788,15 +89826,15 @@ const ShipLook = {
   },
   // a worn skin's paint: over the hull's fill, under its detail (`tint`: over THE VAGRANT's kit, as colour)
   paint(phasing, tint) {
-    if (pilotSkin || !ShipLook.ready() || phasing || P.hurtFlash > 0) return;
-    const id = ShipLook.pick(P.charId, 'skin');
+    if (!ShipLook.ready() || phasing || P.hurtFlash > 0) return;
+    const id = ShipLook.worn(P.charId, 'skin');
     if (id) try { SHIP_ART.paint(id, tint, COL.player); } catch (e) {}
   },
   // and the decals: a wing look's, and a skin's own (THE GIANT'S EYES)
   over() {
-    if (pilotSkin || !ShipLook.ready()) return;
+    if (!ShipLook.ready()) return;
     for (const k of ['skin', 'wing']) {
-      const id = ShipLook.pick(P.charId, k);
+      const id = ShipLook.worn(P.charId, k);
       if (id) try { SHIP_ART.over(id); } catch (e) {}
     }
   },
@@ -106119,7 +106157,7 @@ function coopSayMine(mineText, mineCol, otherText, otherCol, dur) {
 // this player's skin, for the other machine to draw this pilot in
 function skinHello() {
   const s = equippedSpecial();
-  return { skin: (Save.profile && Save.profile.skin) || {}, equip: s ? s.id : '' };
+  return { skin: (Save.profile && Save.profile.skin) || {}, equip: s ? s.id : '', look: ShipLook.wire() };   // SHIP LOOKS: what each pilot wears
 }
 // the other player, by name
 const coopThem = () => (MP.peerName || (MP.role === 'host' ? 'WINGMAN' : 'THE HOST')).toUpperCase();
@@ -106239,7 +106277,8 @@ function mpOnEvent(m) {
       MP.peerName = String(m.name || '').slice(0, 14) || 'WINGMAN';
       MP.peerChar = mpPeerChar(m.cid, m.char);
       MP.peerAwake = !!m.awake;
-      MP.peerSkin = { doc: skinClean(m.skin), equip: String(m.equip || '').slice(0, 40) };   // how to draw their pilot
+      MP.peerSkin = { doc: skinClean(m.skin), equip: String(m.equip || '').slice(0, 40), look: ShipLook.clean(m.look) };   // how to draw their pilot
+      if (Object.keys(MP.peerSkin.look).length) ShipLook.ensureArt();   // SHIP LOOKS: their pack looks, drawn
       if (PVP) PVP.peerHello(m.pvp);     // PvP mode: the other player's account, for their cards
       MP.ready = mpOutsideReady(m);      // and an outside pilot on either side run on both (OUTSIDE PILOTS)
       break;
