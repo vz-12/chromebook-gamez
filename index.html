@@ -90199,10 +90199,20 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
 #nm .ophint{position:absolute;left:0;right:0;bottom:34px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;letter-spacing:.18em;color:#cbd5e1}
 #nm .cards{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
 #nm .crow{display:flex;gap:30px;perspective:1600px}
-#nm .card{position:relative;width:250px;height:375px}
-#nm .card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .7s ease}
+#nm .op.cs .dim{background:radial-gradient(ellipse 70% 62% at 50% 46%,#0c1120,#010206 72%)}
+#nm .card{position:relative;width:250px;height:375px;transition:translate .25s ease}
+#nm .card:not(.f):hover,#nm .card:not(.f):focus-visible{translate:0 -10px}
+#nm .card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.35,.5,1)}
 #nm .card .bk,#nm .card .fr{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:10px;overflow:hidden}
-#nm .card .bk{background:#0b1220;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#nm .card .bk{background:radial-gradient(ellipse at 50% 38%,#16213a,#0b1220 62%,#070b15);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#nm .card .bk::before{content:'';position:absolute;inset:12px;border:1px solid var(--pc);border-radius:6px;opacity:.45;
+  background:repeating-linear-gradient(45deg,transparent 0 13px,color-mix(in srgb,var(--pc) 9%,transparent) 13px 14px),repeating-linear-gradient(-45deg,transparent 0 13px,color-mix(in srgb,var(--pc) 9%,transparent) 13px 14px)}
+#nm .card .bk::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.1) 46%,transparent 60%);background-size:260% 100%;animation:nmBackSheen 3.2s ease-in-out infinite}
+#nm .card .bk .em{position:relative;width:58px;height:58px;transform:rotate(45deg);border:2px solid var(--pc);box-shadow:0 0 18px var(--pc),inset 0 0 14px color-mix(in srgb,var(--pc) 40%,transparent);margin-bottom:12px}
+#nm .card .bk .em::after{content:'';position:absolute;inset:14px;background:var(--pc);opacity:.85}
+#nm .card .bk>span{position:relative}
+#nm .card .burst{position:absolute;inset:-30px;pointer-events:none;border-radius:20px;opacity:0}
+#nm .card.f .burst{animation:nmCardBurst .9s .32s ease-out both}
 #nm .card .fr{transform:rotateY(180deg);background:#05070d}
 #nm .card .fr canvas,#nm .card .fr img{width:100%;height:100%;display:block}
 #nm .done{padding:14px 30px;border-radius:3px;font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:16px;letter-spacing:.12em}
@@ -90295,6 +90305,8 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 @keyframes nmZoom{from{transform:translateY(-56px) scale(.76)}to{transform:none}}
 @keyframes nmHint{0%{left:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:92%;opacity:0}}
 @keyframes nmRise{from{transform:translateY(240px) scale(.5);opacity:0}to{transform:none;opacity:1}}
+@keyframes nmBackSheen{0%,55%{background-position:130% 0}100%{background-position:-30% 0}}
+@keyframes nmCardBurst{0%{opacity:0;transform:scale(.86)}25%{opacity:1}100%{opacity:0;transform:scale(1.12)}}
 @keyframes nmShake{0%,100%{transform:none}20%{transform:translate(-6px,3px) rotate(-1.5deg)}40%{transform:translate(6px,-2px) rotate(1.5deg)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-1px)}}
 @keyframes nmSink{to{transform:translateY(70px) scale(.9)}}
 @keyframes nmBeam{from{transform:scaleY(0);opacity:0}30%{opacity:1}to{transform:scaleY(1);opacity:.85}}
@@ -90335,7 +90347,8 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 /* a ship look's card, turned */
 #nm .card .fr .sf{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#0b1220,#05070d)}
 #nm .card .fr .sf img{width:100%;height:62%;object-fit:cover;flex:none}
-#nm .card .fr .sf .t{display:flex;flex-direction:column;gap:6px;padding:14px 16px}
+#nm .card .fr .sf .t{flex:1;display:flex;flex-direction:column;gap:6px;padding:14px 16px}
+#nm .card .fr .sf .t .nw{margin-top:auto;padding-top:8px;border-top:1px solid rgba(148,163,184,.14);font-family:'JetBrains Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.14em;color:#64748b}
 #nm .card .fr .sf .t b{font-family:'Chakra Petch',Barlow,sans-serif;font-size:22px;line-height:1.05;letter-spacing:.04em;color:#f8fafc}
 
 /* THE CALENDAR: the wooden box */
@@ -90603,7 +90616,8 @@ const NM = {
     const rr = NM_RAR[it.r] || NM_RAR.common, c = CHARS.find(x => x.id === it.hull);
     return `<span class="sf"><img src="ship-looks/${nmEsc(it.id)}.webp?v=${SHIP_SHOT_VER}" alt="${nmEsc(it.n)}">` +
       `<span class="t"><span class="lbl" style="color:${rr[1]}">${SHIP_KIND_N[it.kind]}${c ? ' · ' + nmEsc(fsCharName(c)) : ''}</span>` +
-      `<b>${nmEsc(it.n)}</b><span class="lbl" style="color:${rr[1]}">${rr[0]}</span></span></span>`;
+      `<b>${nmEsc(it.n)}</b><span class="lbl" style="color:${rr[1]}">${rr[0]}</span>` +
+      `<span class="nw">NEW · WEAR IT IN CUSTOMIZE</span></span></span>`;
   },
 
   /* -------------------------------------------------------------- render */
@@ -91145,7 +91159,7 @@ const NM = {
       `<div style="position:absolute;left:30px;right:30px;bottom:26px;display:flex;flex-direction:column;gap:10px">` +
       `<div style="display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:4px;background:rgba(5,4,3,.72);border:1px solid rgba(251,191,36,.22);font-size:14px;color:#e2e8f0">` +
       `<span class="lbl" style="font-size:10px">HOW THEY ARE EARNED</span><span>a run of a minute or more in an event <span style="color:#fde68a">· ${FS_EVENT.pay.run}</span></span>` +
-      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a look you already have, from a pack <span style="color:#fde68a">· 15 back</span></span></div>` +
+      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a pack slot with nothing new left to give <span style="color:#fde68a">· ${(Packs.d && Packs.d.refundEach) || 15} back</span></span></div>` +
       `<div style="display:flex;gap:10px"><button class="bigbtn" style="background:#fbbf24;color:#1c1404" data-a="store" data-v="exchange" tabindex="-1">GET MORE ›</button>` +
       `<button class="bigbtn" style="border:1px solid #fbbf24;color:#fde68a" data-a="goPacks" tabindex="-1">SPEND ON PACKS ›</button></div></div></div>` +
       `<button class="tile" data-a="store" data-v="market" tabindex="-1" style="grid-column:span 7;background:#070a12"><img class="bgi" src="${nmImg('cel_pack.webp')}" alt="" style="left:auto;right:30px;width:34%;object-fit:contain;opacity:.5;transform:rotate(4deg)">` +
@@ -91327,7 +91341,16 @@ const NM = {
       }
       case 'packOpen': T.opStart(); return;
       case 'opDone': T.op = null; T.sig = ''; Audio_.select(); return;
-      case 'opFlip': if (T.op && T.op.items) { T.op.flips[+v] = true; const c = T.f.querySelector(`[data-r="card${v}"]`); if (c) c.style.transform = 'rotateY(180deg)'; Audio_.select(); const d = T.f.querySelector('.done'); if (d && T.op.flips.every(Boolean)) d.textContent = 'DONE'; } return;
+      case 'opFlip': if (T.op && T.op.items) {
+        const j = +v, was = T.op.flips[j], it = T.op.items[j];
+        T.op.flips[j] = true;
+        const c = T.f.querySelector(`[data-r="card${v}"]`);
+        if (c) { c.style.transform = 'rotateY(180deg)'; if (c.parentNode) c.parentNode.classList.add('f'); }
+        if (!was && it && (it.r === 'epic' || it.r === 'legendary')) { Audio_.select(); setTimeout(() => Audio_.levelup(), 280); }
+        else if (!was && it && it.r === 'rare') { Audio_.select(); Audio_.tone(660, 0.16, 'triangle', 0.08, 990, 0.25); }
+        else Audio_.select();
+        const d = T.f.querySelector('.done'); if (d && T.op.flips.every(Boolean)) d.textContent = 'DONE';
+      } return;
       // CAREER
       case 'profile':
         if (Account.me) window.open('/leaderboard/#u/' + encodeURIComponent(String(Account.me.name || '').toLowerCase()), '_blank', 'noopener');
@@ -91564,13 +91587,15 @@ const NM = {
     if (o.stage === 'cards') {
       const cards = (o.items || []).map((it, j) => {
         const rc = (NM_RAR[it.r] || NM_RAR.common)[1];
-        return `<button class="card" data-a="opFlip" data-v="${j}" tabindex="-1" aria-label="${nmEsc(it.n)}" style="animation:nmRise .75s ${(j * 0.14).toFixed(2)}s cubic-bezier(.2,.8,.2,1) both">` +
+        const big = it.r === 'epic' || it.r === 'legendary';
+        return `<button class="card${o.flips[j] ? ' f' : ''}" data-a="opFlip" data-v="${j}" tabindex="-1" aria-label="${nmEsc(it.n)}" style="--pc:${o.art.col};animation:nmRise .75s ${(j * 0.14).toFixed(2)}s cubic-bezier(.2,.8,.2,1) both">` +
+          (it.r !== 'common' ? `<span class="burst" style="box-shadow:0 0 ${big ? 90 : 50}px ${big ? 26 : 12}px ${rc}${big ? 'aa' : '77'},inset 0 0 40px ${rc}55"></span>` : '') +
           `<div class="in" data-r="card${j}" style="transform:rotateY(${o.flips[j] ? 180 : 0}deg)"><div class="bk" style="border:2px solid ${o.art.col};box-shadow:0 0 40px ${o.art.col}40">` +
-          `<span style="font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:18px;letter-spacing:.3em;color:#e2e8f0">VOIDRUNNER</span><span class="lbl">${nmEsc(o.n)}</span></div>` +
+          `<span class="em"></span><span style="font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:18px;letter-spacing:.3em;color:#e2e8f0">VOIDRUNNER</span><span class="lbl">${nmEsc(o.n)}</span></div>` +
           `<div class="fr" style="box-shadow:0 0 50px ${rc}80;border:2px solid ${rc}">${NM.cardFace(it)}</div></div></button>`;
       }).join('');
       const refund = o.refund ? `<span class="lbl" style="color:#fde68a">A FULL SET: ${CUR.sym} ${o.refund} BACK</span>` : '';
-      return `<div class="op"><div class="dim"></div><div class="cards"><span class="lbl" style="color:#cbd5e1">${nmEsc(o.n)} · CLICK A CARD TO TURN IT</span>` +
+      return `<div class="op cs"><div class="dim"></div><div class="cards"><span class="lbl" style="color:#cbd5e1">${nmEsc(o.n)} · ${isTouch && !Pad.active ? 'TAP' : 'CLICK'} A CARD TO TURN IT</span>` +
         `<div class="crow">${cards}</div>${refund}<button class="done" style="border:1px solid ${o.art.col};color:#f8fafc" data-a="opDone" tabindex="-1">${o.flips.every(Boolean) ? 'DONE' : 'SKIP'}</button></div></div>`;
     }
     const burst = o.stage === 'burst';
@@ -91829,7 +91854,7 @@ function fsNote(text, col) { FS.note = { text, col: col || FS_COL, at: uiTime };
    above). FS_ART_VER is stamped from the file's contents by the art kit's
    bundle.mjs, so a new art file is never served out of a stale cache.
 =========================================================================== */
-const FS_ART_VER = '555f060017';
+const FS_ART_VER = '800d4a228d';
 const FS_ART = { status: 'none', t0: 0, ms: 0 };
 function fsArtWanted() {
   if (fsLive()) return true;

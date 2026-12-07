@@ -1554,15 +1554,15 @@
     ctx.beginPath(); ctx.arc(ix, iy, Math.min(15, r.h * 0.34), 0, TAUx); ctx.fillStyle = rgba(col, open ? 0.12 : 0.06); ctx.fill();
     ctx.strokeStyle = rgba(col, open ? 0.6 : 0.25); ctx.lineWidth = 1; ctx.stroke();
     glyph(kind, ix, iy, Math.min(1.1, r.h / 40), open ? (done ? '#86efac' : '#f8fafc') : '#475569');
-    // name and line
+    // name and line, kept clear of the bar (smaller before they run into it)
     const tx = r.x + 54;
+    const bw = Math.min(200, r.w * 0.27), bx = r.x + r.w - bw - 132, by = r.y + r.h / 2 - 4, tw = bx - tx - 16;
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0.08em';
-    ctx.font = '700 13px ' + HEAD; ctx.fillStyle = open ? '#f8fafc' : '#64748b';
+    fitFont(q.n, tw, '700', 13, HEAD, 9); ctx.fillStyle = open ? '#f8fafc' : '#64748b';
     ctx.fillText(q.n, tx, r.y + r.h * 0.44);
-    ctx.letterSpacing = '0'; ctx.font = '500 10.5px ' + FACE; ctx.fillStyle = open ? '#94a3b8' : '#475569';
+    ctx.letterSpacing = '0'; fitFont(q.d, tw, '500', 10.5, FACE, 8); ctx.fillStyle = open ? '#94a3b8' : '#475569';
     ctx.fillText(q.d, tx, r.y + r.h * 0.44 + 15);
     // the bar, with snow on it as it fills
-    const bw = Math.min(230, r.w * 0.3), bx = r.x + r.w - bw - 132, by = r.y + r.h / 2 - 4;
     rr(bx, by, bw, 9, 4.5); ctx.fillStyle = 'rgba(2,6,23,0.85)'; ctx.fill();
     ctx.strokeStyle = 'rgba(148,163,184,0.15)'; ctx.stroke();
     if (u > 0) {
