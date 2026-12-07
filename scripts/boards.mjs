@@ -336,6 +336,10 @@ section('the boards closed: nothing filed, nothing shown, the season held');
 
   const lb = await d.req('GET', '/api/leaderboard');
   ok(lb.status === 200 && Array.isArray(lb.d.top) && lb.d.top.length === 0 && lb.d.closed.since === BOARDS_CLOSED.since, 'the game\'s board: empty, and closed', lb.d);
+  const rec = lb.d.closed.record;
+  ok(rec && rec.user === 'msr' && rec.score === 4173973309 && rec.wave === 221 && rec.kills === 11137431 &&
+     rec.time === 144140 && rec.sector === 'THE LEAK' && rec.loop === 5 && rec.score > rec.limit,
+     'with the run that closed it, to show off: past the limit, never filed', rec);
   ok((await d.req('GET', '/api/leaderboard?all')).d.top.length === 0, 'all-time: empty');
   const lday = await d.req('GET', '/api/leaderboard?day=' + TODAY);
   ok(lday.d.top.length === 0 && lday.d.forDay === TODAY && lday.d.closed, 'the day: empty', lday.d);
@@ -351,6 +355,7 @@ section('the boards closed: nothing filed, nothing shown, the season held');
 
   const b = await d.get('board=all');
   ok(b.status === 200 && b.d.total === 0 && b.d.rows.length === 0 && b.d.closed, 'the page\'s boards: no rows', b.d);
+  ok(b.d.closed.record && b.d.closed.record.score === 4173973309, 'and the run that closed them, for the page to show', b.d.closed);
   ok((await d.get('board=season')).d.rows.length === 0 && (await d.get('board=day')).d.rows.length === 0, 'the season and the day too');
   const lad = await d.get('board=pvp');
   ok(lad.status === 200 && lad.d.rows.length > 0 && lad.d.closed, 'the PvP ladder goes on', lad.d && lad.d.total);

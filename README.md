@@ -408,8 +408,8 @@ from under its GLOBAL TOP 5.
   placement. Profile ids and account ids never leave the Worker.
 - **The art is `leaderboard/art.js`.** Every picture on the page is a named
   hook in it, drawn on a canvas each frame. The hooks are `backdrop`,
-  `crest`, `podium`, `medal`, `card`, `empty`, `league` and `title`, plus
-  `theme`, the colours the stylesheet reads. The file's header lists what
+  `crest`, `podium`, `medal`, `card`, `empty`, `league`, `title` and
+  `record`, plus `theme`, the colours the stylesheet reads. The file's header lists what
   each is handed and how big it is.
   - Redraw a hook in place: the page picks it up on the next load, with
     nothing to lift.
@@ -432,6 +432,10 @@ date and the reason the page shows.
     board.
 - **What goes on:** the PvP ladder, profiles, looks, awards already won and
   past seasons.
+- **What the page shows instead:** the run that closed the boards, above the
+  notice. That is MSR's 4,173,973,309: wave 221, 11,137,431 kills, 2402:20,
+  THE LEAK ×6. Its score counts up past the limit it broke (the `record`
+  hook). The run's numbers are `BOARDS_CLOSED.record`.
 - **To open them again:** set `BOARDS_CLOSED` to `null` and deploy. The held
   season is filed on the next request, the way a rollover always is. A
   Worker variable `BOARDS_OPEN` opens them without the edit (the tests use

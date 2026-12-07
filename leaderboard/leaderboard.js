@@ -98,7 +98,15 @@
     const p = { cv, hook, data, seen: false };
     cv.art = p;
     painted.add(p);
+    if (STILL) stillFrame();
     return cv;
+  }
+  // still, nothing paints on its own: a picture made after the first frame asks for one, once it's on the page
+  let stillAsked = false;
+  function stillFrame() {
+    if (stillAsked) return;
+    stillAsked = true;
+    requestAnimationFrame(() => { stillAsked = false; frame(); });
   }
   function frame() {
     const t = clockNow();
@@ -199,6 +207,58 @@
   const closedSays = () => 'THE BOARDS ARE CLOSED. ' + String((S.closed && S.closed.why) || '').toUpperCase() +
     ' NO RUN IS RANKED UNTIL THEY OPEN AGAIN. THE PVP LADDER AND EVERY PILOT\'S PROFILE ARE STILL OPEN.';
 
+  /* The run that closed them (BOARDS_CLOSED.record), shown off above the
+     notice on every closed board: the pilot and their title, the score
+     counted up past the limit by LB_ART.record, and the rest of the run as
+     the game showed it. Built once: moving between the boards doesn't play
+     its entrance again. */
+  function recordCard() {
+    const box = $('record'), r = S.closed && S.closed.record;
+    if (!r || !(r.score > 0)) { box.hidden = true; box.textContent = ''; box.dataset.k = ''; return; }
+    const key = r.user + ':' + r.score;
+    if (box.dataset.k === key) { box.hidden = false; return; }
+    box.dataset.k = key;
+    box.textContent = '';
+    const pad = n => String(n).padStart(2, '0');
+    const hms = s => Math.floor(s / 3600) + ' H ' + pad(Math.floor(s % 3600 / 60)) + ' M ' + pad(Math.floor(s % 60)) + ' S';
+
+    box.append(el('p', 'record-kick', 'THE RUN THAT BROKE THE BOARD'));
+    const who = el('div', 'record-who');
+    who.append(nameEl(r.name, isUser(r.user) ? r.user : '', 'record-pilot'));
+    if (isUser(r.user)) who.append(acctEl(r.user, r.user));
+    box.append(who);
+    if (r.title && r.title.id)
+      box.append(titleEl({ id: r.title.id, n: r.title.n, why: fmt(r.score) + ' IN ONE RUN' }, 'record-tag', 'center'));
+
+    const num = el('div', 'record-score');
+    num.setAttribute('role', 'img');
+    num.setAttribute('aria-label', 'Score: ' + fmt(r.score));
+    const cv = art('record', 'record-art', { score: r.score, limit: r.limit, was: r.was });
+    num.append(cv || el('span', 'record-num', fmt(r.score)));
+    box.append(num);
+    const over = [];
+    if (r.limit > 0) over.push('OVER ' + Math.floor(r.score / r.limit) + '× THE ' + fmt(r.limit) + ' A BOARD CAN HOLD');
+    if (r.was > 0) over.push(Math.floor(r.score / r.was) + '× THE ALL-TIME RECORD');
+    box.append(el('p', 'record-sub', ['SCORE'].concat(over).join('   ·   ')));
+
+    const stats = el('dl', 'record-stats');
+    const stat = (label, value, sub) => {
+      const d = el('div', 'record-stat');
+      d.append(el('dt', null, label), el('dd', null, value));
+      if (sub) d.lastChild.append(el('small', null, sub));
+      stats.append(d);
+    };
+    stat('WAVE', fmt(r.wave), 'THE FINAL WAVE');
+    stat('KILLS', fmt(r.kills));
+    stat('TIME', clock(r.time), r.time >= 3600 ? hms(r.time) : '');
+    stat('SECTOR', (r.sector || '—') + (r.loop ? ' ×' + (r.loop + 1) : ''),
+         r.wave > 0 ? 'WAVE ' + (((r.wave - 1) % 5) + 1) + ' OF 5' : '');
+    box.append(stats);
+    box.append(el('p', 'record-foot', 'Flown before the boards closed, and too big for any of them, so it was never ranked. ' +
+      'It stays here until they open again.'));
+    box.hidden = false;
+  }
+
   /* ------------------------------- the board -------------------------------- */
   function tabs() {
     for (const b of document.querySelectorAll('#tabs button'))
@@ -287,6 +347,8 @@
     $('tableWrap').hidden = pvp;
     $('pager').hidden = true;
     $('count').textContent = '';
+    // the closed boards' record stays up while another of them loads
+    $('record').hidden = pvp || !S.closed;
     if (pvp) { loadLadder(); return; }
     picker();
     note('LOADING…', false, 'loading');
@@ -300,7 +362,9 @@
     }
     if (ticket !== S.busy) return;            // another board was asked for meanwhile
     calendar(d);
-    if (S.closed) { $('which').hidden = true; note(closedSays(), false, 'closed'); return; }
+    $('tableWrap').classList.toggle('shut', !!S.closed);   // no columns over no rows
+    if (S.closed) { $('which').hidden = true; recordCard(); note(closedSays(), false, 'closed'); return; }
+    $('record').hidden = true;
     picker();                                 // the calendar may only just have arrived
     $('count').textContent = d.total ? fmt(d.total) + (d.total === 1 ? ' PILOT' : ' PILOTS') : '';
     if (!d.rows.length) {

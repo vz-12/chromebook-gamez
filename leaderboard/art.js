@@ -36,6 +36,13 @@
                                     'loading' | 'empty' | 'error' | 'pvp' |
                                     'closed' (the boards closed: src/season.js,
                                     BOARDS_CLOSED)                     160 × 90
+     record(g, w, h, t, r)          while the boards are closed, the run that
+                                    closed them, above the notice: its score,
+                                    counted up, over the bar it broke. r = {
+                                    score, limit (what a board holds: 1e9),
+                                    was (the all-time record it beat) }. The
+                                    words around it are the page's
+                                                  full width × 150 (112 on a phone)
      league(g, w, h, t, id)         a league's crest: the PVP tab's strip, the
                                     ladder's rows, a profile. id = 'bronze' |
                                     'silver' | 'gold' | 'platinum' | 'void'
@@ -1677,6 +1684,239 @@
   };
   const TITLE = { 'limit-breaker': limitBreaker };
 
+  /* ------------------------------- THE RECORD -------------------------------
+     The run that closed the boards (src/season.js, BOARDS_CLOSED.record),
+     shown off on the closed board: its score, counted up, and under it the
+     bar it broke, to scale. The count climbs to the limit and slows into it;
+     the limit's gate holds, strains white-hot and shaking, and splits; the
+     count blows on past it to the end, the bar burning in every colour and
+     throwing sparks off its head for ever. The old record is a tick a step
+     in from the start. Still, it is the settled frame: broken, counted. */
+  const REC_UP = 0.95, REC_BREAK = 1.3, REC_ON = 1.5;   // to the limit, the strain, past it
+  // how far along the count is, of the whole score, at `age`: lim is the limit's share
+  const recAt = (age, lim) => age < REC_UP ? lim * (1 - Math.pow(1 - age / REC_UP, 3))
+    : age < REC_BREAK ? lim : lim + (1 - lim) * outQuint((age - REC_BREAK) / REC_ON);
+  // the burst when the gate goes: a fixed set, out of the break and down again
+  const BURST = (() => {
+    const r = seeded(221), out = [];
+    for (let i = 0; i < 22; i++)
+      out.push({ a: -Math.PI * (0.05 + r() * 0.9), v: 70 + r() * 170, s: 0.8 + r() * 1.8, hue: r(), spin: (r() - 0.5) * 16, shard: r() < 0.5 });
+    return out;
+  })();
+  const recordArt = (g, w, h, t, r) => {
+    const score = Math.max(0, Number(r.score) || 0), limit = Number(r.limit) || 1e9, was = Number(r.was) || 0;
+    if (!score) return;
+    const L = offOf(g, w, h);
+    const age = life(g, t, 'record:' + score);
+    const lim = clamp01(limit / score), p = recAt(age, lim);
+    const broke = age >= REC_BREAK, since = age - REC_BREAK;
+    const strain = !broke && age > REC_UP ? (age - REC_UP) / (REC_BREAK - REC_UP) : 0;
+    const shake = STILL ? 0 : strain * strain * 3;
+    const hueT = t * 0.11, pulse = STILL ? 0.5 : 0.5 + 0.5 * Math.sin(t * 2.4);
+    const u = Math.min(1, w / 640) * 0.35 + 0.65;            // smaller on a phone
+
+    // the bar: 0 at the left, the whole score at the right
+    const pad = Math.max(20, w * 0.06), gy = h - 30 * u, x0 = pad, x1 = w - pad;
+    const xAt = v => x0 + (x1 - x0) * v, xl = xAt(lim), xp = xAt(p);
+    const jx = shake ? (Math.random() - 0.5) * shake : 0, jy = shake ? (Math.random() - 0.5) * shake : 0;
+
+    // ---- the number, right where it ends: fitted for the whole score, counted up to it
+    const all = score.toLocaleString('en-US');
+    const shown = Math.round(score * p).toLocaleString('en-US');
+    const room = x1 - x0 + pad;
+    let fs = Math.min((gy - 24 * u) * 0.9, 104);
+    const font = s => "700 " + s.toFixed(2) + "px 'Chakra Petch', sans-serif";
+    const sp = s => (s * 0.03).toFixed(2) + 'px';
+    g.font = font(fs); if ('letterSpacing' in g) g.letterSpacing = sp(fs);
+    let tw = g.measureText(all).width;
+    if (tw > room) { fs *= room / tw; g.font = font(fs); if ('letterSpacing' in g) g.letterSpacing = sp(fs); tw = g.measureText(all).width; }
+    const nx1 = w / 2 + tw / 2, ny = (gy - 18 * u) / 2 + 2;
+
+    // behind it: an aura, every colour in turn once the limit is gone (flattened, to fade inside the canvas)
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.translate(0, ny); g.scale(1, Math.min(0.6, (ny - 2) / (fs * 1.1)));
+    const lit0 = broke ? clamp01(since / 0.5) : strain * 0.5;
+    for (let j = 0; j < 7; j++) {
+      const k = j / 6;
+      glow(g, w / 2 - tw / 2 + tw * k, 0, fs * (0.9 + 0.2 * pulse), broke ? holo(k * 0.7 + hueT) : [251, 191, 36], 0.1 * lit0 + 0.03);
+    }
+    g.restore();
+
+    // the number itself, built apart so its light stays on it
+    const x = L.x;
+    x.font = g.font; if ('letterSpacing' in x) x.letterSpacing = sp(fs);
+    x.textBaseline = 'middle'; x.textAlign = 'right';
+    if (broke) {
+      const ink = x.createLinearGradient(nx1 - tw - fs, 0, nx1 + fs, 0);
+      for (let j = 0; j <= 8; j++) ink.addColorStop(j / 8, css(holo(j / 8 * 1.2 - t * 0.2)));
+      x.fillStyle = ink;
+    } else {
+      // before: cold metal, heating to white and red as it strains at the limit
+      const M = METAL.platinum, hot = [255, 120, 110];
+      const ink = x.createLinearGradient(0, ny - fs / 2, 0, ny + fs / 2);
+      ink.addColorStop(0, css(lerp(M.hi, [255, 255, 255], strain)));
+      ink.addColorStop(0.55, css(lerp(M.mid, hot, strain)));
+      ink.addColorStop(1, css(lerp(M.lo, [150, 30, 40], strain)));
+      x.fillStyle = ink;
+    }
+    x.fillText(shown, nx1 + jx, ny + jy);
+    x.globalCompositeOperation = 'source-atop';
+    const top = x.createLinearGradient(0, ny - fs * 0.5, 0, ny + fs * 0.5);
+    top.addColorStop(0, 'rgba(255,255,255,0.55)'); top.addColorStop(0.45, 'rgba(255,255,255,0.04)'); top.addColorStop(1, 'rgba(10,4,30,0.3)');
+    x.fillStyle = top; x.fillRect(0, 0, w, h);
+    // the flash of the break on the figures, then a shine across them every 3.2 s
+    if (broke && since < 0.4) { x.fillStyle = 'rgba(255,255,255,' + (0.9 * (1 - since / 0.4)) + ')'; x.fillRect(0, 0, w, h); }
+    if (!STILL && since > 1.4) {
+      const v = (((since - 1.4) % 3.2) + 3.2) % 3.2 / 0.8;
+      if (v < 1) {
+        const sx = nx1 - tw - fs + (tw + fs * 2) * (v * v * (3 - 2 * v));
+        const band = x.createLinearGradient(sx - fs * 0.8, 0, sx + fs * 0.8, 0);
+        band.addColorStop(0, 'rgba(255,255,255,0)'); band.addColorStop(0.5, 'rgba(255,255,255,0.9)'); band.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = band; x.fillRect(0, 0, w, h);
+      }
+    }
+    x.globalCompositeOperation = 'source-over';
+    g.save();
+    // split in two ghosts once it is past the limit, wider in a glitch every 4.3 s
+    if (broke) {
+      const gp = STILL ? 1 : ((t + 1.1) % 4.3) / 0.22, glitch = gp < 1 ? Math.sin(gp * Math.PI) : 0;
+      const split = (1.2 + glitch * 7 + (STILL ? 0 : 0.6 * Math.sin(t * 3.1))) * u;
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.5;
+      g.drawImage(L.cv, -split, glitch * 2, w, h);
+      g.drawImage(L.cv, split, -glitch * 2, w, h);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+    }
+    g.shadowColor = broke ? css(holo(hueT + 0.3), 0.9) : css([251, 191, 36], 0.3 + strain * 0.6);
+    g.shadowBlur = broke ? 14 + 8 * pulse : 6 + strain * 14;
+    g.drawImage(L.cv, 0, 0, w, h);
+    g.restore();
+
+    // ---- the bar
+    g.save();
+    // its track, and the marks it is measured by: every billion under it, and
+    // the old record, a step in from the start
+    const ly = gy + 13 * u;                                  // where the labels under it hang
+    rrect(g, x0, gy - 4 * u, x1 - x0, 8 * u, 4 * u);
+    g.fillStyle = 'rgba(255,255,255,0.045)'; g.fill();
+    g.strokeStyle = 'rgba(103,232,249,0.16)'; g.lineWidth = 1; g.stroke();
+    g.font = "600 " + (9 * u + 1).toFixed(1) + "px 'JetBrains Mono', monospace";
+    if ('letterSpacing' in g) g.letterSpacing = '1px';
+    g.textBaseline = 'top'; g.textAlign = 'center';
+    for (let m = 1; m * limit < score; m++) {
+      const tx = xAt(m * limit / score);
+      g.strokeStyle = 'rgba(255,255,255,0.16)';
+      if (m > 1) { g.beginPath(); g.moveTo(tx, gy - 7 * u); g.lineTo(tx, gy + 7 * u); g.stroke(); }
+      g.fillStyle = m > 1 ? 'rgba(148,163,184,0.55)' : 'rgba(251,191,36,0.75)';
+      g.fillText(m + 'B', tx, ly);
+    }
+    if (was > 0 && was < score) {
+      const rx = xAt(was / score);
+      g.strokeStyle = 'rgba(203,213,225,0.7)';
+      g.beginPath(); g.moveTo(rx, gy - 2 * u); g.lineTo(rx, gy + 10 * u); g.stroke();
+      g.fillStyle = 'rgba(203,213,225,0.75)'; g.textAlign = 'left';
+      g.fillText('THE RECORD', rx - 3, ly);
+    }
+    // what is filled: cold to the limit, burning past it
+    if (xp > x0 + 1) {
+      const fill = g.createLinearGradient(x0, 0, x1, 0);
+      fill.addColorStop(0, css(holo(hueT), 0.35));
+      fill.addColorStop(Math.max(0, lim - 0.001), css(holo(hueT + 0.2)));
+      fill.addColorStop(Math.min(1, lim + 0.001), '#f472b6');
+      fill.addColorStop(Math.min(1, lim + (1 - lim) * 0.6), '#fde68a');
+      fill.addColorStop(1, '#ffffff');
+      g.save();
+      g.shadowColor = broke ? css(holo(hueT + 0.5)) : 'rgba(103,232,249,0.8)'; g.shadowBlur = 10;
+      rrect(g, x0, gy - 3 * u + jy, xp - x0, 6 * u, 3 * u);
+      g.fillStyle = fill; g.fill();
+      g.restore();
+      glint(g, Math.max(0, since - 1), 2.4, () => rrect(g, x0, gy - 3 * u, xp - x0, 6 * u, 3 * u), x0, xp, gy - 3 * u, gy + 3 * u, 0.8);
+      // its head, white-hot
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      glow(g, xp, gy, (10 + 6 * pulse) * u, [255, 255, 255], 0.55);
+      glow(g, xp, gy, (26 + 8 * pulse) * u, broke ? holo(hueT + 0.6) : [103, 232, 249], 0.25);
+      g.restore();
+    }
+    // the gate at the limit: whole and gold, then hot, then in two halves thrown apart
+    const half = 12 * u, gw = 4 * u, M = METAL.gold;
+    const gate = (dx, dy, rot, y0, y1) => {
+      g.save();
+      g.translate(xl + dx, gy + dy); g.rotate(rot);
+      const ink = g.createLinearGradient(-gw, 0, gw, 0);
+      const heat = broke ? 0 : strain;
+      ink.addColorStop(0, css(lerp(M.lo, [255, 80, 80], heat)));
+      ink.addColorStop(0.5, css(lerp(M.hi, [255, 255, 255], heat)));
+      ink.addColorStop(1, css(lerp(M.mid, [255, 120, 110], heat)));
+      g.shadowColor = heat ? 'rgba(255,90,90,0.9)' : css(M.mid, 0.6); g.shadowBlur = 6 + heat * 14;
+      g.fillStyle = ink;
+      rrect(g, -gw / 2, y0, gw, y1 - y0, gw / 2);
+      g.fill();
+      g.restore();
+    };
+    if (!broke) gate(jx, jy, 0, -half, half);
+    else {
+      // in two halves, knocked over sideways, either way along the bar
+      const k = outQuint(since / 0.7), bob = STILL ? 0 : Math.sin(t * 1.7) * 1.2;
+      gate(-5 * k * u, -2 * k * u + bob * 0.5, -1.2 * k, -half, -2 * u);
+      gate(5 * k * u, 2 * k * u - bob * 0.5, -1.2 * k, 2 * u, half);
+    }
+    g.fillStyle = broke ? 'rgba(251,191,36,0.95)' : css(lerp(M.mid, [255, 140, 130], strain));
+    g.textAlign = 'center'; g.textBaseline = 'bottom';
+    g.fillText('THE LIMIT', xl, gy - half - 4 * u);
+    g.restore();
+
+    // ---- the break: a flash, a ring, the burst; then lightning down the bar now and then
+    if (broke) {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      if (since < 0.35) { g.fillStyle = 'rgba(255,255,255,' + (0.35 * (1 - since / 0.35)) + ')'; g.fillRect(0, 0, w, h); }
+      if (since < 0.9) {
+        const k = outQuint(since / 0.9);
+        g.strokeStyle = 'rgba(255,255,255,' + (0.85 * (1 - k)) + ')'; g.lineWidth = 2.5 * (1 - k) + 0.5;
+        g.beginPath(); g.ellipse(xl, gy, (6 + 150 * k) * u, (3 + 46 * k) * u, 0, 0, TAU); g.stroke();
+        glow(g, xl, gy, 60 * u, [255, 255, 255], 0.5 * (1 - k));
+      }
+      if (since < 1.6) {
+        for (const b of BURST) {
+          const dt = since, sx = xl + Math.cos(b.a) * b.v * u * dt, sy = gy + Math.sin(b.a) * b.v * u * dt + 0.5 * 260 * u * dt * dt;
+          const al = Math.pow(1 - since / 1.6, 1.3);
+          const c = holo(b.hue + hueT);
+          g.fillStyle = css(c, al);
+          g.save(); g.translate(sx, sy); g.rotate(b.spin * dt);
+          if (b.shard) { g.beginPath(); g.moveTo(-3 * b.s * u, -1.5 * b.s * u); g.lineTo(3.2 * b.s * u, 0); g.lineTo(-1.8 * b.s * u, 2 * b.s * u); g.closePath(); g.fill(); }
+          else { g.fillRect(-b.s * u, -b.s * u, 2 * b.s * u, 2 * b.s * u); }
+          g.restore();
+        }
+      }
+      // the head throws sparks for ever, once it has arrived
+      const end = xAt(1), on = clamp01((since - REC_ON * 0.6) / 0.4);
+      if (on > 0) {
+        for (const s of SPARKS) {
+          const ph = ((((t * 0.85 + s.off) % s.life) + s.life) % s.life) / s.life;
+          const dt = ph * s.life, spd = s.v * 70 * u;
+          const vx = Math.cos(s.a) * spd, vy = Math.sin(s.a) * spd;
+          const sx = end + vx * dt, sy = gy + vy * dt + 0.5 * 80 * u * dt * dt;
+          const al = Math.pow(1 - ph, 1.4) * on;
+          if (al <= 0.01) continue;
+          g.strokeStyle = css(lerp(holo(s.hue + hueT), [255, 255, 255], 0.5), al);
+          g.lineWidth = s.s * 0.9 * u; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx - vx * 0.05, sy - (vy + 80 * u * dt) * 0.05); g.stroke();
+        }
+      }
+      if (!STILL && since > 2) {
+        const per = 2.3, k = Math.floor(t / per), ph = (t % per) / per;
+        if (ph < 0.09) {
+          const rnd = seeded(5000 + k * 7919);
+          bolt(g, xl, gy, xAt(lim + (1 - lim) * (0.5 + 0.5 * rnd())), gy - (6 + 10 * rnd()) * u, rnd, holo(hueT + rnd()), 1 - ph / 0.09);
+        }
+      }
+      g.restore();
+    }
+  };
+
   window.LB_ART = {
 
     /* The page's colours, fonts and corner radius. Each key is a CSS variable
@@ -2454,6 +2694,10 @@
       const d = ti || {};
       (Object.prototype.hasOwnProperty.call(TITLE, d.id) ? TITLE[d.id] : titlePlain)(g, w, h, t, d);
     },
+
+    /* The run that closed the boards, on the closed board: its score counted
+       up past the limit it broke (THE RECORD above). */
+    record(g, w, h, t, r) { recordArt(g, w, h, t, r || {}); },
 
     /* Behind each recent match, after osu!'s score rows: a plate on the left
        in the result's colour (green a win, red a loss, slate no contest;

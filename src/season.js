@@ -51,10 +51,23 @@ export const SEASON_DAY = 6;
    the calendar forward, filing the held season from its board as it stands.
    BOARDS_OPEN in the environment opens them whatever this says (the tests;
    `npm run dev -- --var BOARDS_OPEN:1`). */
-export const BOARDS_CLOSED = { since: '2026-12-07', why: 'Scoring and progression are being reworked.' };
+export const BOARDS_CLOSED = {
+  since: '2026-12-07', why: 'Scoring and progression are being reworked.',
+  /* The run that closed them, shown off on the closed leaderboard page
+     (leaderboard.js, recordCard; LB_ART.record counts it up). It was never
+     filed: no board holds more than `limit`. Its numbers are as the game
+     showed them: TIME 2402:20 is `time` in seconds, and THE LEAK ×6 is loop
+     5, counted from 0 as a run counts it. `was` is the all-time record it
+     beat, as the boards stood when they closed. */
+  record: {
+    name: 'MSR', user: 'msr', title: { id: 'limit-breaker', n: 'LIMIT BREAKER' },
+    score: 4173973309, wave: 221, kills: 11137431, time: 2402 * 60 + 20, sector: 'THE LEAK', loop: 5,
+    limit: 1e9, was: 75365295
+  }
+};
 export const boardsClosed = env => !!BOARDS_CLOSED && !(env && env.BOARDS_OPEN);
-// what a closed board tells the page asking: since when and why
-export const closedNote = () => ({ since: BOARDS_CLOSED.since, why: BOARDS_CLOSED.why });
+// what a closed board tells the page asking: since when, why, and the run that closed it
+export const closedNote = () => ({ since: BOARDS_CLOSED.since, why: BOARDS_CLOSED.why, record: BOARDS_CLOSED.record || null });
 export const META = 'meta';            // { current: '<season>' }
 export const ARCHIVE = 'seasons';      // { list: { '<season>': { top3, closedAt } } }
 export const seasonKey = id => 'season:' + id;
