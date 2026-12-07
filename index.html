@@ -43910,6 +43910,7 @@ function quitToMenu() {
   if (opo && OpoLock.on) { if (state !== 'dead') gameOver(true); return; }
   rsCard = null;
   inVigil = false;
+  inHub = false; hubTut.on = false;      // THE HUB, quit from its pause screen: out of the room
   hlPartsClear();
   if (state !== 'dead' && wave > 0 && score > 0) gameOver(true);
   runSaveClear();                       // and one with nothing in it yet (CONTINUE)
@@ -82287,21 +82288,24 @@ function menuPickPilot(i) {
 }
 
 function renderMenu() {
-  /* THE MENU: while it is up the canvas behind it is bare. The cards that come over
-     the menu are drawn over its picture instead; ALL HALLOWS' knock and THE OUTSIDER's
-     arrival have the old menu for their moment, and THE SIDES is event mode's own screen. */
-  if (NM.wants() && !hlProOn() && !arrival && !outsiderArrivalDue()) {
+  /* THE MENU: the only main menu. While it is up the canvas behind it is bare; what
+     comes over it (the cards, ALL HALLOWS' knock, THE OUTSIDER's arrival, event mode's
+     packs and quests) is drawn over its picture. The old menu below is never reached. */
+  if (NM.wants()) {
     if (NM.up()) return;
-    if (!NM.peek && !Packs.on && !Quests.on) {
-      NM.drawBackdrop();
-      drawRunNote();
-      if (runCardUp()) drawRunCard();
-      else if (tutCardUp()) drawTutCard();
-      else if (stCallUp()) drawStCall();
-      else if (fsCardDue()) fsDrawCard();
-      drawVignette();
-      return;
-    }
+    NM.drawBackdrop();
+    if (arrival) { outsiderArrivalTick(lastDT); drawOutsiderArrival(); drawVignette(); return; }
+    if (outsiderArrivalDue()) { startOutsiderArrival(); drawVignette(); return; }
+    if (hlProOn()) { hlDrawMenu(); drawVignette(); return; }
+    if (Packs.on) fsDrawPacks();
+    else if (Quests.on) fsDrawQuests();
+    drawRunNote();
+    if (runCardUp()) drawRunCard();
+    else if (tutCardUp()) drawTutCard();
+    else if (stCallUp()) drawStCall();
+    else if (fsCardDue()) fsDrawCard();
+    drawVignette();
+    return;
   }
   /* THE FIRST SNOW: event mode is its own main screen. What lies over the
      menu (CONTINUE, FIRST FLIGHT, STITCHES' call, the film's card) still does. */
@@ -89943,7 +89947,7 @@ const NM = {
   tab: 'play', sub: 'home', store: 'home', gear: false, modes: false, packInfo: false,
   slide: 0, slideAt: 0, hover: false, packSel: 0, op: null, note: '', noteT: 0,
   sig: '', sigAt: 0, s: 1, compact: false, lastPilot: -1, slides: [], pics: {}, faces: {},
-  err: 0, opT: 0, view: '', entering: false, tabbar: null,
+  err: 0, opT: 0, view: '', entering: false, tabbar: null, sides: false,
 
   /* ---------------------------------------------------------- when it is up */
   enabled() { return !PVP; },
@@ -89951,11 +89955,9 @@ const NM = {
     try { return hlProOn() || fsCardDue() || runCardUp() || tutCardUp() || stCallUp() || !!arrival || outsiderArrivalDue(); }
     catch (e) { return false; }
   },
-  wants() {
-    return state === 'menu' && NM.enabled() && !NM.classic && !inHub && !(MP && MP.on) &&
-           !Intro.on && !Ending.on && !Show.on && !Parts.on;
-  },
-  up() { return NM.wants() && !NM.peek && !Packs.on && !Quests.on && !NM.cardUp(); },
+  // the only main menu: whenever the game is on its menu, it is this
+  wants() { return state === 'menu' && NM.enabled() && !Intro.on && !Ending.on && !Show.on && !Parts.on; },
+  up() { return NM.wants() && !Packs.on && !Quests.on && !NM.cardUp(); },
 
   /* ------------------------------------------------------------- building */
   build() {
@@ -90006,12 +90008,10 @@ const NM = {
     const want = NM.up();
     if (want && !NM.el) NM.build();
     if (!NM.el) return;
-    if (NM.peek && !fsEventMode()) NM.peek = null;
-    const peeking = NM.wants() && !NM.cardUp() && (NM.peek || Packs.on || Quests.on);
-    const classic = state === 'menu' && NM.classic && !NM.cardUp() && !PVP;
-    NM.back.hidden = !(peeking || classic);
+    NM.peek = null; NM.classic = false;
+    const peeking = NM.wants() && !NM.cardUp() && (Packs.on || Quests.on);
+    NM.back.hidden = !peeking;
     if (peeking) NM.back.textContent = '‹  MENU';
-    else if (classic) NM.back.textContent = 'THE NEW MENU  ›';
     if (want !== NM.shown) {
       NM.shown = want; NM.el.hidden = !want;
       document.body.classList.toggle('nm-up', want);
@@ -90058,7 +90058,7 @@ const NM = {
       Save.profile.name, Save.profile.best, held, side, live, surv, !!QOL.install, Board.status, Board.top.length,
       Daily.day, NM.recent().length, Save.profile.outsiderIn ? 1 : 0, NM.compact, fsWolfShown(), CHARS.length,
       Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : '',
-      FS.arm && Date.now() - FS.armAt < FS_SIDE_ARM_MS ? FS.arm : '', Snow.busy, Snow.err].join('|');
+      FS.arm && Date.now() - FS.armAt < FS_SIDE_ARM_MS ? FS.arm : '', Snow.busy, Snow.err, NM.sides].join('|');
   },
 
   /* ---------------------------------------------------------------- data */
@@ -90153,7 +90153,7 @@ const NM = {
               : NM.tab === 'career' ? NM.careerHTML() : NM.storeHTML();
     const view = NM.tab + '/' + NM.sub + '/' + NM.store, fresh = view !== NM.view;
     NM.f.innerHTML = (NM.tab === 'play' ? NM.playBg() : '') + NM.barHTML() +
-      '<div class="scr' + (fresh || NM.entering ? ' enter' : '') + '">' + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.op ? NM.opHTML() : '');
+      '<div class="scr' + (fresh || NM.entering ? ' enter' : '') + '">' + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.sides && fsLive() ? NM.sidesHTML() : '') + (NM.op ? NM.opHTML() : '');
     if (NM.entering) { NM.f.classList.remove('appear'); void NM.f.offsetWidth; NM.f.classList.add('appear'); }
     NM.view = view; NM.entering = false;
     NM.slideTabBar();
@@ -90210,8 +90210,38 @@ const NM = {
     try { if (ostDoorUp()) g.push(['ost', 'THE SOUNDTRACK', 'M']); } catch (e) {}
     if (QOL.install) g.push(['install', 'INSTALL AS AN APP', '']);
     try { if (labDoorUp()) g.push(['lab', 'THE LAB (ADMIN)', '']); } catch (e) {}
-    g.push(['classic', 'CLASSIC MENU', '']);
     return `<div class="gear" role="menu">${g.map(x => `<button class="gi" data-a="${x[0]}" tabindex="-1"><span>${x[1]}</span><i>${x[2]}</i></button>`).join('')}</div>`;
+  },
+
+  /* THE SIDES: the two sides' standings, per head, and the way to join one */
+  sidesHTML() {
+    const d = Snow.d, me = Snow.side();
+    const armed = FS.arm && Date.now() - FS.armAt < FS_SIDE_ARM_MS ? FS.arm : null;
+    const col = id => {
+      const S = FS_SIDES[id], x = d && d.sides ? d.sides[id] : null;
+      const names = x && Array.isArray(x.players) ? x.players.slice(0, 8).map(p => nmEsc(p.name || p.n || '—')).join(' · ') : '';
+      const join = me ? (me === id ? `<span class="lbl" style="color:${S.col}">YOUR SIDE</span>` : '')
+        : `<button class="side1${armed === id ? ' armed' : ''}" data-a="side" data-v="${id}" tabindex="-1" style="--sc:${S.col}"${Snow.busy ? ' disabled' : ''}>` +
+          `<b>${armed === id ? 'PRESS AGAIN TO JOIN' : nmEsc(S.act)}</b><span>${nmEsc(S.n)}</span></button>`;
+      return `<div style="flex:1;display:flex;flex-direction:column;gap:12px;padding:22px;border-radius:4px;border:1px solid ${S.col}66;` +
+        `background:linear-gradient(180deg, ${S.col}1f, rgba(5,7,12,.9))"><span class="big" style="font-size:30px;color:${S.col}">${nmEsc(S.n)}</span>` +
+        `<span style="font-size:14px;line-height:1.45;color:#cbd5e1">${nmEsc(S.say)}</span>` +
+        `<div style="display:flex;gap:22px"><div class="stat"><b>${x ? Math.round(x.today || 0).toLocaleString() : '—'}</b><span>today, per head</span></div>` +
+        `<div class="stat"><b>${x ? Math.round(x.total || 0).toLocaleString() : '—'}</b><span>the season</span></div>` +
+        `<div class="stat"><b>${x ? (x.heads || 0).toLocaleString() : '—'}</b><span>heads</span></div></div>` +
+        (names ? `<span style="font-size:13px;line-height:1.5;color:#94a3b8">${names}</span>` : '') + join + `</div>`;
+    };
+    // centred by its wrapper, not a transform: nmDrop animates transform and would undo it
+    return `<div class="op" style="z-index:15"><div class="dim" data-a="sidesX"></div>` +
+      `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none">` +
+      `<div style="pointer-events:auto;width:900px;max-width:94%;max-height:94%;overflow:auto;box-sizing:border-box;` +
+      `padding:26px;border:1px solid #1e293b;border-radius:6px;background:rgba(7,10,18,.97);display:flex;flex-direction:column;gap:16px;animation:nmDrop .25s cubic-bezier(.2,.8,.2,1) both">` +
+      `<div style="display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px"><span class="big" style="font-size:26px;letter-spacing:.1em">THE SIDES</span>` +
+      `<span class="lbl">${me ? 'YOU FLY FOR ' + nmEsc(FS_SIDES[me].n) : 'PICK ONE · ONCE A SEASON · EVERY RUN OF THE HAUL COUNTS FOR IT'}</span>` +
+      `<button data-a="sidesX" tabindex="-1" style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;letter-spacing:.14em;color:#94a3b8">ESC ✕</button></div>` +
+      `<div style="display:flex;gap:16px">${col('faithful')}${col('thaw')}</div>` +
+      (Snow.err ? `<span class="perr">${nmEsc(Snow.err)}</span>` : `<span style="font-size:13px;color:#64748b">A side's score each day is the average of its members' best runs that day, so a small side that turns up can beat a big one.</span>`) +
+      `</div></div></div>`;
   },
 
   /* --------------------------------------------------------------- PLAY */
@@ -90628,6 +90658,8 @@ const NM = {
   },
   key(k) {
     if (NM.op) return NM.opKey(k);
+    // THE SIDES, open: Esc, Enter or Space shuts it, a tab key shuts it and goes on to that tab, the rest stop here
+    if (NM.sides) { if (k === 'escape' || k === 'enter' || k === ' ') { NM.act('sidesX'); return true; } if (!(k >= '1' && k <= '4' && k.length === 1)) return true; NM.sides = false; }
     if (k >= '1' && k <= '4' && k.length === 1) { NM.setTab(['play', 'hangar', 'career', 'store'][+k - 1]); return true; }
     if (k === 'escape') {
       if (NM.gear || NM.modes || NM.packInfo) { NM.gear = NM.modes = NM.packInfo = false; NM.sig = ''; return true; }
@@ -90713,7 +90745,8 @@ const NM = {
       case 'event': if (fsToggleUp() && !fsEventMode()) fsToggle(); T.sig = ''; return;
       case 'install': qolOnLift(installApp); return;
       case 'side': fsPickPress(v); T.sig = ''; setTimeout(() => { T.sig = ''; }, FS_SIDE_ARM_MS + 50); return;
-      case 'sides': if (!fsLive()) return; if (!fsEventMode()) fsSetMode('event'); T.peek = 'event'; Audio_.select(); return;
+      case 'sides': if (!fsLive()) return; T.sides = true; T.sig = ''; Snow.load(); Audio_.select(); return;
+      case 'sidesX': T.sides = false; T.sig = ''; Audio_.select(); return;
       case 'calendar': if (fsEventMode()) fsPacksOpen(); return;
       case 'quests':
         if (!fsLive()) return;
@@ -90728,7 +90761,6 @@ const NM = {
       case 'callsign': T.gear = false; nameBuf = Save.profile.name || ''; state = 'name'; if (isTouch || Pad.active) promptName(); return;
       case 'ost': T.gear = false; openOst(); return;
       case 'lab': T.gear = false; Account.toLab(); return;
-      case 'classic': T.gear = false; T.classic = true; Audio_.select(); return;
       // the HANGAR
       case 'sub':
         T.packInfo = false;
@@ -90766,7 +90798,6 @@ const NM = {
   unpeek() {
     if (Packs.on) fsPacksClose();
     if (Quests.on) { try { fsQuestsClose(); } catch (e) { Quests.on = false; } }
-    if (NM.classic && !NM.peek) NM.classic = false;
     NM.peek = null; NM.sig = '';
     Audio_.select();
   },
