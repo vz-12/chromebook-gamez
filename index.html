@@ -91041,6 +91041,7 @@ const NM = {
     return `<div style="display:flex;gap:16px;height:100%">` +
       `<div style="position:relative;flex:1;min-width:0;overflow:hidden;border:1px solid #1e293b;border-radius:4px;background:#05070d">` +
       `<canvas data-r="pv" width="760" height="560" aria-label="The ship as it looks now" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block"></canvas>` +
+      `<canvas data-r="pvb" width="380" height="280" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;filter:blur(20px);mix-blend-mode:screen;opacity:.7"></canvas>` +
       `<div style="position:absolute;left:24px;top:20px;display:flex;flex-direction:column;gap:6px;pointer-events:none"><span class="lbl">2D · AS YOU FLY IT</span>` +
       `<span class="big" style="font-size:40px;color:${p.col}">${nmEsc(p.n)}</span><span style="font-size:15px;color:#cbd5e1">${nmEsc(p.tag)}</span></div>` +
       `<div style="position:absolute;right:18px;top:18px;display:flex;gap:6px;align-items:center"><span class="lbl" style="margin-right:4px">PILOT</span>${chips}</div>` +
@@ -91064,7 +91065,15 @@ const NM = {
         const k = Math.min(cv.width / pv.width, cv.height / pv.height);
         pv.width = Math.max(1, Math.floor(pv.width * k)); pv.height = Math.max(1, Math.floor(pv.height * k));
       }
-      ShipLook.shot(pv, { scale: 0.6, dy: -2 });
+      // its bloom: the same picture at half size, blurred and screened over it by the page (the outline's rings go soft)
+      if (ShipLook.shot(pv, { scale: 0.6, dy: -2 })) {
+        const b = NM.f.querySelector('canvas[data-r="pvb"]');
+        if (b) {
+          const bw = Math.max(1, pv.width >> 1), bh = Math.max(1, pv.height >> 1);
+          if (b.width !== bw || b.height !== bh) { b.width = bw; b.height = bh; }
+          b.getContext('2d').drawImage(pv, 0, 0, bw, bh);
+        }
+      }
     }
     const img = NM.f.querySelector('img[data-r="dv"]:not([src])');
     if (img) {
