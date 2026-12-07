@@ -22,7 +22,7 @@
 
    BOUGHT WITH CREDITS, NEVER WITH MONEY. A pack is bought with VOID CREDITS,
    any of them, however they came (the user, 5 Dec 2026: credits are one
-   currency, and the aftermarket to come is a free way to earn them by selling
+   currency, and the aftermarket (src/market.js) is a free way to earn them by selling
    looks). Nothing takes money for a pack directly: money buys credits.
 
    THE CALENDAR. A door a day from the event's first day to its last, one

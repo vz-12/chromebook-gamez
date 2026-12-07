@@ -89968,6 +89968,95 @@ const ShipLook = {
 };
 /* ---- SHIP LOOKS: end ---- */
 
+/* =========================== THE AFTERMARKET ================================
+   Players' looks, for VOID CREDITS (src/market.js; the user, 7 Dec 2026:
+   player to player, open to everyone signed in). This is its data: what is
+   up, what this account has up and may list, what it may spend there. THE
+   MENU draws it (NM.marketHTML, STORE ›  THE AFTERMARKET) and acts through it.
+   A listed look leaves the account until it sells or comes down, so the
+   looks are asked for again after a listing (ShipLook.load), and a look
+   bought is the account's at once (ShipLook.got).
+   ========================================================================= */
+const Market = {
+  d: null, status: 'idle', busy: false, err: '', at: 0,
+  async load() {
+    if (typeof location === 'undefined' || location.protocol === 'file:') { Market.status = 'offline'; return; }
+    if (Market.loading) return;
+    Market.loading = true; Market.at = Date.now();
+    if (Market.status !== 'ok') Market.status = 'loading';
+    try {
+      const r = await fetch('/api/market?pid=' + encodeURIComponent(myPid()), { cache: 'no-store' });
+      if (!r.ok) throw new Error('http ' + r.status);
+      Market.take(await r.json());
+      Market.status = 'ok';
+    } catch (e) { Market.status = 'offline'; }
+    Market.loading = false;
+  },
+  take(d) { if (d && Array.isArray(d.looks) && Array.isArray(d.mine)) Market.d = d; },
+  // while the market (or the store, for its tile) is up: asked again every 20 s
+  tick(onMarket) { if (!Market.loading && Date.now() - Market.at > (onMarket ? 20000 : 60000)) Market.load(); },
+  async act(body, done) {
+    if (Market.busy) return false;
+    Market.busy = true; Market.err = '';
+    let ok = false;
+    try {
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
+      let r;
+      try {
+        r = await fetch('/api/market', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                         body: JSON.stringify(Object.assign({ pid: myPid() }, body)), signal: ac ? ac.signal : undefined });
+      } finally { clearTimeout(t); }
+      let d = null;
+      try { d = await r.json(); } catch (e) {}
+      if (d) Market.take(d);
+      if (r.ok) { ok = true; try { done(d || {}); } catch (e) {} }
+      else {
+        const why = String((d && d.error) || '');
+        Market.err = r.status === 401 ? 'SIGN IN TO TRADE ON THE AFTERMARKET'
+                   : r.status === 402 ? (/gift/.test(why) ? 'GIFT CREDITS BUY PACKS, NOT PLAYERS’ LOOKS' : 'NOT ENOUGH ' + CUR.n)
+                   : r.status === 503 ? 'THE AFTERMARKET IS CLOSED FOR NOW'
+                   : why ? why.toUpperCase() : 'COULD NOT DO THAT: TRY AGAIN';
+      }
+    } catch (e) { Market.err = 'COULD NOT REACH THE SERVER'; }
+    Market.busy = false;
+    Market.at = Date.now();
+    try { Wallet.load(); } catch (e) {}
+    return ok;
+  },
+  list(item, price) {
+    return Market.act({ op: 'list', item, price }, d => {
+      const it = (Market.d && Market.d.mine.find(x => x.item === item)) || {};
+      NM.say('LISTED: ' + (it.n || 'YOUR LOOK') + '  ·  ' + CUR.sym + ' ' + price);
+      Audio_.select();
+      ShipLook.load(true);
+    });
+  },
+  off(lid) {
+    const it = Market.d && Market.d.mine.find(x => x.lid === lid);
+    return Market.act({ op: 'off', id: lid }, () => {
+      NM.say('TAKEN DOWN: ' + ((it && it.n) || 'YOUR LOOK') + ' IS YOURS AGAIN');
+      Audio_.select();
+      ShipLook.load(true);
+    });
+  },
+  buy(lid, price) {
+    return Market.act({ op: 'buy', id: lid, price }, d => {
+      const b = d.bought || {};
+      NM.say('BOUGHT: ' + (b.n || 'A LOOK') + '  ·  WEAR IT IN CUSTOMIZE');
+      Audio_.levelup();
+      // into RECENT, and the account's looks (NM.got does both)
+      if (b.kind && b.id) NM.got([{ kind: b.kind, id: b.id, n: b.n, r: b.r }], 'THE AFTERMARKET');
+    });
+  },
+  // what THE MENU redraws on
+  sig() {
+    const d = Market.d;
+    return [Market.status, Market.busy, Market.err, d ? [d.looks.map(x => x.lid + x.price + (x.own ? 1 : 0)).join(','), d.mine.map(x => x.lid).join(','),
+            d.sellable.length, d.history.length, d.spendable, d.buysLeft, d.signedIn, d.open].join(';') : ''].join('/');
+  }
+};
+
 /* ---- THE MENU: begin (lifted from the art kit, menu-art/nm; edit there) ---- */
 /* ================================= THE MENU =================================
    The main menu, rebuilt (user, 6 Dec 2026) as it was designed and approved on
@@ -89986,8 +90075,9 @@ const ShipLook = {
              and ripped by hand), GARAGE (3D: Steam first, locked on the web),
              CUSTOMIZE (the 2D looks: pack looks, dev skins, colours), RECENT (the last 15)
      CAREER  the profile, statistics, achievements, the boards, the codex, quests
-     STORE   VOID CREDITS on their pile; the aftermarket and the exchange, both
-             previews until a legal check; supporting; the way to the packs
+     STORE   VOID CREDITS on their pile; THE AFTERMARKET (players' looks, bought
+             and sold: Market, 7 Dec 2026); the exchange, a preview until a legal
+             check; supporting; the way to the packs
 
    What comes over the menu (CONTINUE, FIRST FLIGHT, STITCHES' call, the
    film's card) is the canvas's still, drawn over this menu's picture; ALL
@@ -90177,6 +90267,42 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
 #nm .bigbtn{flex:1;padding:14px 16px;border-radius:3px;font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:15px;letter-spacing:.12em;text-align:center}
 #nm .prev{max-width:760px;margin:30px auto 0;padding:30px 34px;border:1px solid #1e293b;border-radius:6px;background:rgba(7,10,18,.9);display:flex;flex-direction:column;gap:16px}
 #nm .prev p{margin:0;font-size:15px;line-height:1.55;color:#cbd5e1}
+/* THE AFTERMARKET */
+#nm .mkm{margin-left:auto;align-self:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.12em;color:#94a3b8}
+#nm .mkm b{color:#fde68a;font-size:13px}
+#nm .mk{display:flex;gap:16px;flex:1;min-height:0}
+#nm .mkl{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;min-height:0}
+#nm .mkr{width:440px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;padding-right:4px}
+#nm .mkf{display:flex;gap:6px;align-items:center;flex:none}
+#nm .mkf button{padding:8px 13px;border:1px solid #1e293b;border-radius:3px;font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#94a3b8}
+#nm .mkf button:hover{border-color:#475569;color:#e2e8f0}
+#nm .mkf button.on{border-color:#c084fc;color:#f5f3ff;background:rgba(192,132,252,.12)}
+#nm .mkg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:max-content;gap:10px;align-content:start;overflow-y:auto;min-height:0;padding-right:4px}
+#nm .mkt{position:relative;display:flex;flex-direction:column;border:1px solid #1e293b;border-radius:4px;overflow:hidden;background:#070a12;transition:transform .18s cubic-bezier(.2,.8,.2,1),border-color .18s}
+#nm .mkt:hover{transform:translateY(-2px);border-color:var(--rc)}
+#nm .mkt img{display:block;width:100%;height:128px;object-fit:cover;background:#05070d}
+#nm .mkt .m{display:flex;flex-direction:column;gap:3px;padding:8px 10px 10px;min-width:0}
+#nm .mkt .m b{font-size:14.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nm .mkt .n{position:absolute;right:8px;top:8px;padding:3px 7px;border-radius:2px;background:rgba(5,7,13,.82);font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;color:#cbd5e1}
+#nm .mkb{margin-top:7px;padding:9px 8px;border-radius:3px;border:1px solid #fbbf24;color:#fde68a;font:700 12px 'Chakra Petch',Barlow,sans-serif;letter-spacing:.08em;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s,color .15s}
+#nm .mkb:hover:not(:disabled){background:rgba(251,191,36,.16)}
+#nm .mkb.ask{background:#fbbf24;color:#1c1404;animation:nmPulse2 .9s ease-in-out infinite}
+#nm .mkb:disabled{border-color:#334155;color:#64748b;cursor:default}
+#nm .mkp{flex:none;padding:14px;border:1px solid #1e293b;border-radius:4px;background:rgba(7,10,18,.9);display:flex;flex-direction:column;gap:10px}
+#nm .mkrow{display:flex;align-items:center;gap:10px;padding-top:8px;border-top:1px solid #111827}
+#nm .mkrow img{width:66px;height:54px;object-fit:cover;border-radius:3px;flex:none;background:#05070d}
+#nm .mkrow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#nm .mkrow .t b{font-size:14px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nm .mkrow .t span{font-size:12px;color:#94a3b8}
+#nm .mks{flex:none;padding:7px 10px;border:1px solid #334155;border-radius:3px;font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.1em;color:#cbd5e1;transition:border-color .15s,color .15s}
+#nm .mks:hover{border-color:#c084fc;color:#f5f3ff}
+#nm .mkpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#nm .mkpick button{border:1px solid #1e293b;border-radius:3px;overflow:hidden;background:#05070d;transition:transform .15s,border-color .15s}
+#nm .mkpick button:hover{transform:translateY(-2px);border-color:var(--rc) !important}
+#nm .mkpick img{display:block;width:100%;height:58px;object-fit:cover}
+#nm .mkprice{display:flex;align-items:center;gap:6px}
+#nm .mkprice .v{flex:1;text-align:center;font:700 28px 'Chakra Petch',Barlow,sans-serif;color:#fde68a}
+#nm .mkchips{display:flex;gap:6px;flex-wrap:wrap}
 #nm .bund{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 #nm .bund > div{border:1px solid #1e293b;border-radius:4px;overflow:hidden;background:#050403;display:flex;flex-direction:column}
 #nm .bund img{width:100%;height:190px;object-fit:cover;display:block}
@@ -90305,6 +90431,7 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 @keyframes nmZoom{from{transform:translateY(-56px) scale(.76)}to{transform:none}}
 @keyframes nmHint{0%{left:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:92%;opacity:0}}
 @keyframes nmRise{from{transform:translateY(240px) scale(.5);opacity:0}to{transform:none;opacity:1}}
+@keyframes nmPulse2{0%,100%{filter:brightness(1)}50%{filter:brightness(1.2)}}
 @keyframes nmBackSheen{0%,55%{background-position:130% 0}100%{background-position:-30% 0}}
 @keyframes nmCardBurst{0%{opacity:0;transform:scale(.86)}25%{opacity:1}100%{opacity:0;transform:scale(1.12)}}
 @keyframes nmShake{0%,100%{transform:none}20%{transform:translate(-6px,3px) rotate(-1.5deg)}40%{transform:translate(6px,-2px) rotate(1.5deg)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-1px)}}
@@ -90393,6 +90520,7 @@ const nmImg = n => 'menu/' + n + '?v=' + NM_VER;
 const nmEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const NM_PATREON = 'https://www.patreon.com/VOIDRUNNER';
 const NM_RAR = { common: ['COMMON', '#cbd5e1'], rare: ['RARE', '#38bdf8'], epic: ['EPIC', '#c084fc'], legendary: ['LEGENDARY', '#fbbf24'] };
+const NM_RAR_ORDER = r => ['common', 'rare', 'epic', 'legendary'].indexOf(r);
 /* THE CALENDAR's box: each door's rectangle in its renders (0..1 from the top left), from box.py's cells.json */
 const NM_CAL_CELLS = /*@CAL@*/[{"day":7,"star":true,"x0":0.19522,"y0":0.31226,"x1":0.29106,"y1":0.39683},{"day":8,"star":false,"x0":0.32365,"y0":0.31226,"x1":0.41949,"y1":0.39683},{"day":9,"star":false,"x0":0.45208,"y0":0.31226,"x1":0.54792,"y1":0.39683},{"day":10,"star":false,"x0":0.58051,"y0":0.31226,"x1":0.67635,"y1":0.39683},{"day":11,"star":false,"x0":0.70894,"y0":0.31226,"x1":0.80478,"y1":0.39683},{"day":12,"star":false,"x0":0.19522,"y0":0.42558,"x1":0.29106,"y1":0.51015},{"day":13,"star":false,"x0":0.32365,"y0":0.42558,"x1":0.41949,"y1":0.51015},{"day":14,"star":true,"x0":0.45208,"y0":0.42558,"x1":0.54792,"y1":0.51015},{"day":15,"star":false,"x0":0.58051,"y0":0.42558,"x1":0.67635,"y1":0.51015},{"day":16,"star":false,"x0":0.70894,"y0":0.42558,"x1":0.80478,"y1":0.51015},{"day":17,"star":false,"x0":0.19522,"y0":0.5389,"x1":0.29106,"y1":0.62347},{"day":18,"star":false,"x0":0.32365,"y0":0.5389,"x1":0.41949,"y1":0.62347},{"day":19,"star":false,"x0":0.45208,"y0":0.5389,"x1":0.54792,"y1":0.62347},{"day":20,"star":false,"x0":0.58051,"y0":0.5389,"x1":0.67635,"y1":0.62347},{"day":21,"star":true,"x0":0.70894,"y0":0.5389,"x1":0.80478,"y1":0.62347},{"day":22,"star":false,"x0":0.19522,"y0":0.65222,"x1":0.29106,"y1":0.73679},{"day":23,"star":false,"x0":0.32365,"y0":0.65222,"x1":0.41949,"y1":0.73679},{"day":24,"star":true,"x0":0.45208,"y0":0.65222,"x1":0.54792,"y1":0.73679},{"day":25,"star":true,"x0":0.58051,"y0":0.65222,"x1":0.67635,"y1":0.73679},{"day":26,"star":false,"x0":0.70894,"y0":0.65222,"x1":0.80478,"y1":0.73679},{"day":27,"star":false,"x0":0.19522,"y0":0.76554,"x1":0.29106,"y1":0.85011},{"day":28,"star":false,"x0":0.32365,"y0":0.76554,"x1":0.41949,"y1":0.85011},{"day":29,"star":false,"x0":0.45208,"y0":0.76554,"x1":0.54792,"y1":0.85011},{"day":30,"star":false,"x0":0.58051,"y0":0.76554,"x1":0.67635,"y1":0.85011},{"day":31,"star":true,"x0":0.70894,"y0":0.76554,"x1":0.80478,"y1":0.85011}];
 const NM_PACKS = {
@@ -90485,6 +90613,7 @@ const NM = {
     if (want && Pad.active) { NM.cur.style.left = mouse.x * VIEW_S + 'px'; NM.cur.style.top = mouse.y * VIEW_S + 'px'; }
     if (!want) return;
     NM.fit();
+    if (NM.tab === 'store') Market.tick(NM.store === 'market');   // THE AFTERMARKET: what is up, kept fresh while the store is
     const now = performance.now();
     const calMoving = NM.cal && (NM.cal.stage === 'swing' || NM.cal.stage === 'fly');   // the door and the pack move in the page: no redraw under them
     if (now - NM.sigAt > 350 && !calMoving) {
@@ -90523,7 +90652,8 @@ const NM = {
       Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : '',
       FS.arm && Date.now() - FS.armAt < FS_SIDE_ARM_MS ? FS.arm : '', Snow.busy, Snow.err, NM.sides,
       ShipLook.art, ShipLook.status, ShipLook.ownedList().length, JSON.stringify(Save.profile.shipLook || {}),
-      NM.cal ? NM.cal.stage + ':' + NM.cal.day + ':' + Packs.busy + ':' + Packs.err : ''].join('|');
+      NM.cal ? NM.cal.stage + ':' + NM.cal.day + ':' + Packs.busy + ':' + Packs.err : '',
+      NM.tab === 'store' ? Market.sig() + ':' + JSON.stringify(NM.mkt || {}) : ''].join('|');
   },
 
   /* ---------------------------------------------------------------- data */
@@ -91152,9 +91282,7 @@ const NM = {
 
   /* --------------------------------------------------------------- STORE */
   storeHTML() {
-    if (NM.store === 'market') return NM.previewHTML('THE AFTERMARKET', '#c084fc', 'PLAYER TO PLAYER · A PREVIEW',
-      `<p>Players will list the looks they don't wear, and anyone can buy them for ${CUR.n}; you sell yours the same way, at a price you set, and the credits are yours to spend on packs or other players' looks.</p>` +
-      `<p>It opens after a legal check, because it is trading between players. Until then nothing here can be bought or sold.</p>`);
+    if (NM.store === 'market') return NM.marketHTML();
     if (NM.store === 'exchange') return NM.previewHTML('THE EXCHANGE', '#fbbf24', 'CREDITS FOR MONEY · A PREVIEW',
       `<p>${CUR.n} for money, at $1 = ${CUR.sym} 100: a YEAR 1 OG pack is a dollar. Bought credits and earned credits are the same credits.</p>` +
       `<div class="bund">${[[500, 5, 'credits_b1.webp'], [1200, 12, 'credits_b2.webp'], [2500, 25, 'credits_b3.webp'], [6500, 65, 'credits_b4.webp']].map(b =>
@@ -91168,14 +91296,15 @@ const NM = {
       `<div style="position:absolute;left:30px;right:30px;bottom:26px;display:flex;flex-direction:column;gap:10px">` +
       `<div style="display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:4px;background:rgba(5,4,3,.72);border:1px solid rgba(251,191,36,.22);font-size:14px;color:#e2e8f0">` +
       `<span class="lbl" style="font-size:10px">HOW THEY ARE EARNED</span><span>a run of a minute or more in an event <span style="color:#fde68a">· ${FS_EVENT.pay.run}</span></span>` +
-      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a pack slot with nothing new left to give <span style="color:#fde68a">· ${(Packs.d && Packs.d.refundEach) || 15} back</span></span></div>` +
-      `<div style="display:flex;gap:10px"><button class="bigbtn" style="background:#fbbf24;color:#1c1404" data-a="store" data-v="exchange" tabindex="-1">GET MORE ›</button>` +
+      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a pack slot with nothing new left to give <span style="color:#fde68a">· ${(Packs.d && Packs.d.refundEach) || 15} back</span></span>` +
+      `<span>a look sold on THE AFTERMARKET <span style="color:#fde68a">· its price, less ${(Market.d && Market.d.cut) || 10}%</span></span></div>` +
+      `<div style="display:flex;gap:10px"><button class="bigbtn" style="background:#fbbf24;color:#1c1404" data-a="store" data-v="market" tabindex="-1">SELL A LOOK ›</button>` +
       `<button class="bigbtn" style="border:1px solid #fbbf24;color:#fde68a" data-a="goPacks" tabindex="-1">SPEND ON PACKS ›</button></div></div></div>` +
       `<button class="tile" data-a="store" data-v="market" tabindex="-1" style="grid-column:span 7;background:#070a12"><img class="bgi" src="${nmImg('cel_pack.webp')}" alt="" style="left:auto;right:30px;width:34%;object-fit:contain;opacity:.5;transform:rotate(4deg)">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,10,18,.98) 0%,rgba(7,10,18,.85) 40%,rgba(7,10,18,0) 70%)"></div>` +
-      `<div style="position:absolute;left:30px;bottom:28px;width:380px;display:flex;flex-direction:column;gap:10px"><span class="lbl" style="color:#c084fc">PLAYER TO PLAYER · A PREVIEW, OPENS LATER</span>` +
+      `<div style="position:absolute;left:30px;bottom:28px;width:380px;display:flex;flex-direction:column;gap:10px"><span class="lbl" style="color:#c084fc">PLAYER TO PLAYER${Market.d ? ' · ' + (Market.d.open ? (Market.d.looks.length ? Market.d.looks.length + ' LOOK' + (Market.d.looks.length === 1 ? '' : 'S') + ' UP' : 'OPEN') : 'CLOSED FOR NOW') : ' · OPEN'}</span>` +
       `<span class="big" style="font-size:46px;letter-spacing:.06em">THE AFTERMARKET</span><span style="font-size:15px;line-height:1.45;color:#cbd5e1">Players list the looks they don't wear; you buy them for ${CUR.n}, and sell yours the same way.</span>` +
-      `<span class="go" style="color:#d8b4fe">OPEN ›</span></div></button>` +
+      `<span class="go" style="color:#d8b4fe">BUY AND SELL ›</span></div></button>` +
       `<button class="tile" data-a="store" data-v="exchange" tabindex="-1" style="grid-column:span 4;background:#050403"><img class="bgi" src="${nmImg('credits_b3.webp')}" alt="" style="left:auto;right:-30px;width:70%">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,4,3,.97) 0%,rgba(5,4,3,.8) 45%,rgba(5,4,3,0) 80%)"></div>` +
       `<div style="position:absolute;left:26px;bottom:26px;width:250px;display:flex;flex-direction:column;gap:9px"><span class="lbl" style="color:#fbbf24">CREDITS FOR MONEY · A PREVIEW</span>` +
@@ -91186,6 +91315,81 @@ const NM = {
       `<div style="position:absolute;left:20px;bottom:18px;width:160px;display:flex;flex-direction:column;gap:5px"><span class="lbl" style="color:#f0abfc">SUPPORT THE GAME</span><span style="font-size:16px;font-weight:700;line-height:1.3;color:#f8fafc">Supporter looks, on Patreon ›</span></div></button>` +
       `<button class="tile" data-a="goPacks" tabindex="-1" style="background:#0d0a07"><img src="${nmImg('og_pack.webp')}" alt="" style="position:absolute;right:16px;top:12px;height:80%;border-radius:4px;transform:rotate(6deg)">` +
       `<div style="position:absolute;left:20px;bottom:18px;width:160px;display:flex;flex-direction:column;gap:5px"><span class="lbl" style="color:#fdba74">PACKS</span><span style="font-size:16px;font-weight:700;line-height:1.3;color:#f8fafc">Open and buy them in the HANGAR ›</span></div></button></div></div>`;
+  },
+  /* THE AFTERMARKET (Market, src/market.js): what is up for sale on the left,
+     a look each with its cheapest price; on the right, this account's
+     listings, a look to list with its price, and what was traded lately. */
+  mk() { return NM.mkt || (NM.mkt = { f: 'all', sel: '', price: 0, ask: '', askT: 0 }); },
+  marketHTML() {
+    const d = Market.d, m = NM.mk(), K = '#c084fc', img = id => `ship-looks/${nmEsc(id)}.webp?v=${SHIP_SHOT_VER}`;
+    const pilot = h => { const c = CHARS.find(x => x.id === h); return c ? fsCharName(c) : ''; };
+    const rar = r => NM_RAR[r] || NM_RAR.common;
+    const head = `<div class="sub"><button class="subb" data-a="store" data-v="home" tabindex="-1"><i>‹</i>STORE</button>` +
+      `<span class="big" style="align-self:center;font-size:22px;letter-spacing:.1em">THE AFTERMARKET</span>` +
+      `<span class="lbl" style="align-self:center;margin-left:14px;color:${K}">PLAYER TO PLAYER</span>` +
+      (d && d.signedIn ? `<span class="mkm"><b>${CUR.sym} ${d.spendable.toLocaleString()}</b> TO SPEND HERE · ${d.buysLeft} BUY${d.buysLeft === 1 ? '' : 'S'} LEFT TODAY</span>` : '') + `</div>`;
+    if (!d) return `<div class="col">${head}<div class="empty">${Market.status === 'offline' ? 'The aftermarket could not be reached. Try again in a moment.' : 'Opening the aftermarket…'}</div></div>`;
+    const closed = !d.open ? `<div class="cnote" style="border-color:${K}66;color:#e9d5ff">THE AFTERMARKET IS CLOSED FOR NOW: nothing can be listed or bought. Your listings can still be taken down.</div>` : '';
+    // FOR SALE
+    const kinds = [['all', 'ALL'], ['skin', 'SKINS'], ['wing', 'DECALS'], ['trail', 'TRAILS']];
+    const list = d.looks.filter(x => m.f === 'all' || x.kind === m.f);
+    const buyBtn = x => {
+      if (!d.signedIn) return `<button class="mkb" data-a="signin" tabindex="-1">SIGN IN TO BUY</button>`;
+      if (x.own) return `<button class="mkb" disabled tabindex="-1">YOU HAVE IT</button>`;
+      if (!d.open) return `<button class="mkb" disabled tabindex="-1">${CUR.sym} ${x.price.toLocaleString()}</button>`;
+      if (d.buysLeft <= 0) return `<button class="mkb" disabled tabindex="-1">MORE TOMORROW</button>`;
+      if (x.price > d.spendable) return `<button class="mkb" disabled tabindex="-1">${CUR.sym} ${x.price.toLocaleString()} · ${d.balance >= x.price ? 'GIFTS BUY PACKS' : 'NOT ENOUGH'}</button>`;
+      const ask = m.ask === x.lid && uiTime < m.askT;
+      return `<button class="mkb${ask ? ' ask' : ''}" data-a="mkBuy" data-v="${nmEsc(x.lid)}" tabindex="-1">${ask ? 'SURE? BUY · ' : 'BUY · '}${CUR.sym} ${x.price.toLocaleString()}</button>`;
+    };
+    const tile = x => { const rr = rar(x.r);
+      return `<div class="mkt" style="--rc:${rr[1]}"><img src="${img(x.id)}" alt="" loading="lazy">${x.count > 1 ? `<span class="n">${x.count} UP</span>` : ''}` +
+        `<span class="m"><span class="lbl" style="color:${rr[1]};font-size:9.5px">${SHIP_KIND_N[x.kind]} · ${rr[0]}</span><b>${nmEsc(x.n)}</b>` +
+        `<span class="lbl" style="font-size:9.5px">${nmEsc(pilot(x.hull))}${x.last ? ' · LAST SOLD ' + CUR.sym + ' ' + x.last.toLocaleString() : ''}</span>${buyBtn(x)}</span></div>`; };
+    const left = `<div class="mkl"><div class="mkf">${kinds.map(k => `<button class="${m.f === k[0] ? 'on' : ''}" data-a="mkF" data-v="${k[0]}" tabindex="-1">${k[1]}</button>`).join('')}` +
+      `<span class="lbl" style="margin-left:auto">${list.length} LOOK${list.length === 1 ? '' : 'S'} UP · THE CHEAPEST OF EACH</span></div>` +
+      (list.length ? `<div class="mkg">${list.map(tile).join('')}</div>`
+        : `<div class="empty" style="padding:50px 30px">${d.looks.length ? 'Nothing of that kind is up right now.' : 'Nothing is up for sale yet.'}<br>` +
+          `<span style="font-size:14px">${d.signedIn ? 'List a look you don\'t wear: other players buy it with ' + CUR.n + ', and the credits are yours.' : 'Sign in to sell the looks you don\'t wear.'}</span></div>`) + `</div>`;
+    // SELL
+    let right = '';
+    if (!d.signedIn) right += `<button class="cnote" data-a="signin" tabindex="-1" style="text-align:left;color:#cbd5e1">Buying and selling is signed in: the looks and the credits are your account's. <b style="color:#67e8f9">SIGN IN ›</b></button>`;
+    else {
+      right += `<div class="mkp"><span class="lbl">YOUR LISTINGS · ${d.mine.length} / ${d.maxOpen}</span>` +
+        (d.mine.length ? d.mine.map(x => `<div class="mkrow"><img src="${img(x.id)}" alt=""><span class="t"><b>${nmEsc(x.n)}</b>` +
+          `<span>${CUR.sym} ${x.price.toLocaleString()} · you get ${CUR.sym} ${x.net.toLocaleString()}</span></span>` +
+          `<button class="mks" data-a="mkOff" data-v="${nmEsc(x.lid)}" tabindex="-1">TAKE DOWN</button></div>`).join('')
+          : `<span style="font-size:13px;color:#64748b">Nothing up. A look you list leaves your ship until it sells or you take it down.</span>`) + `</div>`;
+      const sel = m.sel && d.sellable.find(x => x.item === m.sel);
+      if (sel) {
+        const b = d.bounds[sel.r] || [1, 1], rr = rar(sel.r), p = Math.max(b[0], Math.min(b[1], m.price || b[0]));
+        const cut = Math.max(1, Math.ceil(p * d.cut / 100));
+        const chips = [['FLOOR', b[0]], sel.last ? ['LAST SOLD', sel.last] : null, sel.cheapest ? ['UNDERCUT', Math.max(b[0], sel.cheapest - 1)] : null, ['CEILING', b[1]]].filter(Boolean);
+        right += `<div class="mkp" style="border-color:${rr[1]}66"><span class="lbl">LIST A LOOK</span>` +
+          `<div class="mkrow" style="border:0;padding:0"><img src="${img(sel.id)}" alt=""><span class="t"><b>${nmEsc(sel.n)}</b>` +
+          `<span style="color:${rr[1]}">${SHIP_KIND_N[sel.kind]} · ${rr[0]} · ${nmEsc(pilot(sel.hull))}</span></span><button class="mks" data-a="mkSel" data-v="" tabindex="-1">CHANGE</button></div>` +
+          `<div class="mkprice"><button class="mks" data-a="mkStep" data-v="-10" tabindex="-1">−10</button><button class="mks" data-a="mkStep" data-v="-1" tabindex="-1">−1</button>` +
+          `<span class="v">${CUR.sym} ${p.toLocaleString()}</span><button class="mks" data-a="mkStep" data-v="1" tabindex="-1">+1</button><button class="mks" data-a="mkStep" data-v="10" tabindex="-1">+10</button></div>` +
+          `<div class="mkchips">${chips.map(c => `<button class="mks" data-a="mkPrice" data-v="${c[1]}" tabindex="-1">${c[0]} · ${c[1].toLocaleString()}</button>`).join('')}</div>` +
+          `<span style="font-size:13px;color:#94a3b8">${sel.r === 'epic' ? 'An' : 'A'} ${rr[0].toLowerCase()} look sells for ${CUR.sym} ${b[0]}–${b[1].toLocaleString()}. Sold, you get <b style="color:#fde68a">${CUR.sym} ${(p - cut).toLocaleString()}</b> (the aftermarket keeps ${d.cut}%).</span>` +
+          (ShipLook.pick(sel.hull, sel.kind) === sel.id ? `<span class="lbl" style="color:#fca5a5">${nmEsc(pilot(sel.hull))} WEARS IT NOW: LISTED, IT COMES OFF THE SHIP</span>` : '') +
+          `<button class="bigbtn" style="background:${d.open ? K : '#334155'};color:#12061f" data-a="${d.open ? 'mkList' : ''}" tabindex="-1"${d.open ? '' : ' disabled'}>LIST IT · ${CUR.sym} ${p.toLocaleString()}</button></div>`;
+      } else {
+        const can = d.sellable.slice().sort((a, b) => NM_RAR_ORDER(b.r) - NM_RAR_ORDER(a.r) || (a.n < b.n ? -1 : 1));
+        right += `<div class="mkp"><span class="lbl">LIST A LOOK · PICK ONE</span>` +
+          (can.length ? `<div class="mkpick">${can.map(x => `<button data-a="mkSel" data-v="${nmEsc(x.item)}" tabindex="-1" title="${nmEsc(x.n)}" style="--rc:${rar(x.r)[1]};border-color:${rar(x.r)[1]}55">` +
+              `<img src="${img(x.id)}" alt="${nmEsc(x.n)}" loading="lazy"></button>`).join('')}</div>`
+            : `<span style="font-size:13px;color:#64748b">No looks to sell yet: the looks packs give can be sold here, and the looks bought here.</span>`) + `</div>`;
+      }
+      if (d.history.length) right += `<div class="mkp"><span class="lbl">YOUR TRADES</span>` + d.history.slice(0, 6).map(x =>
+        `<div class="mkrow"><img src="${img(x.id)}" alt=""><span class="t"><b>${nmEsc(x.n)}</b><span>${x.sold ? 'sold' : 'bought'}</span></span>` +
+        `<span class="lbl" style="color:${x.net > 0 ? '#86efac' : '#fca5a5'}">${x.net > 0 ? '+' : '−'}${CUR.sym} ${Math.abs(x.net).toLocaleString()}</span></div>`).join('') + `</div>`;
+    }
+    if (d.sales.length) right += `<div class="mkp"><span class="lbl">SOLD LATELY · EVERYONE</span>` + d.sales.slice(0, 5).map(x =>
+      `<div class="mkrow"><img src="${img(x.id)}" alt=""><span class="t"><b>${nmEsc(x.n)}</b><span style="color:${rar(x.r)[1]}">${rar(x.r)[0]}</span></span>` +
+      `<span class="lbl" style="color:#fde68a">${CUR.sym} ${x.price.toLocaleString()}</span></div>`).join('') + `</div>`;
+    right += `<span class="cnote">The aftermarket keeps ${d.cut}% of a sale. Gift credits buy packs, not other players' looks. ${d.buysADay} looks a day at most.</span>`;
+    return `<div class="col">${head}${closed}<div class="mk">${left}<div class="mkr">${right}</div></div></div>`;
   },
   previewHTML(title, col, tag, body) {
     return `<div class="col"><div class="sub"><button class="subb" data-a="store" data-v="home" tabindex="-1"><i>‹</i>STORE</button>` +
@@ -91230,6 +91434,7 @@ const NM = {
     if (k === 'escape') {
       if (NM.gear || NM.modes || NM.packInfo) { NM.gear = NM.modes = NM.packInfo = false; NM.sig = ''; return true; }
       if (NM.tab === 'hangar' && NM.sub !== 'home') { NM.sub = 'home'; NM.sig = ''; Audio_.select(); return true; }
+      if (NM.tab === 'store' && NM.store === 'market' && NM.mkt && NM.mkt.sel) { NM.mkt.sel = ''; NM.sig = ''; Audio_.select(); return true; }
       if (NM.tab === 'store' && NM.store !== 'home') { NM.store = 'home'; NM.sig = ''; Audio_.select(); return true; }
       if (NM.tab !== 'play') { NM.setTab('play'); return true; }
       return false;
@@ -91370,7 +91575,38 @@ const NM = {
       case 'codex': openCodex('menu'); return;
       case 'boards': window.open('/leaderboard/', '_blank', 'noopener'); return;
       // the STORE
-      case 'store': T.store = v; T.sig = ''; Audio_.select(); return;
+      case 'store': T.store = v; T.sig = ''; Audio_.select(); if (v === 'market') Market.load(); return;
+      // THE AFTERMARKET
+      case 'mkF': T.mk().f = v; T.sig = ''; Audio_.select(); return;
+      case 'mkBuy': {
+        const m = T.mk(), x = Market.d && Market.d.looks.find(l => l.lid === v);
+        if (!x || Market.busy) return;
+        if (m.ask !== v || uiTime >= m.askT) { m.ask = v; m.askT = uiTime + 3.5; T.sig = ''; Audio_.select(); setTimeout(() => { T.sig = ''; }, 3600); return; }
+        m.ask = ''; T.sig = '';
+        Market.buy(x.lid, x.price).then(okd => { if (!okd && Market.err) T.say(Market.err); T.sig = ''; });
+        return;
+      }
+      case 'mkSel': {
+        const m = T.mk(), x = v && Market.d && Market.d.sellable.find(l => l.item === v);
+        m.sel = x ? v : '';
+        if (x) { const b = Market.d.bounds[x.r] || [1, 1]; m.price = Math.max(b[0], Math.min(b[1], x.last || x.cheapest || Math.round((b[0] + b[1]) / 4))); }
+        T.sig = ''; Audio_.select(); return;
+      }
+      case 'mkStep': case 'mkPrice': {
+        const m = T.mk(), x = Market.d && Market.d.sellable.find(l => l.item === m.sel);
+        if (!x) return;
+        const b = Market.d.bounds[x.r] || [1, 1];
+        m.price = Math.max(b[0], Math.min(b[1], a === 'mkStep' ? (m.price || b[0]) + (+v || 0) : (+v || b[0])));
+        T.sig = ''; Audio_.select(); return;
+      }
+      case 'mkList': {
+        const m = T.mk(), x = Market.d && Market.d.sellable.find(l => l.item === m.sel);
+        if (!x || Market.busy) return;
+        const b = Market.d.bounds[x.r] || [1, 1], p = Math.max(b[0], Math.min(b[1], m.price || b[0]));
+        Market.list(x.item, p).then(okd => { if (okd) m.sel = ''; else if (Market.err) T.say(Market.err); T.sig = ''; });
+        return;
+      }
+      case 'mkOff': if (!Market.busy) Market.off(v).then(okd => { if (!okd && Market.err) T.say(Market.err); T.sig = ''; }); return;
       case 'support': window.open(NM_PATREON, '_blank', 'noopener'); return;
     }
   },
