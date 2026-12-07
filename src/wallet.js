@@ -115,6 +115,20 @@ export const onceSql = (n, from = 1) =>
 /* A balance, as one SQL expression (for a spend's own check, src/packs.js). */
 export const balanceSql = (n, from = 1) => `(SELECT COALESCE(SUM(amount), 0) FROM (${onceSql(n, from)}))`;
 
+/* GIFTS BUY PACKS. What may be spent on THE AFTERMARKET (src/market.js): the
+   balance, less whatever of the gifts has not yet gone on packs. A gift is
+   paid to every account for turning up, and an account costs nothing to
+   make, so a gift spent on another player's look would carry credits from a
+   string of new accounts into one (the user, 7 Dec 2026: a reward is counted
+   once). Packs spend the gift first. One SQL expression, like balanceSql. */
+export const GIFT_REASONS = Object.keys(GIFTS);
+if (!GIFT_REASONS.every(r => REASON.test(r))) throw new Error('bad gift reason');
+export const tradeSql = (n, from = 1) => {
+  const g = GIFT_REASONS.map(r => `'${r}'`).join(', ') || "''";
+  return `(SELECT COALESCE(SUM(amount), 0) - MAX(0, COALESCE(SUM(CASE WHEN reason IN (${g}) THEN amount END), 0)` +
+         ` + COALESCE(SUM(CASE WHEN reason LIKE 'buy:%' THEN amount END), 0)) FROM (${onceSql(n, from)}))`;
+};
+
 /* What these profiles hold together: the balance, its earned and paid
    shares, and the latest rows. */
 export async function walletOf(db, pids) {
