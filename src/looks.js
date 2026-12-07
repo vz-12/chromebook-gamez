@@ -2,19 +2,24 @@
    VOIDRUNNER — profile looks (PVP-PLAN.md, Phase 7 part 1)
 
    What a player's profile wears: a banner (the cover across the top), a
-   picture (the emblem half over it) and decals (small badges in a row
-   under the name). The user, 5 Oct 2026: "we need gates to be able to
-   switch out banners and profile pictures, along with profile decals that
-   we can grant server-side."
+   picture (the emblem half over it), decals (small badges in a row under
+   the name) and a title (words under the name: one, or none). The user,
+   5 Oct 2026: "we need gates to be able to switch out banners and profile
+   pictures, along with profile decals that we can grant server-side."
+   Titles came on 7 Dec 2026, with LIMIT BREAKER, for MSR's run of
+   4,173,973,309: "add a cosmetic type called titles ... and make it look
+   flashy". Each is drawn by its id (leaderboard/art.js, the title hook).
 
      GET /api/account/look            -> { account, look, items }   signed in
-     PUT /api/account/look { banner, picture, decals }  -> { look }
-         picks only what the account owns; anything else is refused
-   and a profile (/api/boards?user=, profiles.js) carries its look.
+     PUT /api/account/look { banner, picture, decals, title }  -> { look }
+         picks only what the account owns; anything else is refused. Any of
+         them left out stays as it was; title '' (or null) wears none
+   and a profile (/api/boards?user=, profiles.js) carries its look, its
+   title as { id, n, why } or null.
 
    LOOKS below is the catalog: every item, its name and its gate. The server
    alone decides who owns what; the page (leaderboard/) only draws the ids
-   it is handed (art.js: profileBanner, avatar, decal).
+   it is handed (art.js: profileBanner, avatar, decal, title).
 
    GATES, the language an item's `gate` is written in:
      'free'               every account
@@ -53,7 +58,7 @@ import { podiumsOf, badgesOf } from './pvp-rewards.js';
 import { linkedSupporter } from './patreon.js';
 import { PACK_ITEMS, PACKS, SHIP_KINDS } from './pack-items.js';
 
-export const KINDS = ['banner', 'picture', 'decal'];   // what a profile wears (and PUT picks)
+export const KINDS = ['banner', 'picture', 'decal', 'title'];   // what a profile wears (and PUT picks)
 /* and what a ship wears: the packs' cosmetics (src/pack-items.js), owned here, worn in the game per pilot */
 export const ALL_KINDS = KINDS.concat(SHIP_KINDS);
 export const MAX_DECALS = 4;
@@ -101,6 +106,12 @@ export const LOOKS = {
     { id: 'veteran',   n: 'VETERAN',     gate: 'runs:100' },
     { id: 'awakened',  n: 'AWAKENED',    gate: 'awake:any' },
     { id: 'supporter', n: 'SUPPORTER',   gate: 'supporter' }
+  ],
+  /* Words under the name, one at a time or none. Rare on purpose: a title
+     says something the rest of the profile cannot. */
+  title: [
+    // MSR's run of 4,173,973,309 on 7 Dec 2026: past the 1e9 the boards could take, 55 times the record
+    { id: 'limit-breaker', n: 'LIMIT BREAKER', gate: 'grant' }
   ]
 };
 /* The looks a pack can give (src/pack-items.js): gate 'pack:<pack>', so only
@@ -108,7 +119,7 @@ export const LOOKS = {
 for (const k of SHIP_KINDS) LOOKS[k] = [];
 for (const it of PACK_ITEMS) LOOKS[it.kind].push({ id: it.id, n: it.n, gate: 'pack:' + it.set, r: it.r, set: it.set, hull: it.hull });
 // what every profile wears until its player picks something else
-export const DEFAULT_LOOK = { banner: 'world', picture: 'sigil', decals: [] };
+export const DEFAULT_LOOK = { banner: 'world', picture: 'sigil', decals: [], title: '' };   // title '': none
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const BY = Object.fromEntries(ALL_KINDS.map(k => [k, new Map(LOOKS[k].map(it => [it.id, it]))]));
@@ -233,17 +244,20 @@ export function cleanLook(row, f) {
   let list = [];
   try { list = row ? JSON.parse(row.decals) : []; } catch (e) {}
   const decals = [...new Set(Array.isArray(list) ? list : [])].filter(id => owns('decal', id, f)).slice(0, MAX_DECALS);
-  return { banner, picture, decals };
+  const title = row && row.title && owns('title', row.title, f) ? row.title : DEFAULT_LOOK.title;
+  return { banner, picture, decals, title };
 }
-const lookRow = (db, acct) => db.prepare('SELECT banner, picture, decals FROM looks WHERE account = ?1').bind(acct).first();
+const lookRow = (db, acct) => db.prepare('SELECT banner, picture, decals, title FROM looks WHERE account = ?1').bind(acct).first();
 
-// a profile's look, for anyone to see: the picks, and each decal's name and why
+// a profile's look, for anyone to see: the picks, and each decal's and the title's name and why
 export async function publicLook(db, env, acct, perks) {
   const f = await factsOf(db, env, acct, perks);
   const look = cleanLook(await lookRow(db, acct), f);
-  const cat = catalogFor(f).decal;
+  const cat = catalogFor(f);
+  const named = (kind, id) => { const it = cat[kind].find(c => c.id === id); return { id, n: it.n, why: it.why || '' }; };
   return { banner: look.banner, picture: look.picture,
-           decals: look.decals.map(id => { const it = cat.find(c => c.id === id); return { id, n: it.n, why: it.why || '' }; }) };
+           decals: look.decals.map(id => named('decal', id)),
+           title: look.title ? named('title', look.title) : null };
 }
 
 /* -------------------------------- the route -------------------------------- */
@@ -275,14 +289,17 @@ export default async (req, env) => {
   const banner = b.banner === undefined ? cur.banner : b.banner;
   const picture = b.picture === undefined ? cur.picture : b.picture;
   const decals = b.decals === undefined ? cur.decals : b.decals;
+  const title = b.title === undefined ? cur.title : b.title === null ? '' : b.title;   // '' wears none
   if (!itemOf('banner', banner) || !itemOf('picture', picture)) return no('no such look', 400);
+  if (title !== '' && !itemOf('title', title)) return no('no such title', 400);
   if (!Array.isArray(decals) || decals.length > MAX_DECALS || new Set(decals).size !== decals.length || !decals.every(id => itemOf('decal', id)))
     return no('bad decals', 400, { max: MAX_DECALS });
-  const notOwned = [['banner', banner], ['picture', picture], ...decals.map(id => ['decal', id])].filter(([k, id]) => !owns(k, id, f));
+  const notOwned = [['banner', banner], ['picture', picture], ...decals.map(id => ['decal', id]),
+                    ...(title ? [['title', title]] : [])].filter(([k, id]) => !owns(k, id, f));
   if (notOwned.length) return no('not yours', 403, { items: notOwned.map(([k, id]) => k + ':' + id) });
-  await db.prepare(`INSERT INTO looks (account, banner, picture, decals, updated) VALUES (?1, ?2, ?3, ?4, ?5)
+  await db.prepare(`INSERT INTO looks (account, banner, picture, decals, title, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                     ON CONFLICT (account) DO UPDATE SET banner = excluded.banner, picture = excluded.picture,
-                      decals = excluded.decals, updated = excluded.updated`)
-    .bind(acct, banner, picture, JSON.stringify(decals), Date.now()).run();
-  return reply({ look: { banner, picture, decals } });
+                      decals = excluded.decals, title = excluded.title, updated = excluded.updated`)
+    .bind(acct, banner, picture, JSON.stringify(decals), title || null, Date.now()).run();
+  return reply({ look: { banner, picture, decals, title } });
 };

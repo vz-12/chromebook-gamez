@@ -20,7 +20,8 @@ const { getStore } = await import('../src/store.js');
 const { STORE, ARCHIVE } = await import('../src/season.js');
 
 const DB = makeD1();
-const env = { DB, ASSETS: { fetch: () => new Response('asset') } };
+// the boards open (src/season.js, BOARDS_CLOSED): a run is filed below
+const env = { DB, ASSETS: { fetch: () => new Response('asset') }, BOARDS_OPEN: '1' };
 const store = getStore(env, STORE);
 
 let fails = 0, passes = 0;

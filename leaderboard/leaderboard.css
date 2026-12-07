@@ -168,6 +168,52 @@ button.card:hover { transform: translateY(-2px); }
   background: var(--row); animation: lb-fade .4s backwards;
 }
 .note.bad { color: var(--bad); }
+.wrap.shut thead { display: none; }   /* the boards closed: no columns over no rows */
+
+/* The run that closed the boards (leaderboard.js, recordCard), above their
+   notice: a panel with a rim running through every colour, the score drawn
+   by art.js's record hook, the rest of the run in tiles. */
+@property --rim { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.record {
+  position: relative; margin: 4px 0 14px; padding: 22px 18px 18px; text-align: center; overflow: hidden;
+  border: 1.5px solid transparent; border-radius: calc(var(--radius) + 6px);
+  background:
+    radial-gradient(90% 70% at 50% 0%, rgba(167, 139, 250, .16), transparent 70%) padding-box,
+    linear-gradient(180deg, #0d1427, #070b14) padding-box,
+    conic-gradient(from var(--rim), #67e8f9, #a78bfa, #f472b6, #fde68a, #ffffff, #67e8f9) border-box;
+  box-shadow: 0 0 34px rgba(167, 139, 250, .18), 0 0 0 1px rgba(0, 0, 0, .4);
+  animation: lb-fade .5s backwards, lb-rim 6s linear infinite;
+}
+@keyframes lb-rim { to { --rim: 360deg; } }
+.record-kick { margin: 0; font: 600 11px var(--mono); letter-spacing: .3em; color: var(--pink); }
+.record-who { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 2px 0; margin-top: 8px; }
+.record-pilot { font: 700 30px var(--head); letter-spacing: .08em; color: var(--ink); text-decoration: none; line-height: 1.1; }
+a.record-pilot:hover { color: var(--cyan); }
+.record-tag { width: min(380px, 100%); height: 48px; margin: 0 auto; cursor: help; }
+.record-tag-art { display: block; width: 100%; height: 100%; }
+.record-tag-tx { font: 700 18px var(--head); letter-spacing: .2em; color: var(--gold); font-style: italic; }
+.record-score { height: 150px; margin: 2px -18px 0; }
+.record-art { display: block; width: 100%; height: 100%; }
+.record-num { display: block; padding-top: 30px; font: 700 52px var(--head); color: var(--ink); }
+.record-sub { margin: 2px 0 0; font: 500 10.5px var(--mono); letter-spacing: .14em; color: var(--dim); }
+.record-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 0; }
+.record-stat {
+  padding: 10px 8px 9px; border-radius: var(--radius); background: rgba(255, 255, 255, .03);
+  border: 1px solid var(--line);
+}
+.record-stat dt { font: 600 10px var(--mono); letter-spacing: .22em; color: var(--dim); }
+.record-stat dd { margin: 3px 0 0; font: 700 21px var(--head); letter-spacing: .04em; color: var(--ink); }
+.record-stat small { display: block; margin-top: 1px; font: 500 10px var(--mono); letter-spacing: .12em; color: var(--cyan); }
+.record-foot { margin: 14px 0 0; font-size: 12.5px; color: var(--dim); }
+@media (max-width: 640px) {
+  .record { padding: 18px 12px 14px; }
+  .record-pilot { font-size: 24px; }
+  .record-tag { height: 38px; }
+  .record-score { height: 112px; margin: 0 -12px; }
+  .record-stats { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .record-stat dd { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .record { animation: none; } }
 
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; }
 .pager button { height: 34px; border-radius: 999px; }
@@ -239,6 +285,10 @@ a.acct.to:hover { background-color: rgba(103, 232, 249, .16); }
   line-height: 1.1; overflow-wrap: anywhere; text-shadow: 0 2px 14px rgba(0, 0, 0, .8);
   animation: lb-slide .6s .1s var(--out) backwards;
 }
+/* the profile's title (src/looks.js), under the name: drawn by art.js's title hook, by its id */
+.ptag { display: block; width: min(380px, 100%); height: 48px; margin: 2px 0 -4px -6px; cursor: help; animation: lb-fade .6s .18s backwards; }
+.ptag-art { display: block; width: 100%; height: 100%; }
+.ptag-tx { font: 700 18px var(--head); letter-spacing: .2em; color: var(--gold); font-style: italic; }
 .psub {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px;
   font: 500 11px var(--mono); letter-spacing: .08em; color: var(--dim); animation: lb-fade .6s .25s backwards;
@@ -562,6 +612,9 @@ html.lookopen { overflow: hidden; }
 .lookprev-avatar { width: 84px; height: 84px; display: block; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .55)); }
 .lookprev-name b { font: 700 22px var(--head); letter-spacing: .05em; color: var(--ink); text-shadow: 0 2px 12px rgba(0, 0, 0, .8); }
 .lookprev-name .pdecals { margin-top: 4px; }
+.lookprev-tag { display: block; width: 280px; max-width: 60vw; height: 36px; margin: 0 0 -2px -6px; }
+.lookprev-tag-art { display: block; width: 100%; height: 100%; }
+.lookprev-tag-tx { font: 700 14px var(--head); letter-spacing: .2em; color: var(--gold); font-style: italic; }
 .lookprev-name .pdecal { width: 32px; height: 32px; }
 .looktabs { flex: none; display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .looktabs button {
@@ -580,6 +633,7 @@ html.lookopen { overflow: hidden; }
 }
 .lookgrid.banner { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .lookgrid.decal { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.lookgrid.title { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .looknote { grid-column: 1 / -1; font: 600 10px var(--mono); letter-spacing: .12em; color: var(--dim); }
 .looktile {
   position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px;
@@ -593,6 +647,12 @@ html.lookopen { overflow: hidden; }
 .looktile.locked:hover { transform: none; border-color: var(--line); }
 .looktile-art { display: block; width: 100%; aspect-ratio: 1; border-radius: 8px; }
 .lookgrid.banner .looktile-art { aspect-ratio: 3 / 1; }
+.lookgrid.title .looktile-art { aspect-ratio: 4 / 1; background: rgba(2, 5, 12, .7); }
+/* a title's NONE: the same size as a title's art, and nothing in it */
+.looktile-none {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 1; border-radius: 8px;
+  border: 1px dashed var(--faint); font: 700 11px var(--mono); letter-spacing: .2em; color: var(--dim);
+}
 .lookgrid.decal .looktile { flex-direction: row; align-items: center; }
 .lookgrid.decal .looktile-art { width: 44px; flex: none; }
 .looktx { display: flex; flex-direction: column; min-width: 0; }
@@ -645,6 +705,8 @@ a.lookbtn { display: inline-block; text-decoration: none; }
 @keyframes lb-fade { from { opacity: 0; } }
 @media (max-width: 640px) {
   .pdecal { width: 34px; height: 34px; }
+  .ptag { height: 38px; }
+  .lookprev-tag { height: 28px; width: 220px; }
   .lookdlg { padding: 0; place-items: stretch; }
   .lookbox { max-height: 100vh; height: 100%; border-radius: 0; }
   .lookprev { height: 110px; }
@@ -653,7 +715,7 @@ a.lookbtn { display: inline-block; text-decoration: none; }
   .looktabs { padding: 0 4px; }
   .looktabs button { flex: 1; padding: 10px 6px 12px; letter-spacing: .08em; }
   .lookgrid { padding: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lookgrid.banner, .lookgrid.decal { grid-template-columns: 1fr; }
+  .lookgrid.banner, .lookgrid.decal, .lookgrid.title { grid-template-columns: 1fr; }
   .lookpat { padding: 10px 12px; }
   .lbtoast { bottom: 12px; }
 }
@@ -661,3 +723,6 @@ a.lookbtn { display: inline-block; text-decoration: none; }
   .lookdlg, .lookbox, .lbtoast { animation: none; }
   .looktile, .pedit { transition: none; }
 }
+
+/* The boards closed (src/season.js, BOARDS_CLOSED): the line under the title says so, in gold. */
+.cal.shut { color: var(--gold); }

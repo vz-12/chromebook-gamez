@@ -408,14 +408,38 @@ from under its GLOBAL TOP 5.
   placement. Profile ids and account ids never leave the Worker.
 - **The art is `leaderboard/art.js`.** Every picture on the page is a named
   hook in it, drawn on a canvas each frame. The hooks are `backdrop`,
-  `crest`, `podium`, `medal`, `card`, `empty` and `league`, plus `theme`,
-  the colours the stylesheet reads. The file's header lists what each is
-  handed and how big it is.
+  `crest`, `podium`, `medal`, `card`, `empty`, `league`, `title` and
+  `record`, plus `theme`, the colours the stylesheet reads. The file's header lists what
+  each is handed and how big it is.
   - Redraw a hook in place: the page picks it up on the next load, with
     nothing to lift.
   - A hook that throws is reported once in the console and leaves only its
     own canvas blank.
   - Reduced motion freezes the clock.
+
+### The boards are closed (7 Dec 2026)
+
+A run scored 4,173,973,309, past the 1,000,000,000 the Worker accepts, so
+scoring and progression are being reworked. Until then the season, all-time
+and daily boards are closed. `BOARDS_CLOSED` in `src/season.js` holds the
+date and the reason the page shows.
+
+- **What stops:**
+  - `/api/leaderboard` answers a run or a daily with 423 and files nothing.
+  - Every board reads empty, in the game and on the page.
+  - Searches, YOUR PLACEMENT and profiles show no placements.
+  - The season is held, not rolled over, so no podium is paid from a closed
+    board.
+- **What goes on:** the PvP ladder, profiles, looks, awards already won and
+  past seasons.
+- **What the page shows instead:** the run that closed the boards, above the
+  notice. That is MSR's 4,173,973,309: wave 221, 11,137,431 kills, 2402:20,
+  THE LEAK ×6. Its score counts up past the limit it broke (the `record`
+  hook). The run's numbers are `BOARDS_CLOSED.record`.
+- **To open them again:** set `BOARDS_CLOSED` to `null` and deploy. The held
+  season is filed on the next request, the way a rollover always is. A
+  Worker variable `BOARDS_OPEN` opens them without the edit (the tests use
+  it).
 
 ```sh
 npm run test:boards                        # a few seconds
@@ -444,8 +468,18 @@ celebration-y1 refund-dev-cosmetics-2026-12-07 --remote`; `--kinds` lists the
 packs, `--list` shows what an account holds), the way `npm run pay` pays
 VOID CREDITS. Without `--remote` or `--local` it only prints its SQL.
 
+A look is given the same way: `npm run grant -- <account> <kind>:<id>
+["why"]`, with `--take` to take it back and `--items` for the catalog
+(`src/looks.js`). The kinds are banner, picture, decal and **title**, the
+words under a pilot's name. A pilot wears one title or none, and picks it in
+CUSTOMIZE. Titles are given by hand only. The first is LIMIT BREAKER, given
+to msr on 7 Dec 2026 for 4,173,973,309 in one run, along with ✦1,000
+(`limit-breaker-2026-12-07`). Its art is the `title` hook in
+`leaderboard/art.js`, and the game's menu has a CSS version of it.
+
 ```sh
 npm run test:awards                        # about a second
+npm run test:looks                         # a few seconds
 ```
 
 ### The vault

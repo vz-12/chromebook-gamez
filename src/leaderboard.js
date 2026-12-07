@@ -21,7 +21,7 @@ import { PILOTS } from '../pvp/src/rules.js';
 /* The season rule lives in one place, shared with the scheduled closer. */
 import { STORE, KEY, RETRIES, backoff, SEASON_DAY, META, ARCHIVE, seasonKey, isSeason,
          seasonOf, seasonStart, seasonEnd, seasonAfter,
-         closeSeason, ensureSeason } from './season.js';
+         closeSeason, ensureSeason, boardsClosed, heldSeason, closedNote } from './season.js';
 const MAX_ENTRIES = 100;
 const MAX_NAME = 16;
 
@@ -656,8 +656,13 @@ export default async (req, env) => {
   /* Before anything else reads or writes a board: if the 6th has passed since
      the last request, the old season is closed and filed here, and everything
      below is already talking about the new one. */
-  const season = await ensureSeason(store);
+  /* ...unless the boards are closed (season.js, BOARDS_CLOSED): then the
+     season is held where it stands, nothing is filed, and every answer says
+     so, which is how the game knows to show the board as closed. */
+  const closed = boardsClosed(env);
+  const season = closed ? await heldSeason(store) : await ensureSeason(store);
   const meta = { day: today, season, seasonEnds: seasonEnd(season) };
+  if (closed) meta.closed = closedNote();
 
   if (req.method === 'GET') {
     const q = new URL(req.url).searchParams;
@@ -709,6 +714,9 @@ export default async (req, env) => {
     }
 
     const asked = q.get('day');
+    // closed, a board is shown empty: the rows stay where they are (season.js)
+    if (closed) return json(Object.assign(asked !== null && isDay(asked) ? { forDay: asked } : {},
+                                          { top: [], allTime: q.get('all') !== null }, meta));
     if (asked !== null) {
       if (!isDay(asked)) return json({ error: 'bad day' }, 400);
       const cur = await store.get(dayKey(asked), { type: 'json' }).catch(() => null);
@@ -752,6 +760,11 @@ export default async (req, env) => {
      now: sign up or in with the same name and password. */
   if (body && body.devAuth)
     return json({ error: 'dev logins are accounts now: use ACCOUNT in the menu' }, 410);
+
+  /* Closed, no run is filed anywhere, the day's included, and the page is
+     told why (season.js, BOARDS_CLOSED). 423 rather than a 5xx: nothing is
+     wrong, and nothing should try again. */
+  if (closed) return json(Object.assign({ error: 'the leaderboard is closed' }, meta), 423);
 
   /* A run names the pilot it was flown with, and only the game's own are
      ranked, on any board, the day's included. A pilot from outside the

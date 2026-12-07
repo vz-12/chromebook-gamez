@@ -88,14 +88,15 @@ const SCHEMA = [
      account  TEXT    NOT NULL,
      target   TEXT    NOT NULL,            -- the origin that may take it
      expires  INTEGER NOT NULL)`,
-  /* A profile's look (looks.js): the banner, the picture and the decals its
-     player picked, checked against what the account owns whenever they are
-     saved or shown. */
+  /* A profile's look (looks.js): the banner, the picture, the decals and the
+     title its player picked, checked against what the account owns whenever
+     they are saved or shown. */
   `CREATE TABLE IF NOT EXISTS looks (
      account  TEXT    PRIMARY KEY,
      banner   TEXT,
      picture  TEXT,
      decals   TEXT    NOT NULL DEFAULT '[]',
+     title    TEXT,                        -- a title's id, or none (7 Dec 2026)
      updated  INTEGER NOT NULL)`,
   /* Looks given by hand, server-side (npm run grant): '<kind>:<id>', why,
      and when. */
@@ -128,7 +129,7 @@ const SCHEMA = [
    leaves a table that is already there as it was, so each is added here if
    it is missing. Two isolates may race to add one; the loser's "duplicate
    column" is the answer it wanted. */
-const ADDED = [['sessions', 'device', 'TEXT']];
+const ADDED = [['sessions', 'device', 'TEXT'], ['looks', 'title', 'TEXT']];
 
 /* Once per isolate: after the first success every later call is a resolved
    promise. */

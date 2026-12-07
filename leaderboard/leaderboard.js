@@ -98,7 +98,15 @@
     const p = { cv, hook, data, seen: false };
     cv.art = p;
     painted.add(p);
+    if (STILL) stillFrame();
     return cv;
+  }
+  // still, nothing paints on its own: a picture made after the first frame asks for one, once it's on the page
+  let stillAsked = false;
+  function stillFrame() {
+    if (stillAsked) return;
+    stillAsked = true;
+    requestAnimationFrame(() => { stillAsked = false; frame(); });
   }
   function frame() {
     const t = clockNow();
@@ -123,7 +131,7 @@
   /* What is showing: the tab ('u' for a profile, whose account name is
      `user`), which season or day, and how far down; `back` is the board a
      profile was opened from. */
-  const S = { tab: 'season', id: '', from: 0, user: '', back: '#season', cal: null, seasons: [], mark: null, busy: 0, pin: null };
+  const S = { tab: 'season', id: '', from: 0, user: '', back: '#season', cal: null, seasons: [], mark: null, busy: 0, pin: null, closed: null };
 
   function keyOf(tab, id) {
     if (tab === 'all') return 'all';
@@ -183,10 +191,72 @@
     return d;
   }
 
+  /* The boards closed (src/season.js, BOARDS_CLOSED): every answer from the
+     server says so ({ since, why }). The game's boards then show a notice in
+     place of their rows, nobody has a placement on them, and the PvP ladder
+     and the profiles go on as ever. */
   function calendar(d) {
     if (!d || !d.season) return;
     S.cal = { season: d.season, day: d.day };
-    $('cal').textContent = 'SEASON ' + seasonLabel(d.season) + '   ·   TODAY ' + dayLabel(d.day) + ' UTC';
+    S.closed = d.closed && typeof d.closed === 'object' ? d.closed : null;
+    const cal = $('cal');
+    cal.textContent = S.closed ? 'THE BOARDS ARE CLOSED   ·   ' + String(S.closed.why || '').toUpperCase()
+      : 'SEASON ' + seasonLabel(d.season) + '   ·   TODAY ' + dayLabel(d.day) + ' UTC';
+    cal.classList.toggle('shut', !!S.closed);
+  }
+  const closedSays = () => 'THE BOARDS ARE CLOSED. ' + String((S.closed && S.closed.why) || '').toUpperCase() +
+    ' NO RUN IS RANKED UNTIL THEY OPEN AGAIN. THE PVP LADDER AND EVERY PILOT\'S PROFILE ARE STILL OPEN.';
+
+  /* The run that closed them (BOARDS_CLOSED.record), shown off above the
+     notice on every closed board: the pilot and their title, the score
+     counted up past the limit by LB_ART.record, and the rest of the run as
+     the game showed it. Built once: moving between the boards doesn't play
+     its entrance again. */
+  function recordCard() {
+    const box = $('record'), r = S.closed && S.closed.record;
+    if (!r || !(r.score > 0)) { box.hidden = true; box.textContent = ''; box.dataset.k = ''; return; }
+    const key = r.user + ':' + r.score;
+    if (box.dataset.k === key) { box.hidden = false; return; }
+    box.dataset.k = key;
+    box.textContent = '';
+    const pad = n => String(n).padStart(2, '0');
+    const hms = s => Math.floor(s / 3600) + ' H ' + pad(Math.floor(s % 3600 / 60)) + ' M ' + pad(Math.floor(s % 60)) + ' S';
+
+    box.append(el('p', 'record-kick', 'THE RUN THAT BROKE THE BOARD'));
+    const who = el('div', 'record-who');
+    who.append(nameEl(r.name, isUser(r.user) ? r.user : '', 'record-pilot'));
+    if (isUser(r.user)) who.append(acctEl(r.user, r.user));
+    box.append(who);
+    if (r.title && r.title.id)
+      box.append(titleEl({ id: r.title.id, n: r.title.n, why: fmt(r.score) + ' IN ONE RUN' }, 'record-tag', 'center'));
+
+    const num = el('div', 'record-score');
+    num.setAttribute('role', 'img');
+    num.setAttribute('aria-label', 'Score: ' + fmt(r.score));
+    const cv = art('record', 'record-art', { score: r.score, limit: r.limit, was: r.was });
+    num.append(cv || el('span', 'record-num', fmt(r.score)));
+    box.append(num);
+    const over = [];
+    if (r.limit > 0) over.push('OVER ' + Math.floor(r.score / r.limit) + '× THE ' + fmt(r.limit) + ' A BOARD CAN HOLD');
+    if (r.was > 0) over.push(Math.floor(r.score / r.was) + '× THE ALL-TIME RECORD');
+    box.append(el('p', 'record-sub', ['SCORE'].concat(over).join('   ·   ')));
+
+    const stats = el('dl', 'record-stats');
+    const stat = (label, value, sub) => {
+      const d = el('div', 'record-stat');
+      d.append(el('dt', null, label), el('dd', null, value));
+      if (sub) d.lastChild.append(el('small', null, sub));
+      stats.append(d);
+    };
+    stat('WAVE', fmt(r.wave), 'THE FINAL WAVE');
+    stat('KILLS', fmt(r.kills));
+    stat('TIME', clock(r.time), r.time >= 3600 ? hms(r.time) : '');
+    stat('SECTOR', (r.sector || '—') + (r.loop ? ' ×' + (r.loop + 1) : ''),
+         r.wave > 0 ? 'WAVE ' + (((r.wave - 1) % 5) + 1) + ' OF 5' : '');
+    box.append(stats);
+    box.append(el('p', 'record-foot', 'Flown before the boards closed, and too big for any of them, so it was never ranked. ' +
+      'It stays here until they open again.'));
+    box.hidden = false;
   }
 
   /* ------------------------------- the board -------------------------------- */
@@ -277,6 +347,8 @@
     $('tableWrap').hidden = pvp;
     $('pager').hidden = true;
     $('count').textContent = '';
+    // the closed boards' record stays up while another of them loads
+    $('record').hidden = pvp || !S.closed;
     if (pvp) { loadLadder(); return; }
     picker();
     note('LOADING…', false, 'loading');
@@ -290,6 +362,9 @@
     }
     if (ticket !== S.busy) return;            // another board was asked for meanwhile
     calendar(d);
+    $('tableWrap').classList.toggle('shut', !!S.closed);   // no columns over no rows
+    if (S.closed) { $('which').hidden = true; recordCard(); note(closedSays(), false, 'closed'); return; }
+    $('record').hidden = true;
     picker();                                 // the calendar may only just have arrived
     $('count').textContent = d.total ? fmt(d.total) + (d.total === 1 ? ' PILOT' : ' PILOTS') : '';
     if (!d.rows.length) {
@@ -406,7 +481,7 @@
 
   function chips(p, boards) {
     const box = el('div', 'chips');
-    for (const key of boards) {
+    for (const key of S.closed ? [] : boards) {   // closed: no placement on the game's boards
       const b = p.boards[key];
       if (!b) { box.append(el('span', 'chip off', nameOf(key) + ' · —')); continue; }
       const c = el('button', 'chip');
@@ -467,6 +542,7 @@
   }
 
   async function mine() {
+    if (S.closed) return;                    // nothing to place anybody on
     const prof = myProfile();
     const pid = prof && /^[0-9a-f]{16,64}$/.test(prof.pid || '') ? prof.pid : null;
     let d;
@@ -586,6 +662,7 @@
   function bestRun(b) {
     const box = el('div', 'pbest');
     box.append(el('span', 'pk', 'BEST RUN'));
+    if (S.closed) { box.append(el('p', 'pnone', 'The boards are closed while scoring is reworked.')); return box; }
     if (!b) { box.append(el('p', 'pnone', 'No runs on the boards yet.')); return box; }
     const dl = el('dl', 'pkv');
     for (const [k, v] of [['SCORE', fmt(b.score)], ['WAVE', fmt(b.wave)], ['SECTOR', b.sector || '—'],
@@ -660,6 +737,19 @@
     return row;
   }
 
+  /* A profile's title (src/looks.js): its art (the title hook, by its id),
+     and its name and why on a hover and for a screen reader. Without the
+     hook, its name as words. */
+  function titleEl(ti, cls, align) {
+    const box = el('div', cls);
+    box.title = ti.n + (ti.why ? ' · ' + ti.why : '');
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', 'Title: ' + box.title);
+    const cv = art('title', cls + '-art', { id: ti.id, n: ti.n, why: ti.why || '', align: align || 'left' });
+    box.append(cv || el('span', cls + '-tx', ti.n));
+    return box;
+  }
+
   function renderProfile(box, d) {
     const lad = d.pvp.ladder, placed = !!(lad && lad.league);
     const names = Object.fromEntries(d.game.pilots.map(p => [p.id, p.name]));
@@ -683,6 +773,7 @@
     if (av) id.append(av);
     const nm = el('div', 'pnm');
     nm.append(el('h2', 'pname', d.user.display));
+    if (look.title && look.title.id) nm.append(titleEl(look.title, 'ptag'));
     const sub = el('p', 'psub');
     sub.append(el('span', 'acct', '◆ ' + d.user.name), el('span', null, 'JOINED ' + dateOf(d.user.joined)));
     if (d.game.callsign && d.game.callsign.toLowerCase() !== d.user.display.toLowerCase()) {
@@ -737,10 +828,10 @@
     const tiles = el('div', 'pstats');
     const [kS, kA, kD] = d.boards;
     for (const [key, kind, label] of [[kS, 'season', 'SEASON · ' + seasonLabel(kS.slice(7))], [kA, 'all', 'ALL-TIME'], [kD, 'day', 'TODAY\'S DAILY']]) {
-      const b = d.game.boards[key];
+      const b = S.closed ? null : d.game.boards[key];
       tiles.append(tile(kind, label, b ? b.rank : 0, b ? b.of : 0,
-        b ? '#' + fmt(b.rank) : kind === 'day' ? 'NOT FLOWN' : 'NOT PLACED',
-        b ? 'OF ' + fmt(b.of) + ' · BEST ' + fmt(b.score) : ' ', b ? () => jump(key, b) : null));
+        b ? '#' + fmt(b.rank) : S.closed ? 'CLOSED' : kind === 'day' ? 'NOT FLOWN' : 'NOT PLACED',
+        b ? 'OF ' + fmt(b.of) + ' · BEST ' + fmt(b.score) : S.closed ? 'THE BOARDS ARE CLOSED' : ' ', b ? () => jump(key, b) : null));
     }
     tiles.append(tile('pvp', 'PVP · ' + seasonLabel(d.pvp.season), placed ? lad.rank : 0, placed ? lad.of : 0,
       placed ? '#' + fmt(lad.rank) : lad && lad.placing ? 'PLACING' : 'UNRANKED',
@@ -933,14 +1024,16 @@
   }
 
   function lookPanel(L, d, told) {
-    const pick = { banner: L.look.banner, picture: L.look.picture, decals: L.look.decals.slice() };
+    const pick = { banner: L.look.banner, picture: L.look.picture, decals: L.look.decals.slice(), title: L.look.title || '' };
     const lad = d.pvp.ladder, league = lad && lad.league ? lad.league : null;
     const base = { display: d.user.display, user: d.user.name, league, pilot: d.pvp.recent[0] ? d.pvp.recent[0].pilot : null,
                    rating: null, rank: null, joined: d.user.joined };
-    const KINDS = [['banner', 'BANNER'], ['picture', 'PICTURE'], ['decal', 'DECALS']];
-    const HOOK = { banner: 'profileBanner', picture: 'avatar', decal: 'decal' };
-    const dataOf = (kind, id, i) => kind === 'decal' ? { id, n: (L.items.decal.find(x => x.id === id) || {}).n || id, i: i || 0 }
-                                                   : Object.assign({}, base, { [kind]: id });
+    const KINDS = [['banner', 'BANNER'], ['picture', 'PICTURE'], ['decal', 'DECALS'], ['title', 'TITLE']].filter(([k]) => L.items[k]);
+    const HOOK = { banner: 'profileBanner', picture: 'avatar', decal: 'decal', title: 'title' };
+    const nameOf = (kind, id) => (L.items[kind].find(x => x.id === id) || {}).n || id;
+    const dataOf = (kind, id, i) => kind === 'decal' ? { id, n: nameOf('decal', id), i: i || 0 }
+                                  : kind === 'title' ? { id, n: nameOf('title', id), align: 'center' }
+                                  : Object.assign({}, base, { [kind]: id });
     let tab = 'banner';
     const opener = document.activeElement;
 
@@ -1012,6 +1105,7 @@
       if (!own('banner', pick.banner)) pick.banner = L.look.banner;
       if (!own('picture', pick.picture)) pick.picture = L.look.picture;
       pick.decals = pick.decals.filter(id => own('decal', id));
+      if (pick.title && !(L.items.title && own('title', pick.title))) pick.title = '';
       changed = true;
       msg.textContent = '';
       drawPat('unlinked'); drawTabs(); drawGrid(); drawPrev();
@@ -1027,6 +1121,7 @@
       if (av) row.append(av);
       const nm = el('div', 'lookprev-name');
       nm.append(el('b', null, d.user.display));
+      if (pick.title) nm.append(titleEl({ id: pick.title, n: nameOf('title', pick.title) }, 'lookprev-tag'));
       nm.append(decalRow(pick.decals.map(id => L.items.decal.find(i => i.id === id)).filter(Boolean)));
       row.append(nm);
       prev.append(row);
@@ -1047,7 +1142,27 @@
       grid.className = 'lookgrid ' + tab;
       const owned = L.items[tab].filter(i => i.owned).length;
       grid.append(el('p', 'looknote', owned + ' OF ' + L.items[tab].length + ' UNLOCKED' +
-        (tab === 'decal' ? ' · PICK UP TO ' + L.maxDecals + ', IN THE ORDER THEY SHOW' : '')));
+        (tab === 'decal' ? ' · PICK UP TO ' + L.maxDecals + ', IN THE ORDER THEY SHOW'
+          : tab === 'title' ? ' · ONE UNDER YOUR NAME, OR NONE' : '')));
+      // a title may be none at all: the first tile takes it off
+      if (tab === 'title') {
+        const on = !pick.title;
+        const b = el('button', 'looktile none' + (on ? ' on' : ''));
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(on));
+        b.append(el('span', 'looktile-none', 'NO TITLE'));
+        const tx = el('span', 'looktx');
+        tx.append(el('b', null, 'NONE'), el('small', null, 'NOTHING UNDER YOUR NAME'));
+        b.append(tx);
+        b.addEventListener('click', () => {
+          pick.title = '';
+          msg.textContent = '';
+          drawTabs(); drawGrid(); drawPrev();
+          const again = grid.querySelector('.looktile.none');
+          if (again) again.focus();
+        });
+        grid.append(b);
+      }
       for (const it of L.items[tab]) {
         const on = tab === 'decal' ? pick.decals.includes(it.id) : pick[tab] === it.id;
         const b = el('button', 'looktile' + (it.owned ? '' : ' locked') + (on ? ' on' : ''));
@@ -1071,7 +1186,7 @@
           } else pick[tab] = it.id;
           msg.textContent = '';
           drawTabs(); drawGrid(); drawPrev();
-          const again = grid.querySelectorAll('.looktile')[L.items[tab].indexOf(it)];
+          const again = grid.querySelectorAll('.looktile:not(.none)')[L.items[tab].indexOf(it)];
           if (again) again.focus();
         });
         grid.append(b);
