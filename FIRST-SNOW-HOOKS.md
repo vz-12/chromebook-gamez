@@ -2,12 +2,13 @@
 
 Event mode is a switch at the foot of the menu ([E], or a click) between the game as it always is and the event's own main screen. The winter event's logic is in `index.html` (search `THE FIRST SNOW`). Everything it draws goes through an `fsArt*` function with a plain stand-in. Write a function with the same name in an art drop and it replaces the stand-in; the logic never draws anything else.
 
+**The art drop is in (7 Dec 2026):** `fs-art.js` beside index.html, a runtime asset like `hl-art.js`, fetched only while the event is live or WOLF IN STITCHES is kept; `FS_ART_VER` is its content hash. It is built from the art kit's files (`fs-art`, `fs-horde`, `fs-room`, `fs-wolf`, `fs-ui`, `fs-twelve`, `fs-haul`) by its `bundle.mjs`: edit those and bundle again, never `fs-art.js` itself. The table below predates THE TWELVE DAYS' bosses and THE HAUL; the full current list is the header of THE FIRST SNOW in index.html. `fsArtRing` is gone: the golden ring is THE TWELVE DAYS' fifth boss, drawn by `fsArtBoss`.
+
 | Hook | Where it draws | What it gets | Return |
 | --- | --- | --- | --- |
 | `fsArtBody(e, ea)` | world space, each horde body, every frame | the body `e` (below), its alpha `ea` | `true` = drawn (the stand-in returns true) |
 | `fsArtFloor(t)` | world, under everything: the snow on a room's floor | `t` = uiTime | — |
 | `fsArtTree(x, y, t)` | world, under: THE TWELVE DAYS' pear tree, at the arena's centre | its foot | — |
-| `fsArtRing(R, t)` | world, over the bodies: a golden ring of fire closing in | `R` = `{ x, y, r, gap, t }`; the gap is `FS_RING_GAP` wide, centred on `gap` | — |
 | `fsArtLights(t)` | world, over: lights along the arena's walls | — | — |
 | `fsArtSnow(t, menu)` | screen (CSS px): snow falling over the run, and over the menu when `menu` | — | — |
 | `fsArtEventSky(t, lead)` | event mode's screen, first: the night, the aurora, the rift and the giant's eyes behind it | `lead`: who is ahead, -1 (all THE FAITHFUL) to +1 (all THE THAW); the stand-in tints the sky by it | — |
