@@ -91182,7 +91182,16 @@ const NM = {
   },
   key(k) {
     if (NM.op) return NM.opKey(k);
-    if (NM.cal) { if ((k === 'escape' || (k === 'enter' && NM.cal.stage === 'got')) && NM.cal.stage !== 'swing' && NM.cal.stage !== 'fly') NM.act(k === 'enter' ? 'calPack' : 'calX'); return true; }
+    if (NM.cal) {
+      // ENTER or SPACE on the box: the first door that waits (a pad or a keyboard had no way to open one)
+      if ((k === 'enter' || k === ' ') && NM.cal.stage === 'box') {
+        const x = Packs.d && Packs.d.calendar.doors.find(d => d.ready && !d.claimed);
+        if (x) NM.calDoor(x.day);
+        return true;
+      }
+      if ((k === 'escape' || (k === 'enter' && NM.cal.stage === 'got')) && NM.cal.stage !== 'swing' && NM.cal.stage !== 'fly') NM.act(k === 'enter' ? 'calPack' : 'calX');
+      return true;
+    }
     // THE SIDES, open: Esc, Enter or Space shuts it, a tab key shuts it and goes on to that tab, the rest stop here
     if (NM.sides) { if (k === 'escape' || k === 'enter' || k === ' ') { NM.act('sidesX'); return true; } if (!(k >= '1' && k <= '4' && k.length === 1)) return true; NM.sides = false; }
     if (k >= '1' && k <= '4' && k.length === 1) { NM.setTab(['play', 'hangar', 'career', 'store'][+k - 1]); return true; }
@@ -91364,6 +91373,7 @@ const NM = {
     if (!c || c.stage !== 'box' || Packs.busy) return;
     const x = Packs.d && Packs.d.calendar.doors.find(d => d.day === day);
     if (!x || !x.ready || x.claimed) return;
+    if (!Packs.d.signedIn) { fsDoorSignIn(); return; }   // A DOOR IS AN ACCOUNT'S (src/packs.js)
     Packs.act({ op: 'door', day }, d => {
       if (!NM.cal || !d.gave) { NM.sig = ''; return; }
       NM.cal = { stage: 'swing', day, kind: d.gave, auto: c.auto };
@@ -91421,6 +91431,7 @@ const NM = {
     }).join('');
     const say = Packs.err ? `<span class="perr">${nmEsc(Packs.err)}</span>`
       : c.stage !== 'box' ? '' : !d ? `<span class="lbl">${Packs.status === 'offline' ? 'THE CALENDAR CANNOT BE READ: OFFLINE' : 'ONE MOMENT…'}</span>`
+      : wait && !d.signedIn ? `<span class="lbl" style="color:#fde68a">${wait === 1 ? 'A DOOR IS READY' : wait + ' DOORS ARE READY'} · SIGN IN TO OPEN ${wait === 1 ? 'IT' : 'THEM'}: PRESS ${wait === 1 ? 'IT' : 'ONE'}</span>`
       : wait ? `<span class="lbl" style="color:#fde68a">${wait === 1 ? 'A DOOR IS READY: PRESS IT' : wait + ' DOORS ARE READY: PRESS ONE'}</span>`
       : `<span class="lbl">${doors.some(x => !x.ready) ? 'TODAY’S DOOR IS OPEN · THE NEXT ONE TOMORROW' : 'EVERY DOOR IS OPEN'}</span>`;
     let got = '';
@@ -91468,8 +91479,11 @@ const NM = {
       NM.got(o.items.map(it => Object.assign({}, it, { kind: it.kind })), o.n);
       if (o.stage === 'focus') NM.ripPaint();
       if (o.stage === 'waiting') NM.opBurst();
+    }, () => {   // refused, or the server never answered: back to the packs, saying why, never left on a torn pack
+      if (NM.op !== o) return;
+      NM.op = null; NM.say(Packs.err || 'COULD NOT OPEN IT: TRY AGAIN'); NM.sig = '';
+      Packs.load();
     });
-    setTimeout(() => { if (NM.op === o && !o.items && Packs.err) { NM.op = null; NM.sig = ''; } }, 4000);
   },
   opKey(k) {
     const o = NM.op;
@@ -91479,6 +91493,8 @@ const NM = {
       return true;
     }
     if (o.stage === 'burst') { NM.opCards(); return true; }
+    // torn open, the server still to answer: ESC leaves (what it gave is in RECENT once it has)
+    if (o.stage === 'waiting') { if (k === 'escape') { NM.op = null; NM.sig = ''; Packs.load(); } return true; }
     if (o.stage === 'cards') {
       if (k === ' ' || k === 'enter') {
         const j = o.flips.indexOf(false);
@@ -91947,9 +91963,9 @@ const Snow = {
     } catch (e) {}
   },
   flush() {
-    const b = fsP(), p = b.pending;
-    if (!p) return;
-    if (p.day !== hlToday()) { b.pending = null; Save.writeLocal(); Save.flush(); return; }
+    const b = fsP(), p = b.pending, today = hlToday();
+    if (!p || !today) return;                // the server's day not known yet: kept, not judged
+    if (p.day !== today) { b.pending = null; Save.writeLocal(); Save.flush(); return; }
     Snow.turnIn(p);
   }
 };
@@ -92042,6 +92058,7 @@ const Weekly = {
    the snow and the lights belong to event mode and to the event's run. */
 function fsMenuTick(dt) {
   fsArtEnsure();
+  fsAccountTick();
   if (!fsLive() || state !== 'menu') return;
   if (Date.now() - FS.lastLoad > 3 * 60000) { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); if (fsEventMode()) Packs.load(); }
   // signed in from the packs screen: what it holds and may open, asked again
@@ -92667,7 +92684,10 @@ function fsDrawCard() {
    a YEAR 1 CELEBRATION PACK), and the packs on the right, held, bought for
    VOID CREDITS and opened. The server keeps all of it (src/packs.js): this
    only asks, and shows what it is told. A pack opens signed in, because what
-   comes out is a look the account wears (CUSTOMIZE); held, it waits.
+   comes out is a look the account wears (CUSTOMIZE); held, it waits. A door
+   opens signed in too (7 Dec 2026): a guest's calendar was a new one every
+   time the browser was cleared. A guest's press is a way to sign in, and
+   the calendar comes back after (fsDoorSignIn, fsAccountTick).
 
    THE OPENING. FS_PACK_FILM names a film per pack (the 3D opening renders, to
    come): while one is named, opening plays it and then turns the cards over;
@@ -92690,26 +92710,39 @@ const Packs = {
   },
   take(d) { if (d && d.packs && d.calendar) Packs.d = d; },
   async post(body) {
-    const r = await fetch('/api/packs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                          body: JSON.stringify(Object.assign({ pid: myPid() }, body)) });
+    // given up on after 15 s: a pack mid-rip waits on this, and a school network can hold a request for minutes
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
+    let r;
+    try {
+      r = await fetch('/api/packs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify(Object.assign({ pid: myPid() }, body)), signal: ac ? ac.signal : undefined });
+    } finally { clearTimeout(t); }
     let d = null;
     try { d = await r.json(); } catch (e) {}
     if (d) Packs.take(d);
     return { ok: r.ok, status: r.status, d };
   },
-  async act(body, done) {
+  async act(body, done, fail) {
     if (Packs.busy) return;
     Packs.busy = true; Packs.err = '';
+    let ok = false;
     try {
       const r = await Packs.post(body);
-      if (r.ok) done(r.d);
-      else Packs.err = r.status === 402 ? 'NOT ENOUGH ' + CUR.n : r.status === 401 ? 'SIGN IN TO OPEN PACKS' :
-                       r.status === 409 ? 'NOT YET' : 'COULD NOT REACH THE SERVER';
-    } catch (e) { Packs.err = 'COULD NOT REACH THE SERVER'; }
+      if (r.ok) { ok = true; done(r.d); }
+      else Packs.err = r.status === 402 ? 'NOT ENOUGH ' + CUR.n :
+                       r.status === 401 ? (body.op === 'door' ? 'SIGN IN TO OPEN YOUR DOOR' : 'SIGN IN TO OPEN PACKS') :
+                       r.status === 409 ? (r.d && r.d.error === 'that pack is already yours once' ? 'THAT PACK IS ALREADY YOURS' : 'NOT YET') :
+                       'COULD NOT REACH THE SERVER';
+    } catch (e) { if (!ok) Packs.err = 'COULD NOT REACH THE SERVER'; }
     Packs.busy = false;
+    if (!ok && fail) { try { fail(); } catch (e) {} }
     Wallet.load();
   },
+  /* A DOOR IS AN ACCOUNT'S (src/packs.js): a guest's press is a way to sign
+     in, and the calendar comes back once they have (fsAccountTick). */
   door(day) {
+    if (Packs.d && !Packs.d.signedIn) { fsDoorSignIn(); return; }
     Packs.act({ op: 'door', day }, d => {
       if (d.gave) { fsNote('BEHIND THE DOOR:  ' + d.packs[d.gave].n, d.gave === 'celebration-y1' ? '#fde68a' : FS_COL); Audio_.levelup(); }
     });
@@ -92723,6 +92756,30 @@ const Packs = {
   }
 };
 function fsPacksOpen() { Packs.on = true; Packs.err = ''; Packs.reveal = null; Packs.load(); Wallet.load(); uiArm = 0.2; Audio_.select(); }
+/* A guest pressed a door: sign in, and the calendar comes back after. */
+function fsDoorSignIn() {
+  FS.doorAfterIn = true;
+  try { if (NM.cal) NM.cal = null; NM.sig = ''; } catch (e) {}
+  AcctUI.open('in');
+  AcctUI.say('SIGN IN TO OPEN YOUR DOOR · YOUR PACKS ARE KEPT ON YOUR ACCOUNT', true);
+}
+/* The account changed (signed in, out, or found at boot): what the server
+   keeps for an account, asked for again, and a door pressed as a guest
+   brought back. */
+function fsAccountTick() {
+  let me = '';
+  try { me = Account.me ? Account.me.name : ''; } catch (e) { return; }
+  if (FS.who === undefined) { FS.who = me; return; }
+  if (me === FS.who) return;
+  FS.who = me;
+  Wallet.load(); Packs.load();
+  try { Weekly.load(); } catch (e) {}
+  if (fsLive()) Snow.load();
+  if (me && FS.doorAfterIn && fsLive()) {
+    FS.doorAfterIn = false;
+    try { if (NM.up && NM_CAL_CELLS.length) NM.calOpen(false); else if (fsEventMode()) fsPacksOpen(); } catch (e) {}
+  }
+}
 function fsPacksClose() { Packs.on = false; Packs.reveal = null; uiArm = 0.2; Audio_.select(); }
 // a door is waiting: the button says so
 const fsDoorWaiting = () => !!(Packs.d && Packs.d.calendar.doors.some(x => x.ready && !x.claimed));
@@ -92772,9 +92829,10 @@ function fsPacksClick() {
   if (inRect(mouse.x, mouse.y, g.back)) { fsPacksClose(); return; }
   const d = Packs.d;
   if (!d) return;
-  d.calendar.doors.forEach((x, i) => {
-    if (inRect(mouse.x, mouse.y, fsDoorRect(i, g)) && x.ready && !x.claimed) Packs.door(x.day);
-  });
+  for (let i = 0; i < d.calendar.doors.length; i++) {
+    const x = d.calendar.doors[i];
+    if (inRect(mouse.x, mouse.y, fsDoorRect(i, g)) && x.ready && !x.claimed) { Packs.door(x.day); return; }
+  }
   for (const k of FS_PACK_IDS) {
     const r = g.packs[k], P = d.packs[k];
     if (inRect(mouse.x, mouse.y, r.open) && P.held > 0) {
@@ -101293,6 +101351,10 @@ const AcctUI = {
     if (Account.off()) return;
     if (!AcctUI.el) AcctUI.build();
     AcctUI.on = true;
+    /* The form keeps its keys from the game, their key-ups too: a key held as
+       it opened (ENTER on a calendar door) would stay held, and the game's
+       next press of it would be lost. */
+    for (const kk in keys) keys[kk] = false;
     AcctUI.el.hidden = false;
     AcctUI.show(view || (Account.me ? 'me' : 'in'));
     clearInterval(AcctUI.tick);
@@ -104905,6 +104967,7 @@ const Bug = {
     Bug.from = from || state;
     Bug.ctx = bugCtx(Bug.from);               // where the game was the moment it was asked for
     Bug.on = true;
+    for (const kk in keys) keys[kk] = false;  // its key-ups are the form's: nothing stays held behind it (as ACCOUNTS)
     Bug.el.hidden = false;
     Bug.show('form');
     Audio_.select();

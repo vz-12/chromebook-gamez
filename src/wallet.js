@@ -31,6 +31,18 @@
    SPENDING is a negative row, kind 'spent', written in the same batch as the
    thing it buys, and refused when the whole balance would go below zero.
 
+   COUNTED ONCE. pay() holds a reason to once across an account, but only
+   across the profiles the account has when it pays. A profile costs nothing
+   to make (clear the browser and the game starts a new one), so a reason
+   could be paid to a string of fresh profiles, each a guest, and every one
+   of them gathered into one account by signing them in (7 Dec 2026). So a
+   balance counts each reason once, whichever profiles hold it: the row paid
+   first (onceSql). Spending never repeats a reason, so it always counts.
+
+   A PROFILE IS ONE ACCOUNT'S. Once a pid has been signed in to an account,
+   another account's session cannot use it (pidsOf): what it holds is the
+   first account's. Signed out, a pid is a bearer token, as it always was.
+
    GIFTS are credits every player with an account is given just for turning
    up while one is on (GIFTS, below): the first read of their wallet, signed
    in, inside its window pays it to the account, once like any reason, and
@@ -95,19 +107,27 @@ export async function pay(db, pid, amount, reason, { kind = 'earned', note = '',
   return !!(r && r.meta && r.meta.changes);
 }
 
+/* The wallet's rows for these profiles, each reason once (COUNTED ONCE):
+   SQL for a FROM, with the pids bound from ?`from`. SQLite (and so D1) takes
+   a row's other columns from the row MIN() picked: the one paid first. */
+export const onceSql = (n, from = 1) =>
+  `SELECT reason, amount, kind, note, MIN(at) AS at FROM wallet WHERE pid IN (${Array.from({ length: n }, (_, i) => '?' + (i + from)).join(', ')}) GROUP BY reason`;
+/* A balance, as one SQL expression (for a spend's own check, src/packs.js). */
+export const balanceSql = (n, from = 1) => `(SELECT COALESCE(SUM(amount), 0) FROM (${onceSql(n, from)}))`;
+
 /* What these profiles hold together: the balance, its earned and paid
    shares, and the latest rows. */
 export async function walletOf(db, pids) {
   const list = [...new Set(pids.filter(isPid))].slice(0, 200);
   if (!list.length) return { balance: 0, earned: 0, paid: 0, rows: [] };
   await ensureWallet(db);
-  const marks = list.map((_, i) => '?' + (i + 1)).join(', ');
-  const sums = await db.prepare(`SELECT kind, SUM(amount) AS n FROM wallet WHERE pid IN (${marks}) GROUP BY kind`)
+  const once = onceSql(list.length);
+  const sums = await db.prepare(`SELECT kind, SUM(amount) AS n FROM (${once}) GROUP BY kind`)
     .bind(...list).all();
   const by = {};
   for (const r of (sums && sums.results) || []) by[r.kind] = Number(r.n) || 0;
   const rows = await db.prepare(
-    `SELECT reason, amount, kind, note, at FROM wallet WHERE pid IN (${marks}) ORDER BY at DESC LIMIT ${HISTORY}`)
+    `SELECT reason, amount, kind, note, at FROM (${once}) ORDER BY at DESC LIMIT ${HISTORY}`)
     .bind(...list).all();
   const earned = by.earned || 0, paid = by.paid || 0, spent = by.spent || 0;
   return { balance: earned + paid + spent, earned, paid, spent,
@@ -128,11 +148,22 @@ export async function giveGifts(db, pids, today = utcDay()) {
   return paid;
 }
 
-/* The profile asking, and, signed in, every profile of its account. */
+/* The profile asking, and, signed in, every profile of its account.
+     pids     every profile whose rows count for this request
+     pid      the one to write to: the asking profile, or when that one is
+              another account's (A PROFILE IS ONE ACCOUNT'S), this account's first
+     mine     the account's own, oldest first ([] signed out)
+     foreign  the asking profile was another account's, and is left out */
 export async function pidsOf(req, env, pid) {
   const s = await sessionOf(req, env, { peek: true }).catch(() => null);
   const mine = s ? await accountPids(env.DB, s.account.id).catch(() => []) : [];
-  return { account: s ? s.account : null, mine, pids: [...new Set([...(isPid(pid) ? [pid] : []), ...mine])] };
+  let own = isPid(pid), foreign = false;
+  if (own && s && !mine.includes(pid)) {
+    const row = await env.DB.prepare('SELECT account FROM account_pids WHERE pid = ?1').bind(pid).first().catch(() => null);
+    if (row && row.account !== s.account.id) { own = false; foreign = true; }
+  }
+  const pids = [...new Set([...(own ? [pid] : []), ...mine])].slice(0, 200);
+  return { account: s ? s.account : null, mine, foreign, pid: own ? pid : (mine[0] || null), pids };
 }
 
 export default async function wallet(req, env) {
