@@ -17,10 +17,14 @@
    the whole set pays DUPE_REFUND back instead. The odds are shown on every
    pack (the game reads them from here, through /api/packs).
 
-   The looks are banners, pictures and decals for now, the kinds a profile
-   already wears; hull skins can join when they are owned on the server.
-   Every name is a working name, and every look draws as the default until
-   its art is made (leaderboard/art.js, and the game).
+   The looks are SHIP cosmetics (the user, 6-7 Dec 2026), twenty a pack:
+     skin    a whole-hull finish, painted under the hull's own detail
+     wing    art on both wings (a decal on the ship; 'decal' is a profile's)
+     trail   the engines' plume
+   Each belongs to one pilot, `hull` (the user: one reference render each,
+   so they need not be universal). The game draws them from its art file
+   (ship-art.js, built from the pack kit); the account owns them here, in
+   look_grants, as '<kind>:<id>', and wears them per pilot in the game.
    ========================================================================= */
 export const RARITIES = [
   { id: 'common',    n: 'COMMON',    w: 62,  col: '#cbd5e1' },
@@ -35,29 +39,49 @@ export const PACKS = {
 };
 export const DUPE_REFUND = 15;   // VOID CREDITS, for a slot the set has nothing left to give
 
-const L = (kind, id, n, set, r) => ({ kind, id, n, set, r });
+const L = (kind, id, n, set, r, hull) => ({ kind, id, n, set, r, hull });
+export const SHIP_KINDS = ['skin', 'wing', 'trail'];
 export const PACK_ITEMS = [
   // YEAR 1 OG: the year's sectors, its bosses, its firsts
-  L('banner',  'og-grid',        'THE GRID',          'og-y1', 'common'),
-  L('picture', 'og-warden',      'THE WARDEN',        'og-y1', 'common'),
-  L('decal',   'og-shard',       'SHARD',             'og-y1', 'common'),
-  L('decal',   'og-first-flight','FIRST FLIGHT',      'og-y1', 'common'),
-  L('banner',  'og-foundry',     'THE FOUNDRY',       'og-y1', 'rare'),
-  L('banner',  'og-hive',        'THE HIVE',          'og-y1', 'rare'),
-  L('picture', 'og-forgeheart',  'FORGEHEART',        'og-y1', 'rare'),
-  L('decal',   'og-one-loop',    'ONE LOOP',          'og-y1', 'rare'),
-  L('banner',  'og-vault',       'THE VAULT',         'og-y1', 'epic'),
-  L('picture', 'og-broodmother', 'BROODMOTHER',       'og-y1', 'epic'),
-  L('picture', 'og-null',        'NULL',              'og-y1', 'epic'),
-  L('banner',  'og-the-void',    'THE VOID',          'og-y1', 'legendary'),
+  L('skin',  'og-gunmetal',         'GUNMETAL',            'og-y1',           'common',    'ember'),
+  L('skin',  'og-grid',             'THE GRID',            'og-y1',           'common',    'hacker'),
+  L('wing',  'og-shard',            'SHARD',               'og-y1',           'common',    'runner'),
+  L('wing',  'og-first-flight',     'FIRST FLIGHT',        'og-y1',           'common',    'ember'),
+  L('skin',  'og-carbon',           'CARBON',              'og-y1',           'common',    'runner'),
+  L('wing',  'og-hazard',           'HAZARD',              'og-y1',           'common',    'melee'),
+  L('trail', 'og-cold-start',       'COLD START',          'og-y1',           'common',    'runner'),
+  L('skin',  'og-warden',           'THE WARDEN',          'og-y1',           'common',    'melee'),
+  L('skin',  'og-foundry',          'THE FOUNDRY',         'og-y1',           'rare',      'ember'),
+  L('skin',  'og-hive',             'THE HIVE',            'og-y1',           'rare',      'hacker'),
+  L('trail', 'og-forgeheart',       'FORGEHEART',          'og-y1',           'rare',      'ember'),
+  L('wing',  'og-one-loop',         'ONE LOOP',            'og-y1',           'rare',      'runner'),
+  L('skin',  'og-mirror',           'THE MIRROR',          'og-y1',           'rare',      'runner'),
+  L('skin',  'og-broodmother',      'BROODMOTHER',         'og-y1',           'rare',      'melee'),
+  L('skin',  'og-vault',            'THE VAULT',           'og-y1',           'epic',      'hacker'),
+  L('skin',  'og-null',             'NULL',                'og-y1',           'epic',      'runner'),
+  L('trail', 'og-well',             'THE WELL',            'og-y1',           'epic',      'hacker'),
+  L('skin',  'og-fracture',         'THE FRACTURE',        'og-y1',           'epic',      'melee'),
+  L('skin',  'og-the-void',         'THE VOID',            'og-y1',           'legendary', 'ember'),
+  L('skin',  'og-year-one',         'YEAR ONE',            'og-y1',           'legendary', 'runner'),
   // YEAR 1 CELEBRATION: THE FIRST SNOW
-  L('decal',   'cel-snowflake',  'SNOWFLAKE',         'celebration-y1', 'common'),
-  L('decal',   'cel-present',    'A PRESENT',         'celebration-y1', 'common'),
-  L('picture', 'cel-puff',       'PUFF',              'celebration-y1', 'common'),
-  L('banner',  'cel-aurora',     'AURORA',            'celebration-y1', 'rare'),
-  L('banner',  'cel-campfire',   'THE CAMPFIRE',      'celebration-y1', 'rare'),
-  L('picture', 'cel-prowler',    'PROWLER',           'celebration-y1', 'rare'),
-  L('picture', 'cel-wolf',       'WOLF IN STITCHES',  'celebration-y1', 'epic'),
-  L('banner',  'cel-first-snow', 'THE FIRST SNOW',    'celebration-y1', 'epic'),
-  L('decal',   'cel-giant',      'THE GIANT’S EYES', 'celebration-y1', 'legendary')
+  L('wing',  'cel-snowflake',       'SNOWFLAKE',           'celebration-y1',  'common',    'runner'),
+  L('wing',  'cel-present',         'A PRESENT',           'celebration-y1',  'common',    'ember'),
+  L('wing',  'cel-puff',            'PUFF',                'celebration-y1',  'common',    'hacker'),
+  L('skin',  'cel-frostbite',       'FROSTBITE',           'celebration-y1',  'common',    'melee'),
+  L('wing',  'cel-holly',           'HOLLY',               'celebration-y1',  'common',    'melee'),
+  L('skin',  'cel-cocoa',           'COCOA',               'celebration-y1',  'common',    'runner'),
+  L('trail', 'cel-sleigh-bells',    'SLEIGH BELLS',        'celebration-y1',  'common',    'runner'),
+  L('skin',  'cel-evergreen',       'EVERGREEN',           'celebration-y1',  'common',    'hacker'),
+  L('skin',  'cel-aurora',          'AURORA',              'celebration-y1',  'rare',      'runner'),
+  L('trail', 'cel-campfire',        'THE CAMPFIRE',        'celebration-y1',  'rare',      'ember'),
+  L('skin',  'cel-prowler',         'PROWLER',             'celebration-y1',  'rare',      'hacker'),
+  L('skin',  'cel-candy-cane',      'CANDY CANE',          'celebration-y1',  'rare',      'ember'),
+  L('skin',  'cel-gingerbread',     'GINGERBREAD',         'celebration-y1',  'rare',      'melee'),
+  L('trail', 'cel-tinsel',          'TINSEL',              'celebration-y1',  'rare',      'hacker'),
+  L('skin',  'cel-wolf',            'WOLF IN STITCHES',    'celebration-y1',  'epic',      'stitches'),
+  L('skin',  'cel-first-snow',      'THE FIRST SNOW',      'celebration-y1',  'epic',      'runner'),
+  L('skin',  'cel-ugly-sweater',    'UGLY SWEATER',        'celebration-y1',  'epic',      'melee'),
+  L('skin',  'cel-wrapped',         'WRAPPED',             'celebration-y1',  'epic',      'hacker'),
+  L('skin',  'cel-giant',           'THE GIANT’S EYES',    'celebration-y1',  'legendary', 'runner'),
+  L('skin',  'cel-general-frost',   'GENERAL FROST',       'celebration-y1',  'legendary', 'runner')
 ];

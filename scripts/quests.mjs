@@ -80,7 +80,7 @@ section('about five runs each');
     ok(q.pay && q.pay.pack === 'celebration-y1', q.n + ': pays a YEAR 1 CELEBRATION PACK');
     ok(!!QUEST_METRICS[q.m], q.n + ': counts something a run reports', q.m);
     if (q.once) continue;
-    const late = q.opens > '2026-12-14' || q.m === 'eggs';
+    const late = q.opens > '2026-12-19' || q.m === 'eggs';   // the later days' quests: a run holds more of them
     const per = QUEST_METRICS[q.m](late ? LATE : ORDINARY);
     const runs = q.target / per;
     ok(runs >= 4 && runs <= 7, q.n + ': ' + runs.toFixed(1) + ' ordinary runs', { target: q.target, per });
@@ -91,8 +91,8 @@ section('about five runs each');
 /* ---------------------------------------------------------------------- */
 section('counting');
 {
-  // the first week open (its quests and its four days), the rest not yet
-  for (const q of QS) q.opens = q.opens <= '2026-12-07' ? EV.from : shift(today, 5);
+  // the first quests open (the three on days one and two) and four days, the rest not yet
+  for (const q of QS) q.opens = q.opens <= '2026-12-15' ? EV.from : shift(today, 5);
   TWELVE.forEach((D, i) => { D.opens = i < 4 ? EV.from : shift(today, 5); });
   const d = device();
   const v = (await d.call('GET', '/api/snow?event=' + ID + '&pid=' + d.pid)).d;

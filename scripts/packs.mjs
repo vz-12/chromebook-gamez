@@ -160,8 +160,9 @@ section('opening');
   const again = await post(a, { op: 'open', id: v.held[0].id });
   ok(again.d.already && JSON.stringify(again.d.items) === JSON.stringify(r.d.items), 'opened twice: what it gave the first time', again.d);
   const cat = (await a.call('GET', '/api/account/look')).d;
-  const all = [...cat.items.banner, ...cat.items.picture, ...cat.items.decal];
+  const all = Object.values(cat.items).flat();   // the profile's kinds and the ship's
   ok(r.d.items.every(it => all.find(x => x.id === it.id && x.owned && x.r === it.r)), 'CUSTOMIZE lists them owned, with their rarity');
+  ok(r.d.items.every(it => it.hull && cat.items[it.kind].find(x => x.id === it.id && x.hull === it.hull)), 'each is a ship look, with its pilot', r.d.items);
   ok(all.some(x => x.set === 'og-y1' && !x.owned && /FROM A YEAR 1 OG PACK/.test(x.lock)), 'the rest wait, locked: FROM A YEAR 1 OG PACK');
   ok(r.d.packs['og-y1'].owned === 3, 'the collection counts them', r.d.packs['og-y1']);
 }
@@ -188,11 +189,12 @@ section('the draw');
   ok(ri(c.items[0].r) === 0, 'the others roll freely (here: common)', c.items);
   // a whole account's worth through the route: the refund lands in the wallet
   const d = await signUp('collector');
-  for (let i = 0; i < 5; i++) await givePack(DB, d.pid, 'og-y1', 'test:many-' + i);
+  const many = Math.ceil((set.length + 1) / PACKS['og-y1'].size);   // enough packs to run the set dry, and a slot over
+  for (let i = 0; i < many; i++) await givePack(DB, d.pid, 'og-y1', 'test:many-' + i);
   setPackRandom(Math.random);
   let refund = 0, items = 0;
   for (const h of (await look(d)).d.held) { const r = (await post(d, { op: 'open', id: h.id })).d; refund += r.refund || 0; items += r.items.length; }
-  ok(items === set.length && refund === (15 - set.length) * DUPE_REFUND, 'five packs: the set, and the rest refunded', { items, refund });
+  ok(items === set.length && refund === (many * PACKS['og-y1'].size - set.length) * DUPE_REFUND, many + ' packs: the set, and the rest refunded', { items, refund });
   ok((await d.call('GET', '/api/wallet?pid=' + d.pid)).d.balance === refund, 'and the refund is in the wallet');
 }
 

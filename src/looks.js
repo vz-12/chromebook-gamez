@@ -45,9 +45,11 @@ import { getStore } from './store.js';
 import { PILOTS, BASE_PILOTS, LEAGUES } from '../pvp/src/rules.js';
 import { podiumsOf, badgesOf } from './pvp-rewards.js';
 import { linkedSupporter } from './patreon.js';
-import { PACK_ITEMS, PACKS } from './pack-items.js';
+import { PACK_ITEMS, PACKS, SHIP_KINDS } from './pack-items.js';
 
-export const KINDS = ['banner', 'picture', 'decal'];
+export const KINDS = ['banner', 'picture', 'decal'];   // what a profile wears (and PUT picks)
+/* and what a ship wears: the packs' cosmetics (src/pack-items.js), owned here, worn in the game per pilot */
+export const ALL_KINDS = KINDS.concat(SHIP_KINDS);
 export const MAX_DECALS = 4;
 
 /* The catalog. Ids are the art's (leaderboard/art.js draws each by its id); names are shown. */
@@ -95,12 +97,13 @@ export const LOOKS = {
 };
 /* The looks a pack can give (src/pack-items.js): gate 'pack:<pack>', so only
    a pack (or a hand) gives them, and each carries its rarity and its set. */
-for (const it of PACK_ITEMS) LOOKS[it.kind].push({ id: it.id, n: it.n, gate: 'pack:' + it.set, r: it.r, set: it.set });
+for (const k of SHIP_KINDS) LOOKS[k] = [];
+for (const it of PACK_ITEMS) LOOKS[it.kind].push({ id: it.id, n: it.n, gate: 'pack:' + it.set, r: it.r, set: it.set, hull: it.hull });
 // what every profile wears until its player picks something else
 export const DEFAULT_LOOK = { banner: 'world', picture: 'sigil', decals: [] };
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const BY = Object.fromEntries(KINDS.map(k => [k, new Map(LOOKS[k].map(it => [it.id, it]))]));
+const BY = Object.fromEntries(ALL_KINDS.map(k => [k, new Map(LOOKS[k].map(it => [it.id, it]))]));
 export const itemOf = (kind, id) => (hasOwn(BY, kind) && typeof id === 'string' && BY[kind].get(id)) || null;
 const LEAGUE_AT = Object.fromEntries(LEAGUES.map((l, i) => [l.id, i]));
 const pilotName = id => (hasOwn(PILOTS, id) ? PILOTS[id] : String(id).toUpperCase());
@@ -200,10 +203,11 @@ export function owns(kind, id, f) {
 // the catalog as this account sees it: every item, owned or not, and what opens it
 export function catalogFor(f) {
   const out = {};
-  for (const kind of KINDS) out[kind] = LOOKS[kind].map(it => {
+  for (const kind of ALL_KINDS) out[kind] = LOOKS[kind].map(it => {
     const g = f.granted.get(kind + ':' + it.id), own = owns(kind, it.id, f);
     const o = { id: it.id, n: it.n, owned: own };
     if (it.r) { o.r = it.r; o.set = it.set; }   // a pack's look: its rarity, and its pack
+    if (it.hull) o.hull = it.hull;               // a ship's look: the pilot it belongs to
     if (!own) o.lock = gateLock(it.gate, f);
     else if (g) o.why = g.why || 'GIVEN BY THE TEAM';
     else if (!f.dev || gateOpen(it.gate, f)) { const e = gateEarned(it.gate); if (e) o.why = e; }

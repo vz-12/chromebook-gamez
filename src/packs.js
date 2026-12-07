@@ -142,7 +142,7 @@ export function drawPack(kind, held) {
     }
     if (!pick) { refunds++; continue; }
     taken.add(pick.kind + ':' + pick.id);
-    got.push({ kind: pick.kind, id: pick.id, n: pick.n, r: pick.r });
+    got.push({ kind: pick.kind, id: pick.id, n: pick.n, r: pick.r, hull: pick.hull });
   }
   return { items: got, refund: refunds * DUPE_REFUND };
 }

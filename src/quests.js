@@ -36,11 +36,11 @@ import { pay, isPid } from './wallet.js';
 /* THE TWELVE DAYS: each day's boss, and the day it opens (UTC). The game
    has the same table (index.html, FS_DAYS); a run that held more days than
    are open is refused (src/snow.js). */
+/* one a day, like the carol (the user, 7 Dec 2026): the first on 14 December, the twelfth on Christmas Day */
 export const TWELVE = [
-  ['fs_partridge', '2026-12-07'], ['fs_doves', '2026-12-07'], ['fs_hens', '2026-12-07'], ['fs_callers', '2026-12-07'],
-  ['fs_rings', '2026-12-14'], ['fs_goose', '2026-12-14'], ['fs_swans', '2026-12-14'], ['fs_maids', '2026-12-14'],
-  ['fs_dancers', '2026-12-21'], ['fs_lords', '2026-12-21'], ['fs_piper', '2026-12-21'],
-  ['fs_giant', '2026-12-25']
+  ['fs_partridge', '2026-12-14'], ['fs_doves', '2026-12-15'], ['fs_hens', '2026-12-16'], ['fs_callers', '2026-12-17'],
+  ['fs_rings', '2026-12-18'], ['fs_goose', '2026-12-19'], ['fs_swans', '2026-12-20'], ['fs_maids', '2026-12-21'],
+  ['fs_dancers', '2026-12-22'], ['fs_lords', '2026-12-23'], ['fs_piper', '2026-12-24'], ['fs_giant', '2026-12-25']
 ].map(([boss, opens]) => ({ boss, opens }));
 const anyDay = () => !!(typeof process !== 'undefined' && process.env && (process.env.QUEST_ANYTIME || process.env.SNOW_ANYTIME));
 export const daysOpen = today => { if (anyDay()) return TWELVE.length; let n = 0; while (n < TWELVE.length && today >= TWELVE[n].opens) n++; return n; };
@@ -63,16 +63,14 @@ export const TALLY_KEYS = ['clean', 'eggs', 'together', 'presents', 'shapes'];
 const CEL = { pack: 'celebration-y1' };
 export const QUEST_SETS = {
   'first-snow-2026': [
-    // the first week: days one to four
-    { id: 'first-night',   n: 'THE FIRST NIGHT',   d: 'Fly THE TWELVE DAYS five times, a minute or more each.',     m: 'runs',       target: 5,     opens: '2026-12-07', pay: CEL },
-    { id: 'two-by-two',    n: 'TWO BY TWO',        d: 'Fell both DOVES within five seconds of each other, 3 times.', m: 'together',   target: 3,     opens: '2026-12-07', pay: CEL },
-    { id: 'long-nights',   n: 'THE LONG NIGHTS',   d: 'Hold 12 days of THE TWELVE DAYS in all.',                    m: 'days',       target: 12,    opens: '2026-12-07', pay: CEL },
-    // the second: days five to eight
-    { id: 'not-a-scratch', n: 'NOT A SCRATCH',     d: 'Hold 5 days without being hit.',                             m: 'clean',      target: 5,     opens: '2026-12-14', pay: CEL },
-    { id: 'golden-eggs',   n: 'GOLDEN EGGS',       d: 'Shoot 25 of THE GOOSE\'s golden eggs before they hatch.',    m: 'eggs',       target: 25,    opens: '2026-12-14', pay: CEL },
-    // the third: days nine to eleven
-    { id: 'lords-leaping', n: 'LORDS A-LEAPING',   d: 'Fell THE LORDS.',                                            m: 'f:fs_lords', target: 1,     opens: '2026-12-21', pay: CEL },
+    // each opens with the day it needs (the days open one a day from 14 December)
+    { id: 'first-night',   n: 'THE FIRST NIGHT',   d: 'Fly THE TWELVE DAYS five times, a minute or more each.',     m: 'runs',       target: 5,     opens: '2026-12-14', pay: CEL },
+    { id: 'long-nights',   n: 'THE LONG NIGHTS',   d: 'Hold 12 days of THE TWELVE DAYS in all.',                    m: 'days',       target: 12,    opens: '2026-12-14', pay: CEL },
+    { id: 'two-by-two',    n: 'TWO BY TWO',        d: 'Fell both DOVES within five seconds of each other, 3 times.', m: 'together',   target: 3,     opens: '2026-12-15', pay: CEL },
+    { id: 'not-a-scratch', n: 'NOT A SCRATCH',     d: 'Hold 5 days without being hit.',                             m: 'clean',      target: 5,     opens: '2026-12-18', pay: CEL },
+    { id: 'golden-eggs',   n: 'GOLDEN EGGS',       d: 'Shoot 25 of THE GOOSE\'s golden eggs before they hatch.',    m: 'eggs',       target: 25,    opens: '2026-12-19', pay: CEL },
     { id: 'the-story',     n: 'THE STORY SO FAR',  d: 'Score 200,000 in THE TWELVE DAYS in all.',                   m: 'score',      target: 200000, opens: '2026-12-21', pay: CEL },
+    { id: 'lords-leaping', n: 'LORDS A-LEAPING',   d: 'Fell THE LORDS.',                                            m: 'f:fs_lords', target: 1,     opens: '2026-12-23', pay: CEL },
     // Christmas Day: the twelfth
     { id: 'twelfth-day',   n: 'THE TWELFTH DAY',   d: 'Fell THE GIANT.',                                            m: 'f:fs_giant', target: 1,     opens: '2026-12-25', pay: CEL, once: true }
   ]

@@ -126,7 +126,7 @@ for (let i = 0; i < days.length; i++) {
   ok(Object.keys(out.seen.haz).length > 0 || Object.keys(out.seen.shots).length > 0, `day ${i + 1} (${name}): it shows what it will do`, out.seen);
   if (felled) {
     ok(out.felled[key] === 1, `day ${i + 1} (${name}): counted for the quests`, out.felled);
-    ok(out.learned, `day ${i + 1} (${name}): the wolf learns its shape`);
+    ok(!out.learned, `day ${i + 1} (${name}): the wolf takes no shape of it (a pilot of its own)`);
   }
   console.log(`    day ${String(i + 1).padStart(2)}  ${name.padEnd(18)} ${felled ? 'felled in ' + (heldAt / 60).toFixed(0) + ' s' : 'NOT FELLED'}   tells: ${Object.keys(out.seen.haz).join(' ')}   rounds: ${Object.keys(out.seen.shots).join(' ')}`);
   run('chalQuit(); state = "menu";');
