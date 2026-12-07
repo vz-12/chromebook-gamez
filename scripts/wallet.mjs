@@ -14,8 +14,8 @@
                   day is its members' average, members who did not fly as 0
      the verdict  filed once after the last day; each winner who flew paid
                   the win prize once, however often the cron runs
-     a gift       paid by a wallet read inside its window, once a player
-                  across an account's devices, and nothing outside it
+     a gift       paid by a signed-in wallet read inside its window, once an
+                  account across its devices; never to a guest; nothing outside it
    ========================================================================= */
 import { makeD1 } from './lib/d1-sqlite.mjs';
 import { pay, walletOf, GIFTS, giveGifts } from '../src/wallet.js';
@@ -240,26 +240,34 @@ section('the Christmas gift');
      '200 to everyone, from the first day of THE FIRST SNOW to past Christmas Day', real);
   const g = GIFTS[G];
   [g.from, g.to] = [today, today];
-  const d = device();
-  const w = await purse(d);
-  ok(w.status === 200 && w.d.gift === 200 && w.d.balance === 200, 'a new profile\'s first wallet read pays it, and says so', w.d);
-  ok(w.d.rows.some(r => r.reason === G && r.note === g.note), 'the history names it', w.d.rows);
-  const w2 = await purse(d);
-  ok(w2.d.gift === 0 && w2.d.balance === 200, 'read again: not paid again', w2.d);
+  // a guest: nothing, until it signs in
+  const guest = device();
+  const gw = await purse(guest);
+  ok(gw.status === 200 && gw.d.gift === 0 && gw.d.balance === 0, 'a guest profile is not gifted', gw.d);
+  await signUp('gift_g', guest);
+  const gs = await purse(guest);
+  ok(gs.d.gift === 200 && gs.d.balance === 200, 'the same profile, signed up: gifted', gs.d);
   // an account's devices: one gift between them, whichever reads first
   const a1 = await signUp('gift_a'), a2 = await signIn('gift_a');
-  const r2 = await purse(a2), r1 = await purse(a1);
-  ok(r2.d.gift === 200 && r1.d.gift === 0, 'the second device reads first and is paid; the first is not paid again', [r2.d.gift, r1.d.gift]);
-  ok(r1.d.balance === 200 && r2.d.balance === 200, 'both see the one gift', [r1.d.balance, r2.d.balance]);
+  const r2 = await purse(a2);
+  ok(r2.d.gift === 200 && r2.d.balance === 200, 'signed in, the first wallet read pays it, and says so', r2.d);
+  ok(r2.d.rows.some(r => r.reason === G && r.note === g.note), 'the history names it', r2.d.rows);
+  const r1 = await purse(a1), again = await purse(a2);
+  ok(r1.d.gift === 0 && again.d.gift === 0, 'not again: on the other device, or read again', [r1.d.gift, again.d.gift]);
+  ok(r1.d.balance === 200 && again.d.balance === 200, 'both devices see the one gift', [r1.d.balance, again.d.balance]);
+  const held = DB.sql.prepare('SELECT pid FROM wallet WHERE reason = ? AND pid IN (?, ?)').all(G, a1.pid, a2.pid);
+  ok(held.length === 1 && held[0].pid === a1.pid, 'paid to the account\'s first profile', held);
+  const off = device(); off.pid = a2.pid;                  // the account's profile, signed out
+  ok((await off.call('GET', '/api/wallet?pid=' + a2.pid)).d.gift === 0, 'signed out on an account\'s profile: no second gift');
   // spent like any credit
-  ok((await d.call('POST', '/api/packs', { op: 'buy', pid: d.pid, kind: 'og-y1' })).status === 200, 'a gift buys a pack');
-  ok((await purse(d)).d.gift === 0, 'and having spent it does not pay it again');
+  ok((await a2.call('POST', '/api/packs', { op: 'buy', pid: a2.pid, kind: 'og-y1' })).status === 200, 'a gift buys a pack');
+  ok((await purse(a2)).d.gift === 0, 'and having spent it does not pay it again');
   // outside its window: nothing
   [g.from, g.to] = [shift(today, 1), shift(today, 5)];
-  const early = await purse(device());
+  const early = await purse(await signUp('gift_early'));
   ok(early.d.gift === 0 && early.d.balance === 0, 'before its first day: nothing', early.d);
   [g.from, g.to] = [shift(today, -5), shift(today, -1)];
-  const late = await purse(device());
+  const late = await purse(await signUp('gift_late'));
   ok(late.d.gift === 0 && late.d.balance === 0, 'after its last day: nothing', late.d);
   [g.from, g.to] = [real.from, real.to];
   const e = device();
