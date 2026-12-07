@@ -153,9 +153,14 @@ section('the account\'s own perks');
   r = await one1.awards();
   for (const k of ['unlock-all', 'unlock-evo', 'unlock-event', 'opo-lift'])
     ok(perks(r).includes(k), 'dev: perk ' + k);
+  ok(skins(r).length === 0, 'dev: no skins at all (a dev account owns no cosmetics it has not earned)', skins(r));
+
+  set('["all-cosmetics"]');   // the perk that owns every skin: kept, given to nobody
+  r = await one1.awards();
   for (const k of ['laurel', 'void-sovereign', 'rush-king', 'hl-lostsoul'])
-    ok(skins(r).includes(k), 'dev: skin ' + k);
+    ok(skins(r).includes(k), 'all-cosmetics: skin ' + k);
   ok(new Set(skins(r)).size === skins(r).length, 'each skin once', skins(r));
+  ok(perks(r).length === 0, 'and no perk of the dev\'s: the two are apart', perks(r));
 
   for (const junk of ['[1, null, "", {"x": 1}]', 'not json', '{}']) {
     set(junk);
@@ -174,7 +179,8 @@ section('handouts by pid reach the account');
   const m2 = device('198.51.100.21', E);
   ok((await m2.op('login', { name: 'mario_real', pass: PASS })).status === 200, 'and in on another machine');
   const r = await m2.awards();
-  ok(perks(r).includes('unlock-all') && skins(r).includes('rush-king'), 'DEV_PIDS reach the other machine', r.d);
+  ok(perks(r).includes('unlock-all') && skins(r).length === 1 && skins(r).includes('draft'),
+     'DEV_PIDS reach the other machine: the tools, and no skins', r.d);
   ok(skins(r).includes('draft'), 'and SKIN_GRANTS', skins(r));
   const g = await device('198.51.100.22', E).awards();
   ok(perks(g).length === 0, 'that machine signed out has none of it', g.d);
@@ -198,12 +204,12 @@ section('handouts by pid reach the account');
   const g2 = device('198.51.100.41', pid('8'));
   ok((await g2.op('login', { name: 'old_dev', pass: PASS })).status === 200, 'its account on another machine');
   const gr = await g2.awards();
-  ok(skins(gr).includes('laurel') && perks(gr).includes('unlock-all'), 'what the login banked follows', gr.d);
+  ok(perks(gr).includes('unlock-all') && !skins(gr).includes('laurel'), 'what the login banked follows: its tools, not its skins', gr.d);
   ok(!skins(gr).includes('hl-lostsoul') && !perks(gr).includes('unlock-event'),
      'and only that: the old login is an account now, and adds nothing', gr.d);
   const h = await device('198.51.100.42', H).awards();
-  ok(skins(h).join() === 'standard' && perks(h).join() === 'unlock-evo',
-     'a profile with only a banked row keeps exactly that', h.d);
+  ok(skins(h).length === 0 && perks(h).join() === 'unlock-evo',
+     'a profile with only a banked row keeps its tool and no skin', h.d);
 }
 
 section('WELCOME BACK across an account');

@@ -33,7 +33,13 @@
                           (accounts.perks; `npm run supporter`)
    A gate this file does not know opens for nobody. Whatever its gate, an
    item can also be given by hand (look_grants, `npm run grant`), and an
-   account with the 'dev' perk owns every one.
+   account with the 'all-cosmetics' perk owns every one.
+
+   'all-cosmetics' is given to nobody. The 'dev' perk used to own every look
+   (the user, 7 Dec 2026: now that there are packs, a dev account must not
+   own them all; it earns, draws and is granted looks like anyone). 'dev'
+   is the admin flag now, and opens no look; the perk is kept for the day
+   one account is meant to own everything again (accounts.perks).
 
    A pick is checked against what the account owns when it is saved and
    again whenever it is shown, so taking a grant back takes it off the
@@ -51,6 +57,8 @@ export const KINDS = ['banner', 'picture', 'decal'];   // what a profile wears (
 /* and what a ship wears: the packs' cosmetics (src/pack-items.js), owned here, worn in the game per pilot */
 export const ALL_KINDS = KINDS.concat(SHIP_KINDS);
 export const MAX_DECALS = 4;
+/* The perk that owns every look and every award skin (leaderboard.js perksGive). Nobody holds it. */
+export const ALL_COSMETICS = 'all-cosmetics';
 
 /* The catalog. Ids are the art's (leaderboard/art.js draws each by its id); names are shown. */
 export const LOOKS = {
@@ -129,7 +137,7 @@ export async function gamePodiums(db, env, acct) {
 }
 
 export async function factsOf(db, env, acct, perks) {
-  const f = { dev: Array.isArray(perks) && perks.includes('dev'), supporter: Array.isArray(perks) && perks.includes('supporter'),
+  const f = { all: Array.isArray(perks) && perks.includes(ALL_COSMETICS), supporter: Array.isArray(perks) && perks.includes('supporter'),
               pilots: new Set(BASE_PILOTS), awake: new Set(),
               runs: 0, podiums: 0, league: -1, pvpPodiums: 0, granted: new Map() };
   const save = await db.prepare("SELECT unlocks, json_extract(data, '$.runs') AS runs FROM saves WHERE account = ?1")
@@ -198,7 +206,7 @@ function gateEarned(gate) {
 
 export function owns(kind, id, f) {
   const it = itemOf(kind, id);
-  return !!it && (f.dev || f.granted.has(kind + ':' + id) || gateOpen(it.gate, f));
+  return !!it && (f.all || f.granted.has(kind + ':' + id) || gateOpen(it.gate, f));
 }
 // the catalog as this account sees it: every item, owned or not, and what opens it
 export function catalogFor(f) {
@@ -210,7 +218,7 @@ export function catalogFor(f) {
     if (it.hull) o.hull = it.hull;               // a ship's look: the pilot it belongs to
     if (!own) o.lock = gateLock(it.gate, f);
     else if (g) o.why = g.why || 'GIVEN BY THE TEAM';
-    else if (!f.dev || gateOpen(it.gate, f)) { const e = gateEarned(it.gate); if (e) o.why = e; }
+    else if (!f.all || gateOpen(it.gate, f)) { const e = gateEarned(it.gate); if (e) o.why = e; }
     return o;
   });
   return out;

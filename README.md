@@ -424,8 +424,11 @@ npm run test:boards                        # a few seconds
 ## Dev accounts
 
 A dev account is an ordinary account with perks: `accounts.perks` in D1,
-for example `["dev"]` for everything. Every device signed in to it collects
-them. To give some, run this in the D1 console:
+for example `["dev"]` for the admin pages and the test tools. It owns no
+cosmetics: a dev account earns, draws from packs and is granted skins and
+looks like anyone (7 Dec 2026). `"all-cosmetics"` is the perk that owns every
+skin and look; it is kept and given to nobody. Every device signed in to the
+account collects its perks. To give some, run this in the D1 console:
 
 ```sql
 UPDATE accounts SET perks = '["dev"]' WHERE name = 'somebody';
@@ -435,6 +438,11 @@ The perk language, the profile handouts (`DEV_PIDS`, `SKIN_GRANTS`,
 `PERK_GRANTS`) and the old dev logins (`DEV_ACCOUNTS`, claimed by signing up
 with the same name and password) are documented in `src/leaderboard.js`. A
 profile that signed in on Netlify keeps its grants through the sync above.
+
+A pack can be given by hand, once for a reason (`npm run pack -- notz
+celebration-y1 refund-dev-cosmetics-2026-12-07 --remote`; `--kinds` lists the
+packs, `--list` shows what an account holds), the way `npm run pay` pays
+VOID CREDITS. Without `--remote` or `--local` it only prints its SQL.
 
 ```sh
 npm run test:awards                        # about a second

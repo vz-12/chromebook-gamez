@@ -71,8 +71,15 @@ const isPid = v => typeof v === 'string' && /^[0-9a-f]{16,64}$/.test(v);
    the account's profiles holds (awardsFor).
 
    An entry is one of:
-     'dev'          every skin and every perk below, read live, so a skin
-                    added to ALL_SKINS later reaches the account by itself
+     'dev'          every perk below (ALL_PERKS), read live, and the admin
+                    flag (the lab, bug reports, surveys). NO SKINS and no
+                    looks: a dev account earns, draws and is granted its
+                    cosmetics like anyone (the user, 7 Dec 2026: now that
+                    there are packs, they must not all be owned on a dev)
+     'all-cosmetics' every skin below, read live, so a skin added to
+                    ALL_SKINS later reaches the account by itself; and, in
+                    src/looks.js, every profile and ship look. Given to
+                    nobody: the perk is kept, not handed out
      'skin:<id>'    one skin
      'supporter'    the supporter flag: opens the profile looks gated
                     'supporter' (src/looks.js; `npm run supporter`), and the
@@ -103,7 +110,7 @@ const ALL_SKINS = ['laurel', 'standard', 'ember-mark', 'void-sovereign',
                    'rush-knight', 'rush-duke', 'rush-king',
                    // ALL HALLOWS: the vigil's four prizes
                    'hl-carved', 'hl-lantern', 'hl-hallows', 'hl-lostsoul',
-                   // KHEPRI, EMBER's signature skin: the devs, and EMBER's own (SKIN_GRANTS)
+                   // KHEPRI, EMBER's signature skin: 'all-cosmetics' (nobody), and EMBER's own (SKIN_GRANTS)
                    'ember-gift'];
 /* Everything that is not a skin: the rooms, the routes, the challenges and
    the codex. One id rather than a list of them, because a dev account wants
@@ -123,7 +130,8 @@ function perksGive(list) {
   const skins = [], perks = [];
   for (const v of Array.isArray(list) ? list : []) {
     if (typeof v !== 'string' || !v) continue;
-    if (v === 'dev') { skins.push(...ALL_SKINS); perks.push(...ALL_PERKS); }
+    if (v === 'dev') perks.push(...ALL_PERKS);   // the tools, not the cosmetics: see 'all-cosmetics'
+    else if (v === 'all-cosmetics') skins.push(...ALL_SKINS);
     else if (v.startsWith('skin:')) skins.push(v.slice(5));
     else if (v.startsWith('vault:')) continue;   // what the vault hands this account (vault.js), not an award
     else if (v === 'back') continue;             // came back through THE DOOR (account.js), not an award
@@ -160,7 +168,9 @@ const clientIp = req =>
 
 /* { byPid: { '<pid>': { user, skins, perks, at } } }: what each old dev
    login bound to the profile it was typed on. Nothing writes it any more;
-   it is read, so those profiles keep what they were given. */
+   its perks are still read, so those profiles keep the tools they were
+   given. Its skins are NOT: an old dev login banked every skin there, and a
+   dev account no longer owns them all (7 Dec 2026), so they are not read. */
 const GRANTS = 'grants';
 
 /* =============================== ALL HALLOWS ================================
@@ -525,9 +535,8 @@ async function awardsFor(store, pids, acctPerks) {
   for (const pid of mine) {
     if (hasOwn(SKIN_GRANTS, pid)) given.push(...SKIN_GRANTS[pid]);
     if (hasOwn(PERK_GRANTS, pid)) perks.push(...PERK_GRANTS[pid]);
-    // whatever an old dev login bound to this profile
+    // the tools an old dev login bound to this profile (its skins went with the dev's cosmetics)
     const row = g && g.byPid && hasOwn(g.byPid, pid) ? g.byPid[pid] : null;
-    if (row && Array.isArray(row.skins)) given.push(...row.skins);
     if (row && Array.isArray(row.perks)) perks.push(...row.perks);
     // a dev account addressed by this profile rather than by a login
     if (hasOwn(DEV_PIDS, pid)) take(perksGive(DEV_PIDS[pid].perks));

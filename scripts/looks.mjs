@@ -14,7 +14,7 @@ import { makeD1 } from './lib/d1-sqlite.mjs';
 const worker = (await import('../src/index.js')).default;
 const { getStore } = await import('../src/store.js');
 const { STORE, ARCHIVE } = await import('../src/season.js');
-const { LOOKS, KINDS, MAX_DECALS } = await import('../src/looks.js');
+const { LOOKS, KINDS, ALL_KINDS, MAX_DECALS } = await import('../src/looks.js');
 const { flagSql, readSql } = await import('./supporter.mjs');
 
 const DB = makeD1();
@@ -188,15 +188,32 @@ section('grants: given by hand, whatever the gate, and taken back');
   ok((await look(A)).d.look.banner === 'world', 'and its owner sees the same');
 }
 
-section('a dev account owns everything');
+section('a dev account owns nothing it has not earned, drawn or been given');
 {
   const D = await signUp('dev_one', pid(9));
   sql("UPDATE accounts SET perks = '[\"dev\"]' WHERE id = ?", D.id);
   const L = await look(D);
-  ok(KINDS.every(k => L.d.items[k].every(i => i.owned)), 'every item, every kind');
+  const ownedOf = X => ALL_KINDS.flatMap(k => X.d.items[k].filter(i => i.owned).map(i => k + ':' + i.id));
+  const plain = await look(await signUp('plain_one', pid(8)));
+  ok(ownedOf(L).join() === ownedOf(plain).join() && ownedOf(L).length > 0, 'exactly what a plain new account owns', [ownedOf(L), ownedOf(plain)]);
+  ok(ALL_KINDS.every(k => L.d.items[k].some(i => !i.owned)), 'every kind still has looks it does not own');
   const r = await wear(D, { banner: 'crown', picture: 'void', decals: ['developer', 'champion'] });
+  ok(r.status === 403 && r.d.items.length === 4, 'and may not wear a look it does not own', r);
+  ok((await profile('dev_one')).d.look.picture === 'sigil', 'its profile wears the defaults');
+  // a pack's look is its own once drawn or given, the same as for anybody
+  sql("INSERT INTO look_grants (account, item, why, at) VALUES (?, 'skin:cel-aurora', 'FROM A YEAR 1 CELEBRATION PACK', 1)", D.id);
+  ok(item(await look(D), 'skin', 'cel-aurora').owned, 'a look it was given is owned');
+}
+
+section('the all-cosmetics perk, kept for the day it is wanted, owns everything');
+{
+  const A2 = await signUp('all_looks', pid(10));
+  sql("UPDATE accounts SET perks = '[\"all-cosmetics\"]' WHERE id = ?", A2.id);
+  const L = await look(A2);
+  ok(ALL_KINDS.every(k => L.d.items[k].every(i => i.owned)), 'every item, every kind');
+  const r = await wear(A2, { banner: 'crown', picture: 'void', decals: ['developer', 'champion'] });
   ok(r.status === 200, 'and may wear any of it', r);
-  ok((await profile('dev_one')).d.look.picture === 'void', 'on its profile');
+  ok((await profile('all_looks')).d.look.picture === 'void', 'on its profile');
 }
 
 section('the supporter flag: `npm run supporter`\'s own SQL opens the SUPPORTER looks, and takes them back');

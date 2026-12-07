@@ -57,6 +57,8 @@ const SCHEMA = [
      UNIQUE (pid, reason))`,
   `CREATE INDEX IF NOT EXISTS packs_pid ON packs (pid)`
 ];
+// the same tables as plain SQL, for scripts/pack.mjs (a pack given by hand)
+export const PACKS_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';').join('\n');
 let ready = null;
 export function ensurePacks(db) {
   if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });

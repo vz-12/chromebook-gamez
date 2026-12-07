@@ -98380,8 +98380,19 @@ const Awards = {
       /* Union rather than replace: an award already banked stays banked even
          if a later request comes back empty. Losing a podium to a bad reply
          would be the worst possible bug in a system whose whole job is to
-         remember one. */
-      const merged = Awards.clean([...Awards.list(), ...next]);
+         remember one.
+         The one thing taken back is a skin the SERVER handed out (via
+         'GRANTED') and this well-formed reply no longer lists: a grant
+         removed there goes from the profile on its next sync, as the
+         leaderboard's own notes promise. Podiums and skins earned here
+         (BOSS RUSH, ALL HALLOWS, DAILY, 1.x) never carry that mark, and a
+         failed or malformed reply (no list) takes nothing. An equipped skin
+         that goes equips nothing (specialEarned), so no hull is left bare. */
+      const listed = new Set(next.filter(a => a.skin).map(a => a.skin));
+      const kept = Array.isArray(d.awards)
+        ? Awards.list().filter(a => !(a.skin && a.via === 'GRANTED' && !listed.has(a.skin)))
+        : Awards.list();
+      const merged = Awards.clean([...kept, ...next]);
       if (JSON.stringify(merged) !== JSON.stringify(Awards.list())) {
         Save.profile.awards = merged;
         Save.writeLocal(); Save.flush();

@@ -14,6 +14,7 @@
      the draw      nothing twice; the CELEBRATION pack's last slot rare or
                    better; a set run dry pays the refund instead
    ========================================================================= */
+import { spawnSync } from 'node:child_process';
 import { makeD1 } from './lib/d1-sqlite.mjs';
 import { pay } from '../src/wallet.js';
 import { CALENDAR, CAL_ID, setPackRandom, drawPack, givePack } from '../src/packs.js';
@@ -196,6 +197,35 @@ section('the draw');
   for (const h of (await look(d)).d.held) { const r = (await post(d, { op: 'open', id: h.id })).d; refund += r.refund || 0; items += r.items.length; }
   ok(items === set.length && refund === (many * PACKS['og-y1'].size - set.length) * DUPE_REFUND, many + ' packs: the set, and the rest refunded', { items, refund });
   ok((await d.call('GET', '/api/wallet?pid=' + d.pid)).d.balance === refund, 'and the refund is in the wallet');
+}
+
+/* ---------------------------------------------------------------------- */
+section('a pack by hand: `npm run pack` (a dev account\'s refund)');
+{
+  const run = (...a) => spawnSync(process.execPath, ['scripts/pack.mjs', ...a], { encoding: 'utf8' });
+  const d = await signUp('refund_dev');
+  // what the script prints is the SQL it would send to D1: run it here on the same engine
+  const give = reason => { const r = run('refund_dev', 'celebration-y1', reason); DB.sql.exec(r.stdout.split('\n\n(printed only')[0]); return r; };
+  const held = async () => (await look(d)).d;
+  ok(!(await held()).held.length, 'nothing held before');
+  let r = give('refund-dev-cosmetics-2026-12-07');
+  ok(r.status === 0 && /printed only/.test(r.stdout), 'it only prints without --remote or --local', r.stderr);
+  let v = await held();
+  ok(v.held.length === 1 && v.held[0].kind === 'celebration-y1' && v.packs['celebration-y1'].held === 1, 'the account holds one CELEBRATION pack', v.held);
+  const row = one("SELECT pid, reason FROM packs WHERE kind = 'celebration-y1' AND reason = 'refund-dev-cosmetics-2026-12-07'");
+  ok(row && row.pid === d.pid, 'on its first profile', row);
+  give('refund-dev-cosmetics-2026-12-07');
+  ok((await held()).held.length === 1, 'the same reason again gives nothing more');
+  // and it opens like any other: drawn on the server, once, into the account's looks
+  const o = (await post(d, { op: 'open', id: v.held[0].id })).d;
+  ok(o.opened === 'celebration-y1' && o.items.length === PACKS['celebration-y1'].size, 'it opens like any pack', o);
+  ok((await held()).packs['celebration-y1'].owned === o.items.length, 'and what it gave is the account\'s');
+  // a name with no account, a pack there is not, a bad reason: nothing given, or refused
+  const none = run('nobody_here', 'celebration-y1', 'x-1');
+  DB.sql.exec(none.stdout.split('\n\n(printed only')[0]);
+  ok(!one("SELECT 1 AS x FROM packs WHERE reason = 'x-1'"), 'a name with no account changes nothing');
+  ok(run('refund_dev', 'no-such-pack', 'x-2').status === 1, 'a pack there is not is refused');
+  ok(run('refund_dev', 'celebration-y1', 'Bad Reason').status === 1, 'and a bad reason');
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);
