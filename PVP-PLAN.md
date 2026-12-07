@@ -186,8 +186,9 @@ when you say so.
   the story to every device, and each device would otherwise report it
   again under its own pid. An account's `lit` and `done` are all its
   profiles together.
-- **Account perks.** `accounts.perks` is a JSON list: `'dev'` (every skin and
-  perk, read live), `'skin:<id>'`, or a perk id. Every device signed in to
+- **Account perks.** `accounts.perks` is a JSON list: `'dev'` (every perk, read live,
+  and the admin flag; no skins, since 7 Dec 2026), `'all-cosmetics'` (every
+  skin and look; given to nobody), `'skin:<id>'`, or a perk id. Every device signed in to
   the account collects them. `DEV_PIDS` speak the same language. To give
   perks, run this in the D1 console:
   `UPDATE accounts SET perks = '["dev"]' WHERE name = '…'`.
@@ -893,7 +894,8 @@ Branch `profiles`. The shop and the currency stay for later.
   | `supporter` | an account with the supporter flag (below) |
 
   An unknown gate opens for nobody. Any item can also be granted by hand,
-  whatever its gate, and a `dev` account owns everything.
+  whatever its gate, and an `all-cosmetics` account owns everything (nobody
+  holds it: a `dev` account owns no looks it has not earned, drawn or been given).
 - **Granting server-side:** a `look_grants` table (account, item, why,
   when). `npm run grant -- <account> <kind>:<id> "<why>"` adds a row
   (`--remote` for the live database, `--take` to take it back). The why
