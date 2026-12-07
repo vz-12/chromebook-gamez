@@ -31,10 +31,12 @@
    SPENDING is a negative row, kind 'spent', written in the same batch as the
    thing it buys, and refused when the whole balance would go below zero.
 
-   GIFTS are credits every player is given just for turning up while one is
-   on (GIFTS, below): the first read of their wallet inside its window pays
-   it, once a player like any reason, and the reply says so (`gift`) for the
-   game to announce. Nothing asks for a gift, so nothing can ask twice.
+   GIFTS are credits every player with an account is given just for turning
+   up while one is on (GIFTS, below): the first read of their wallet, signed
+   in, inside its window pays it to the account, once like any reason, and
+   the reply says so (`gift`) for the game to announce. A guest profile is
+   never gifted (the user, 7 Dec 2026): fresh profiles cost nothing to make,
+   so a gift to each could be gathered into one account by signing them in.
    ========================================================================= */
 import { sessionOf, accountPids } from './auth.js';
 
@@ -113,7 +115,7 @@ export async function walletOf(db, pids) {
                                                            note: r.note || '', at: r.at })) };
 }
 
-/* Pays these profiles (the asker first, then the rest of its account) every
+/* Pays these profiles (the first is paid, the rest are its account) every
    gift open today that none of them holds yet. What this call paid. */
 export async function giveGifts(db, pids, today = utcDay()) {
   const list = [...new Set(pids.filter(isPid))];
@@ -130,7 +132,7 @@ export async function giveGifts(db, pids, today = utcDay()) {
 export async function pidsOf(req, env, pid) {
   const s = await sessionOf(req, env, { peek: true }).catch(() => null);
   const mine = s ? await accountPids(env.DB, s.account.id).catch(() => []) : [];
-  return { account: s ? s.account : null, pids: [...new Set([...(isPid(pid) ? [pid] : []), ...mine])] };
+  return { account: s ? s.account : null, mine, pids: [...new Set([...(isPid(pid) ? [pid] : []), ...mine])] };
 }
 
 export default async function wallet(req, env) {
@@ -138,6 +140,7 @@ export default async function wallet(req, env) {
   const pid = new URL(req.url).searchParams.get('pid');
   const who = await pidsOf(req, env, pid);
   if (!who.pids.length) return reply({ error: 'bad pid' }, 400);
-  const gift = await giveGifts(env.DB, who.pids);
+  // signed in only, and paid to the account's own first profile
+  const gift = who.account && who.mine.length ? await giveGifts(env.DB, [...who.mine, ...who.pids]) : 0;
   return reply(Object.assign(await walletOf(env.DB, who.pids), { gift }));
 }
