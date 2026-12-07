@@ -34,6 +34,8 @@
                         run, read the standings (snow.js)
      /api/packs         packs: held, bought with earned VOID CREDITS, opened (drawn
                         here), and the Christmas calendar's doors (packs.js)
+     /api/bug           REPORT A BUG: a player's report in, and the reports for an
+                        admin to read and mark off (bug.js; the page is /bugs/)
 
    Two cron triggers (wrangler.jsonc): once a day, closing a finished season
    whether or not anybody is playing (season-close.js), sweeping out
@@ -58,6 +60,7 @@ import survey from './survey.js';
 import wallet from './wallet.js';
 import snow, { snowVerdicts } from './snow.js';
 import packs from './packs.js';
+import bug from './bug.js';
 import boards, { foldBoards } from './boards.js';
 import { pruneAuth } from './auth.js';
 import seasonClose from './season-close.js';
@@ -77,7 +80,7 @@ const ROUTES = { '/api/leaderboard': leaderboard, '/api/room': room, '/api/turn'
                  '/api/boards': boards, '/api/vault': vault, '/api/tales': tales, '/api/live': live, '/api/film': film,
                  '/api/parts': parts, '/api/patreon': patreon, '/api/patreon/link': patreon, '/api/patreon/back': patreon,
                  '/api/patreon/hook': patreon, '/api/felled': felled, '/api/survey': survey,
-                 '/api/wallet': wallet, '/api/snow': snow, '/api/packs': packs };
+                 '/api/wallet': wallet, '/api/snow': snow, '/api/packs': packs, '/api/bug': bug };
 
 export default {
   async fetch(req, env, ctx) {
