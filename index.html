@@ -69693,6 +69693,12 @@ function hlLive() {
   const d = hlToday();
   return !!d && d >= HL_EVENT.from && d < HL_EVENT.to;
 }
+/* ALL HALLOWS by the calendar alone: the server's day is past its window
+   (false while the day is unknown). */
+function hlPast() {
+  const d = hlToday();
+  return !!d && d >= HL_EVENT.to;
+}
 function hlChapterOpen(i) {
   const c = HL_EVENT.chapters[i];
   if (!c || !hlLive()) return false;
@@ -69985,8 +69991,11 @@ function hlProStart() {
   });
 }
 function hlProSkip() { if (HL.pro) { HL.pro.skip(); HL.pro = null; hlSee('prologue'); } }
-/* The hatch is on the menu from the knock until the event closes. */
-const hlHatchUp = () => hlLive() && (hlSeen('prologue') || hlProOn());
+/* The hatch is on the menu from the knock until the event closes. A dev
+   account has ALL HALLOWS all year ('unlock-event'): once its own dates are
+   past, the hatch gives way to an event that is on now, so THE FIRST SNOW's
+   switch (which never sits over the hatch) is not hidden behind it. */
+const hlHatchUp = () => hlLive() && (hlSeen('prologue') || hlProOn()) && !(hlPast() && fsLive());
 function hlHatchRect() { return { x: W - 236, y: H - 150, w: 210, h: 104 }; }
 function hlMenuTick(dt) {
   hlArtEnsure();

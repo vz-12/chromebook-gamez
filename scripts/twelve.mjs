@@ -172,5 +172,21 @@ console.log('THE HAUL');
   console.log(`    ${Math.round(t / 60)} s, wave ${s.wave}: longest line ${s.h.most}, ${s.deliveries} deliveries, ${s.banked} banked, ${s.cut} knocked loose or eaten`);
 }
 
+/* ------------------------- a dev account's way in ------------------------- */
+console.log('a dev account');
+{
+  // 'unlock-event' opens every event early, ALL HALLOWS included, all year: its
+  // hatch, once the knock is seen, must not hide THE FIRST SNOW's switch past its dates
+  const r = JSON.parse(run(`state = 'menu'; Awards.served = ['unlock-event']; hlSee('prologue'); HL.day = null;
+    Daily.use('2026-12-07', 'server');
+    const out = { hl: hlLive(), fs: fsLive(), hatch: hlHatchUp(), sw: fsToggleUp() };
+    Daily.use('2026-10-20', 'server');
+    Object.assign(out, { octHatch: hlHatchUp(), octSw: fsToggleUp() });
+    JSON.stringify(out)`));
+  ok(r.hl && r.fs, 'a dev account has both events', r);
+  ok(r.sw && !r.hatch, "in December the switch is up and ALL HALLOWS' hatch gives way", r);
+  ok(r.octHatch && !r.octSw, "in ALL HALLOWS' own weeks its hatch keeps the spot", r);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
