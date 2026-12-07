@@ -444,7 +444,9 @@ function fxResize() {
     const c = buf.getContext('2d');
     c.imageSmoothingEnabled = true;
     bloomTaps.push({ buf, ctx: c, shift, blur, weight });
+    gfxWatch(buf, 'bloom');
   }
+  gfxWatch(cv, 'main'); gfxWatch(bufScene, 'scene'); gfxWatch(bufChan, 'channel');   // LOST CANVASES
   if (!grainTile) buildGrainTile();
   if (!scanTile) buildScanTile();
 }
@@ -473,10 +475,50 @@ function buildScanTile() {
   s.fillRect(0, 2, 1, 1);
 }
 
+/* LOST CANVASES (7 Dec 2026). The browser can drop the graphics card's copy
+   of a canvas, which a Chromebook does under load (STITCHES changing shape
+   as fast as a key can be pressed, pins thrown at every change). It hands back
+   the page's own canvas, but these buffers were only ever made again on a
+   window resize. Until then the world went in through a dead copy and came
+   out black, every frame and every run, while everything drawn after it (the
+   snow, the banner, the HUD) went on as before; the menu, which never
+   comes through here, looked fine. No error is thrown, so nothing reached a
+   bug report either. Now:
+     - a canvas that says it is lost holds the post pass off (the world is
+       shown as drawn, ungraded) and everything is made again next frame;
+     - every run starts on new canvases, whatever the last one did to them;
+     - a loss goes in the next bug report (Bug.errs, as 'gfx'). */
+let gfxHealWant = false, gfxNotes = 0;
+const gfxIsLost = c => !!(c && c.isContextLost && c.isContextLost());
+function gfxWatch(c, name) {
+  if (!c || c.vrGfxWatch) return;
+  c.vrGfxWatch = true;
+  c.addEventListener('contextlost', () => { gfxNote(name + ' canvas lost'); gfxHealWant = true; });
+  c.addEventListener('contextrestored', () => { gfxHealWant = true; });
+}
+function gfxNote(what) {
+  if (gfxNotes++ < 6 && typeof Bug !== 'undefined') Bug.err('gfx', what);
+}
+// the post pass's buffers: is any of them gone?
+const fxDown = () => gfxIsLost(cScene) || gfxIsLost(cChan) || bloomTaps.some(t => gfxIsLost(t.ctx));
+// everything made again: the main canvas's backing, the buffers, the tiles and the glow sprites (render(), at its top)
+function gfxHeal() {
+  gfxHealWant = false;
+  grainTile = scanTile = null;
+  vigKey = '';
+  _glowCache.clear();
+  resize();
+}
+
 /* Rebuilds the world layer from the main canvas. Everything below works in
    device pixels, so the transform is reset for the duration. */
 function postWorld() {
   if (!fxLevel || !bufScene) return;
+  if (fxDown()) {                          // a dead buffer would lay the world down black (LOST CANVASES)
+    if (!gfxHealWant) gfxNote('post buffer lost');
+    gfxHealWant = true;
+    return;
+  }
   const w = cv.width, h = cv.height;
 
   /* 1. take the scene. This used to be graded on the way in through an SVG
@@ -43270,6 +43312,7 @@ function promptName() {
 }
 
 function resetGame() {
+  gfxHealWant = true;                    // a run starts on new canvases (LOST CANVASES)
   // a new run lets the saved one go, unless this is the frame it is being put back into (CONTINUE)
   if (!QOL.resuming) {
     runSaveClear();
@@ -63064,6 +63107,7 @@ function updateParticles(dt) {
 function render() {
   // co-op: drawn as this machine's pilot, its HUD, its camera, its cards; the other pilot in its own passes
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), render); return; }
+  if (gfxHealWant) gfxHeal();      // LOST CANVASES: a lost canvas, or a new run, gets new ones before anything is drawn
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   /* Every frame starts from a plain canvas. A draw that throws between setting
      'lighter' and setting it back (drawEnemies sets it with no save round it)
