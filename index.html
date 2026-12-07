@@ -89654,7 +89654,11 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
 #nm .tab{display:flex;align-items:center;gap:7px;padding:0 16px;font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:15px;
   letter-spacing:.14em;color:#94a3b8;border-bottom:3px solid transparent}
 #nm .tab:hover{color:#e2e8f0}
-#nm .tab.on{color:#f8fafc;border-bottom-color:var(--acc);background:rgba(103,232,249,.07)}
+#nm .tabs{position:relative}
+#nm .tab{transition:color .2s,background .25s}
+#nm .tab.on{color:#f8fafc;background:rgba(103,232,249,.07)}
+#nm .tabbar{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--acc);box-shadow:0 0 12px var(--acc);
+  transition:transform .38s cubic-bezier(.2,.8,.2,1),width .38s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 #nm .tab i{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:10px;color:#64748b}
 #nm .right{margin-left:auto;display:flex;align-items:center;gap:10px}
 #nm .cr{display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid rgba(251,191,36,.35);border-radius:3px;background:rgba(5,6,10,.5)}
@@ -89675,7 +89679,8 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
 #nm .ft .beta{color:#f0abfc}
 /* PLAY */
 #nm .pbg{position:absolute;inset:0;overflow:hidden;z-index:0}
-#nm .pbg img,#nm .pbg canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .7s ease}
+#nm .pbg img,#nm .pbg canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .75s ease,transform 1.4s cubic-bezier(.2,.8,.2,1)}
+#nm .pbg img{animation:nmDrift 26s ease-in-out infinite alternate}
 #nm .pbg .sh1{position:absolute;inset:0;background:linear-gradient(0deg,rgba(5,6,10,.92) 0%,rgba(5,6,10,.5) 22%,rgba(5,6,10,0) 44%)}
 #nm .pbg .sh2{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,6,10,.55) 0%,rgba(5,6,10,0) 34%)}
 #nm .sw{position:absolute;left:32px;top:20px;display:flex;align-items:stretch;height:54px;border:1px solid rgba(148,163,184,.3);border-radius:4px;background:rgba(5,7,12,.62)}
@@ -89711,7 +89716,8 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
 #nm .mode span{font-size:13px;color:#94a3b8}
 #nm .car{position:absolute;left:50%;bottom:24px;width:500px;height:208px;margin-left:-250px}
 #nm .rc{position:absolute;left:50%;top:10px;width:124px;height:124px;margin-left:-62px;border-radius:4px;overflow:hidden;background:#0a0f1a;
-  border:2px solid rgba(148,163,184,.35);transition:transform .45s ease,opacity .45s ease,border-color .45s,box-shadow .45s}
+  border:2px solid rgba(148,163,184,.35);transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .55s ease,border-color .45s,box-shadow .45s}
+#nm .rc:hover{filter:brightness(1.15)}
 #nm .rc img,#nm .rc canvas{width:100%;height:100%;object-fit:cover;display:block}
 #nm .rc.shut img,#nm .rc.shut canvas{filter:grayscale(1) brightness(.45)}
 #nm .rc .lk{position:absolute;left:0;right:0;bottom:0;padding:4px 6px;background:rgba(5,6,10,.85);font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:.08em;color:#94a3b8;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -89862,6 +89868,48 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 #nm.compact .hole{display:none}
 #nm.compact .cn{top:132px}
 #nm.compact .cn b{font-size:21px}
+/* motion: views enter, tiles lift, buttons answer, the box shows its clock */
+#nm .f.appear{animation:nmAppear .32s ease-out both}
+#nm .scr.enter > *{animation:nmIn .42s cubic-bezier(.2,.8,.2,1) both}
+#nm .scr.enter > .pblock{animation-delay:.06s}
+#nm .scr.enter > .car{animation-delay:.1s}
+#nm .scr.enter > .box{animation-delay:.14s}
+#nm .scr.enter .grid > *{animation:nmIn .45s cubic-bezier(.2,.8,.2,1) both}
+#nm .scr.enter .grid > *:nth-child(2){animation-delay:.05s}
+#nm .scr.enter .grid > *:nth-child(3){animation-delay:.1s}
+#nm .scr.enter .grid > *:nth-child(4){animation-delay:.15s}
+#nm .scr.enter .grid > *:nth-child(5){animation-delay:.2s}
+#nm .scr.enter .grid > *:nth-child(6){animation-delay:.25s}
+#nm .scr.enter .rgrid > *{animation:nmIn .4s cubic-bezier(.2,.8,.2,1) both}
+#nm .tile{transition:border-color .2s,transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+#nm .tile:hover{transform:translateY(-3px);box-shadow:0 14px 36px rgba(0,0,0,.5),0 0 0 1px rgba(103,232,249,.25)}
+#nm .tile .bgi,#nm .tile > img{transition:transform .8s cubic-bezier(.2,.8,.2,1),filter .4s}
+#nm .tile:hover .bgi,#nm .tile.door:hover > img{transform:scale(1.04)}
+#nm .play{position:relative;overflow:hidden;transition:filter .2s,transform .15s}
+#nm .play::after{content:'';position:absolute;top:0;bottom:0;left:-40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);
+  transform:skewX(-18deg);animation:nmSheen 5s ease-in-out 1.2s infinite;pointer-events:none}
+#nm .play:active,#nm .second:active,#nm .pbtn:active,#nm .bigbtn:active,#nm .side1:active{transform:scale(.97)}
+#nm .second,#nm .pbtn,#nm .bigbtn,#nm .cr,#nm .chip,#nm .gearb,#nm .ca,#nm .seg,#nm .mode,#nm .gi{transition:background .2s,border-color .2s,color .2s,transform .15s,filter .2s}
+#nm .cr:hover,#nm .chip:hover,#nm .gearb:hover{border-color:#67e8f9;transform:translateY(-1px)}
+#nm .gear,#nm .modes{animation:nmDrop .2s cubic-bezier(.2,.8,.2,1) both;transform-origin:top right}
+#nm .modes{transform-origin:bottom left;animation-name:nmRise2}
+#nm .cn.swap{animation:nmSwap .4s cubic-bezier(.2,.8,.2,1) both}
+#nm .dot{position:relative;overflow:hidden}
+#nm .dot.on::after{content:'';position:absolute;left:0;top:0;bottom:0;width:100%;background:rgba(255,255,255,.55);transform-origin:left;animation:nmFill 4.5s linear both}
+#nm .box:hover .dot.on::after{animation-play-state:paused}
+#nm .pk .cut{animation:nmBob 4.5s ease-in-out infinite}
+#nm .sl img{transition:transform 6s ease-out}
+#nm .sl:hover img{transform:scale(1.06)}
+@media (prefers-reduced-motion: reduce){#nm *,#nm *::after{animation:none !important;transition:none !important}}
+@keyframes nmAppear{from{opacity:0}to{opacity:1}}
+@keyframes nmIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes nmDrop{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes nmRise2{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes nmSwap{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes nmFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes nmSheen{0%,70%{left:-40%}100%{left:130%}}
+@keyframes nmBob{0%,100%{translate:0 0}50%{translate:0 -9px}}
+@keyframes nmDrift{from{scale:1.02;translate:0 0}to{scale:1.045;translate:-.8% -.5%}}
 @keyframes nmDim{from{opacity:0}to{opacity:1}}
 @keyframes nmFlash{from{opacity:.85}to{opacity:0}}
 @keyframes nmZoom{from{transform:translateY(-56px) scale(.76)}to{transform:none}}
@@ -89895,7 +89943,7 @@ const NM = {
   tab: 'play', sub: 'home', store: 'home', gear: false, modes: false, packInfo: false,
   slide: 0, slideAt: 0, hover: false, packSel: 0, op: null, note: '', noteT: 0,
   sig: '', sigAt: 0, s: 1, compact: false, lastPilot: -1, slides: [], pics: {}, faces: {},
-  err: 0, opT: 0,
+  err: 0, opT: 0, view: '', entering: false, tabbar: null,
 
   /* ---------------------------------------------------------- when it is up */
   enabled() { return !PVP; },
@@ -89967,7 +90015,7 @@ const NM = {
     if (want !== NM.shown) {
       NM.shown = want; NM.el.hidden = !want;
       document.body.classList.toggle('nm-up', want);
-      if (want) { NM.sig = ''; NM.lastPilot = -1; }
+      if (want) { NM.sig = ''; NM.lastPilot = -1; NM.entering = true; }
       else { NM.hover = false; }
     }
     document.body.classList.toggle('nm-notplay', NM.tab !== 'play');
@@ -90103,13 +90151,29 @@ const NM = {
     NM.f.style.setProperty('--acc2', acc2);
     const scr = NM.tab === 'play' ? NM.playHTML() : NM.tab === 'hangar' ? NM.hangarHTML()
               : NM.tab === 'career' ? NM.careerHTML() : NM.storeHTML();
+    const view = NM.tab + '/' + NM.sub + '/' + NM.store, fresh = view !== NM.view;
     NM.f.innerHTML = (NM.tab === 'play' ? NM.playBg() : '') + NM.barHTML() +
-      '<div class="scr">' + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.op ? NM.opHTML() : '');
+      '<div class="scr' + (fresh || NM.entering ? ' enter' : '') + '">' + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.op ? NM.opHTML() : '');
+    if (NM.entering) { NM.f.classList.remove('appear'); void NM.f.offsetWidth; NM.f.classList.add('appear'); }
+    NM.view = view; NM.entering = false;
+    NM.slideTabBar();
     NM.lastPilot = -1;
     NM.live(performance.now());
     if (NM.op && NM.op.stage === 'focus') NM.ripPaint();
   },
 
+  slideTabBar() {
+    const bar = NM.f.querySelector('[data-r="tabbar"]'), on = NM.f.querySelector('.tab.on');
+    if (!bar || !on) return;
+    const to = { x: on.offsetLeft, w: on.offsetWidth };
+    const from = NM.tabbar || to;
+    bar.style.transition = 'none';
+    bar.style.transform = `translateX(${from.x}px)`; bar.style.width = from.w + 'px';
+    void bar.offsetWidth;
+    bar.style.transition = '';
+    bar.style.transform = `translateX(${to.x}px)`; bar.style.width = to.w + 'px';
+    NM.tabbar = to;
+  },
   barHTML() {
     const tabs = [['play', 'PLAY'], ['hangar', 'HANGAR'], ['career', 'CAREER'], ['store', 'STORE']].map((t, i) =>
       `<button class="tab${NM.tab === t[0] ? ' on' : ''}" data-a="tab" data-v="${t[0]}" tabindex="-1"><i>${i + 1}</i>${t[1]}</button>`).join('');
@@ -90120,7 +90184,7 @@ const NM = {
         `<span class="nm">${nmEsc(NM.callsign().toUpperCase())}</span><span class="lbl" style="font-size:9px;color:#fbbf24">${nmEsc(best)}</span></span></button>`
       : '';
     const sign = Account.me || Account.off() ? '' : `<button class="signin" data-a="signin" tabindex="-1">SIGN IN</button>`;
-    return `<div class="bar${NM.tab === 'play' ? '' : ' solid'}"><div class="word">VOIDRUNNER</div><nav class="tabs" aria-label="Menu tabs">${tabs}</nav>` +
+    return `<div class="bar${NM.tab === 'play' ? '' : ' solid'}"><div class="word">VOIDRUNNER</div><nav class="tabs" aria-label="Menu tabs">${tabs}<span class="tabbar" data-r="tabbar"></span></nav>` +
       `<div class="right"><button class="cr" data-a="tab" data-v="store" tabindex="-1" aria-label="${CUR.n}"><b>${CUR.sym}</b><span>${NM.credits()}</span></button>` +
       who + sign +
       `<button class="gearb${NM.gear ? ' on' : ''}" data-a="gear" tabindex="-1" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>`;
@@ -90269,10 +90333,23 @@ const NM = {
           b.style.boxShadow = a === 0 ? '0 0 26px ' + P[i].col + '66' : 'none';
         });
         const n = NM.f.querySelector('[data-r="pn"]'), t = NM.f.querySelector('[data-r="pt"]');
+        const cn = n && n.parentNode;
+        if (n && n.textContent && n.textContent !== cur.n && cn) { cn.classList.remove('swap'); void cn.offsetWidth; cn.classList.add('swap'); }
         if (n) { n.textContent = cur.n; n.style.color = cur.col; }
         if (t) t.textContent = cur.open ? cur.tag : 'LOCKED  ' + cur.lock;
         const bg = NM.f.querySelector('[data-r="bgn"]'), pbg = NM.f.querySelector('[data-r="pbg"]');
-        if (bg) { const src = NM.bgOf(cur); if (src && bg.getAttribute('src') !== src) bg.setAttribute('src', src); bg.style.opacity = fsEventMode() || !src ? 0 : 1; }
+        if (bg) {
+          const src = NM.bgOf(cur);
+          if (src && bg.getAttribute('src') !== src) {
+            // the new picture fades in over the old one, which goes once it has
+            const nu = bg.cloneNode(false);
+            nu.style.opacity = 0; nu.style.transform = 'scale(1.04)';
+            nu.onload = () => { requestAnimationFrame(() => { nu.style.opacity = fsEventMode() ? 0 : 1; nu.style.transform = ''; }); setTimeout(() => bg.remove(), 800); };
+            nu.setAttribute('src', src);
+            bg.removeAttribute('data-r');
+            bg.parentNode.insertBefore(nu, bg.nextSibling);
+          } else bg.style.opacity = fsEventMode() || !src ? 0 : 1;
+        }
         if (pbg) pbg.style.background = `radial-gradient(ellipse 60% 70% at 62% 42%, ${cur.col}33, #05060a 70%)`;
       }
       const n = NM.slides.length;
