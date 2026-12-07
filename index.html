@@ -89999,7 +89999,8 @@ const NM = {
     return [NM.tab, NM.sub, NM.store, NM.gear, NM.modes, NM.packInfo, NM.packSel, NM.op ? NM.op.stage : '',
       fsToggleUp(), fsEventMode(), hlHatchUp(), Wallet.balance, Wallet.status, Account.me ? Account.me.name : '', Account.admin,
       Save.profile.name, Save.profile.best, held, side, live, surv, !!QOL.install, Board.status, Board.top.length,
-      Daily.day, NM.recent().length, Save.profile.outsiderIn ? 1 : 0, NM.compact, fsWolfShown(), CHARS.length].join('|');
+      Daily.day, NM.recent().length, Save.profile.outsiderIn ? 1 : 0, NM.compact, fsWolfShown(), CHARS.length,
+      Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : ''].join('|');
   },
 
   /* ---------------------------------------------------------------- data */
@@ -90282,6 +90283,7 @@ const NM = {
     let body = '';
     if (NM.sub === 'packs') return `<div class="col">${bar}<div style="position:relative;flex:1;min-height:0">${NM.packsHTML()}</div></div>`;
     if (NM.sub === 'garage') body = NM.garageHTML();
+    if (NM.sub === 'custom') body = NM.customHTML();
     if (NM.sub === 'recent') body = NM.recentHTML();
     return `<div class="col">${bar}<div style="position:relative;flex:1;min-height:0">${body}</div></div>`;
   },
@@ -90368,6 +90370,55 @@ const NM = {
       `<p>The GARAGE opens first for the game on Steam, and for free on the web after that. Everything you own already works in CUSTOMIZE, drawn by the game in 2D.</p>` +
       `<div style="display:flex;gap:10px;margin-top:6px"><button class="pbtn" style="background:#1a2e05;color:#65a30d;border:1px solid #365314" tabindex="-1" disabled>COMING TO STEAM</button>` +
       `<button class="pbtn" style="border:1px solid #475569;color:#e2e8f0" data-a="sub" data-v="custom" tabindex="-1">CUSTOMIZE IN 2D ›</button></div></div></div></div>`;
+  },
+  /* CUSTOMIZE: the chosen pilot as it flies, and the skins it can wear. The
+     awarded skins dress the pilot (equipSpecial, the same one the old editor
+     sets); the colour editor is still there, for colours, behind its button. */
+  skinsAll() {
+    let L = [];
+    try { L = L.concat(SPECIAL_SKINS.map(x => [x, 'PODIUM'])); } catch (e) {}
+    try { L = L.concat(devList().map(x => [x, 'AWARD'])); } catch (e) {}
+    try { L = L.concat(SECRET_SKINS.filter(x => specialEarned(x)).map(x => [x, 'SECRET'])); } catch (e) {}
+    const seen = {};
+    return L.filter(([x]) => x && !x.wip && !seen[x.id] && (seen[x.id] = true)).map(([x, src]) => {
+      let own = false; try { own = specialEarned(x); } catch (e) {}
+      return { id: x.id, n: x.n, col: x.col || '#94a3b8', d: x.d || '', own, src };
+    }).sort((a, b) => (b.own - a.own));
+  },
+  customHTML() {
+    const P = NM.pilots(), p = P[selectedChar] || P[0];
+    let eq = null; try { eq = equippedSpecial(); } catch (e) {}
+    const col = eq ? eq.col || p.col : p.col;
+    const S = NM.skinsAll(), own = S.filter(x => x.own).length;
+    const img = NM_PIC[p.id] ? nmImg('stock2d_' + p.id + '.webp') : NM.picOf(p);
+    const chips = P.filter(x => x.open).map(x => `<button data-a="cpilot" data-v="${x.i}" tabindex="-1" aria-label="${nmEsc(x.n)}" style="width:38px;height:38px;border-radius:3px;overflow:hidden;` +
+      `border:2px solid ${x.i === selectedChar ? x.col : 'rgba(148,163,184,0.25)'};opacity:${x.i === selectedChar ? 1 : 0.6}"><img src="${nmEsc(NM.picOf(x))}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></button>`).join('');
+    const items = S.map(x => {
+      const on = eq && eq.id === x.id;
+      return `<button data-a="${x.own ? 'wear' : ''}" data-v="${nmEsc(x.id)}" tabindex="-1"${x.own ? '' : ' disabled'} style="position:relative;height:118px;border-radius:4px;overflow:hidden;text-align:left;` +
+        `border:${on ? '2px solid ' + x.col : '1px solid #1e293b'};background:radial-gradient(circle at 78% 30%, ${x.col}${x.own ? '55' : '22'}, #070a12 62%);opacity:${x.own ? 1 : 0.55}">` +
+        `<span style="position:absolute;right:14px;top:14px;width:26px;height:26px;border-radius:50%;background:${x.col};box-shadow:0 0 18px ${x.col}"></span>` +
+        `<span style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;flex-direction:column;gap:3px">` +
+        `<span class="lbl" style="font-size:9px;color:${x.col}">${x.src}</span><span style="font-size:15px;font-weight:700;color:#f8fafc">${nmEsc(x.n)}</span>` +
+        `<span style="font-size:11px;font-weight:600;color:${on ? '#67e8f9' : '#94a3b8'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${on ? 'WEARING · CLICK TO TAKE OFF' : x.own ? 'OWNED · CLICK TO WEAR' : nmEsc(x.d) || 'LOCKED'}</span></span></button>`;
+    }).join('');
+    return `<div style="display:flex;gap:16px;height:100%">` +
+      `<div style="position:relative;flex:1;min-width:0;overflow:hidden;border:1px solid #1e293b;border-radius:4px;background:radial-gradient(ellipse 60% 60% at 55% 48%, ${col}33, #05070d 72%)">` +
+      `<img src="${nmEsc(img)}" alt="The ship as it looks now" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;opacity:.95">` +
+      `<div class="scrim"></div>` +
+      `<div style="position:absolute;left:24px;top:20px;display:flex;flex-direction:column;gap:6px"><span class="lbl">2D · AS YOU FLY IT</span>` +
+      `<span class="big" style="font-size:40px;color:${p.col}">${nmEsc(p.n)}</span><span style="font-size:15px;color:#cbd5e1">${nmEsc(p.tag)}</span></div>` +
+      `<div style="position:absolute;right:18px;top:18px;display:flex;gap:6px;align-items:center"><span class="lbl" style="margin-right:4px">PILOT</span>${chips}</div>` +
+      `<div class="foot" style="left:24px"><span class="lbl">WEARING</span><span style="font-size:18px;font-weight:700;color:${eq ? col : '#f8fafc'}">${eq ? nmEsc(eq.n) : 'NO SKIN · YOUR OWN COLOURS'}</span></div></div>` +
+      `<div style="width:420px;flex:none;display:flex;flex-direction:column;gap:12px">` +
+      `<div style="display:flex;gap:10px"><div style="flex:1;padding:12px 14px;border-radius:4px;border:2px solid #67e8f9;background:rgba(103,232,249,.08)"><span class="lbl" style="font-size:10px;color:#67e8f9">SKIN</span>` +
+      `<div style="font-size:14px;font-weight:700;color:#f8fafc;margin-top:3px">${eq ? nmEsc(eq.n) : 'NONE'}</div></div>` +
+      `<button data-a="colours" tabindex="-1" style="flex:1;padding:12px 14px;border-radius:4px;border:1px solid #334155;background:#0a0f1a"><span class="lbl" style="font-size:10px">COLOURS</span>` +
+      `<div style="font-size:14px;font-weight:700;color:#f8fafc;margin-top:3px">EDIT COLOURS ›</div></button></div>` +
+      `<span class="lbl">SKINS · ${own} OF ${S.length} OWNED · WORN BY EVERY PILOT</span>` +
+      `<div style="flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start;padding-right:4px">${items}</div>` +
+      `<span style="padding:10px 12px;border:1px dashed #334155;border-radius:3px;font-size:13px;line-height:1.4;color:#94a3b8">Skins are earned: a season's podium, awards, secrets. Your own colours for the hull, the shots and the room are in EDIT COLOURS.</span>` +
+      `</div></div>`;
   },
   recentHTML() {
     const R = NM.recent();
@@ -90585,10 +90636,12 @@ const NM = {
       // the HANGAR
       case 'sub':
         T.packInfo = false;
-        if (v === 'custom') { openSkins('menu'); return; }
         T.sub = v; T.sig = ''; Audio_.select();
         if (v === 'packs') { Packs.err = ''; Packs.load(); Wallet.load(); }
         return;
+      case 'wear': try { equipSpecial(v); } catch (e) {} T.sig = ''; return;
+      case 'colours': openSkins('menu'); return;
+      case 'cpilot': { const i = +v; if (i !== selectedChar) menuPickPilot(i); T.sig = ''; return; }
       case 'packPrev': if (T.packSel > 0) { T.packSel--; T.packInfo = false; T.sig = ''; Audio_.select(); } return;
       case 'packNext': if (T.packSel < FS_PACK_IDS.length - 1) { T.packSel++; T.packInfo = false; T.sig = ''; Audio_.select(); } return;
       case 'packInfo': T.packInfo = !T.packInfo; T.sig = ''; return;
