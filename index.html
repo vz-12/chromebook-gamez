@@ -89723,9 +89723,12 @@ function drawMenuDaily() {
 
    GENERATED parts: SHIP_ART_VER and SHIP_GLOW are written by the pack kit
    (C:/voidrunner-xmas/packs/game/build.py <repo>), which lifts this block from
-   the kit between its markers. Edit it there, never here.
+   the kit between its markers. Edit it there, never here. SHIP_SHOT_VER is
+   the version of the pictures (ship-looks/*.webp), written by
+   scripts/look-renders.mjs when it redraws them.
    ========================================================================= */
 const SHIP_ART_VER = '8d426c91da';
+const SHIP_SHOT_VER = '167266264d';
 const SHIP_KINDS = ['skin', 'wing', 'trail'];
 const SHIP_KIND_N = { skin: 'SKIN', wing: 'DECAL', trail: 'TRAIL' };
 const SHIP_SET_N = { 'og-y1': 'YEAR 1 OG PACK', 'celebration-y1': 'YEAR 1 CELEBRATION PACK' };
@@ -89898,7 +89901,12 @@ const ShipLook = {
         drawGlow = (x, y, r, c, a) => k.drawGlow(x, y, map[c] ? r * 1.4 : r, map[c] || c, a);
       }
     }
-    if (wolf) { k.st = { COL: ST.COL, SEAM: ST.SEAM, PIN: ST.PIN }; Object.assign(ST, SHIP_ART.wolf); }
+    if (wolf) {
+      const w = SHIP_ART.wolf;
+      k.st = { COL: ST.COL, SEAM: ST.SEAM, PIN: ST.PIN }; Object.assign(ST, w);
+      // the dummy's art keeps its own five colours (STA): the cloth, the seams and the pins are the season's
+      if (typeof STA !== 'undefined') { k.sta = { cloth: STA.cloth, seam: STA.seam, pin: STA.pin }; Object.assign(STA, { cloth: w.COL, seam: w.SEAM, pin: w.PIN }); }
+    }
     return true;
   },
   end() {
@@ -89907,6 +89915,7 @@ const ShipLook = {
     if (!k) return;
     rgba = k.rgba; drawGlow = k.drawGlow;
     if (k.st) Object.assign(ST, k.st);
+    if (k.sta) Object.assign(STA, k.sta);
   },
   // a worn skin's paint: over the hull's fill, under its detail (`tint`: over THE VAGRANT's kit, as colour)
   paint(phasing, tint) {
@@ -90592,7 +90601,7 @@ const NM = {
   cardFace(it) {
     if (!SHIP_KINDS.includes(it.kind)) return `<img src="${NM.face(it, 250, 375)}" alt="${nmEsc(it.n)}">`;
     const rr = NM_RAR[it.r] || NM_RAR.common, c = CHARS.find(x => x.id === it.hull);
-    return `<span class="sf"><img src="ship-looks/${nmEsc(it.id)}.webp?v=${SHIP_ART_VER}" alt="${nmEsc(it.n)}">` +
+    return `<span class="sf"><img src="ship-looks/${nmEsc(it.id)}.webp?v=${SHIP_SHOT_VER}" alt="${nmEsc(it.n)}">` +
       `<span class="t"><span class="lbl" style="color:${rr[1]}">${SHIP_KIND_N[it.kind]}${c ? ' · ' + nmEsc(fsCharName(c)) : ''}</span>` +
       `<b>${nmEsc(it.n)}</b><span class="lbl" style="color:${rr[1]}">${rr[0]}</span></span></span>`;
   },
@@ -90902,7 +90911,7 @@ const NM = {
       `</div>`;
   },
   lookImg(r, w, h) {
-    if (SHIP_KINDS.includes(r.kind)) return `<img src="ship-looks/${nmEsc(r.id)}.webp?v=${SHIP_ART_VER}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`;
+    if (SHIP_KINDS.includes(r.kind)) return `<img src="ship-looks/${nmEsc(r.id)}.webp?v=${SHIP_SHOT_VER}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`;
     if (r.kind === 'banner' || r.kind === 'picture' || r.kind === 'decal') {
       const src = NM.face({ id: r.id, n: r.n, kind: r.kind, r: r.r }, w, h);
       if (src) return `<img src="${src}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`;
@@ -90999,7 +91008,7 @@ const NM = {
       const on = worn[x.kind] === x.id, rr = NM_RAR[x.r] || NM_RAR.common;
       const say = on ? 'WEARING · CLICK TO TAKE OFF' : x.own ? 'OWNED · CLICK TO WEAR' : (x.lock || 'FROM A ' + (SHIP_SET_N[x.set] || 'PACK'));
       return `<button class="slk${on ? ' on' : ''}${x.own ? '' : ' lk'}" data-a="${x.own ? 'swear' : ''}" data-v="${nmEsc(x.kind + ':' + x.id)}" tabindex="-1"${x.own ? '' : ' disabled'} style="--rc:${rr[1]}">` +
-        `<img src="ship-looks/${nmEsc(x.id)}.webp?v=${SHIP_ART_VER}" alt="" loading="lazy">` +
+        `<img src="ship-looks/${nmEsc(x.id)}.webp?v=${SHIP_SHOT_VER}" alt="" loading="lazy">` +
         `<span class="m"><span class="lbl" style="color:${rr[1]}">${SHIP_KIND_N[x.kind]} · ${rr[0]}</span><b>${nmEsc(x.n)}</b><i>${nmEsc(say)}</i></span></button>`;
     };
     const S = NM.skinsAll(), sOwn = S.filter(x => x.own).length;
