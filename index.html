@@ -43134,6 +43134,11 @@ Save.profile = Save.blank();
 const Board = {
   url: '/api/leaderboard',
   top: [], status: 'idle', rank: null, note: '',
+  /* The boards closed (7 Dec 2026, src/season.js BOARDS_CLOSED): the server
+     says so in every reply ({ since, why }), shows no rows and files no run.
+     Then status is 'closed', nothing is sent, and the menu says why. */
+  closed: null,
+  CLOSED_NOTE: 'closed while scoring is reworked',
   linkRect: null,         // FULL LEADERBOARD under the menu's board, while it is drawn
 
   async load() {
@@ -43144,10 +43149,11 @@ const Board = {
       if (!r.ok) throw new Error('http ' + r.status);
       const d = await r.json();
       Season.read(d);              // the server owns the calendar
-      Board.top = Array.isArray(d.top) ? d.top : [];
-      Board.status = 'ok';
-      Board.backfill();
-      Awards.sync();               // and owns who stood on the podium
+      Board.closed = d.closed && typeof d.closed === 'object' ? d.closed : null;
+      Board.top = !Board.closed && Array.isArray(d.top) ? d.top : [];
+      Board.status = Board.closed ? 'closed' : 'ok';
+      Board.backfill();            // never while closed: it wants 'ok'
+      Awards.sync();               // and owns who stood on the podium (closed or not)
     } catch (e) {
       Board.status = 'offline';
     }
@@ -43190,6 +43196,8 @@ const Board = {
   submit(s, quiet, opts) {
     if (location.protocol === 'file:' || !Save.profile.name) return;
     if (!quiet) { Board.rank = null; Board.note = ''; }
+    // closed: nothing is sent, and the run's report says why
+    if (Board.status === 'closed') { if (!quiet) Board.note = Board.CLOSED_NOTE; return; }
     (async () => {
       try {
         const r = await fetch(Board.url, {
@@ -43209,6 +43217,10 @@ const Board = {
           Board.top = Array.isArray(d.top) ? d.top : Board.top;
           Board.status = 'ok';
           if (!quiet) Board.rank = d.rank;   // a backfill must not fake a run's rank
+        } else if (d && d.closed) {
+          // closed since the board was last read: it is now, for the rest of the session
+          Board.closed = d.closed; Board.top = []; Board.status = 'closed';
+          if (!quiet) Board.note = Board.CLOSED_NOTE;
         } else if (!quiet) {
           Board.note = (d && d.error) || 'not submitted';
         }
@@ -82607,6 +82619,7 @@ function renderMenu() {
                         (bLeft === null ? '' : '  ·  ' + bLeft + 'D LEFT'), '#38bdf8'],
                    loading: ['◈ LEADERBOARD…', '#475569'],
                    offline: ['◈ LEADERBOARD OFFLINE', '#475569'],
+                   closed: ['◈ LEADERBOARD CLOSED', '#475569'],
                    idle: ['', '#475569'] }[Board.status];
   ctx.save();
   ctx.textAlign = 'right';
@@ -89259,6 +89272,8 @@ const Daily = {
       if (d.day) Daily.use(d.day, 'server');
       Daily.top = Array.isArray(d.top) ? d.top : [];
       Daily.status = 'ok';
+      // the boards closed (Board.closed): the day's with them
+      if (d.closed && typeof d.closed === 'object') { Board.closed = d.closed; Board.status = 'closed'; Board.top = []; }
     } catch (e) {
       Daily.status = 'offline';
     }
@@ -89270,6 +89285,7 @@ const Daily = {
   submit(s) {
     if (location.protocol === 'file:' || !Save.profile.name) return;
     if (Daily.from !== 'server') { Daily.note = 'OFFLINE — NOT RANKED'; return; }
+    if (Board.status === 'closed') { Daily.note = 'THE BOARDS ARE CLOSED — NOT RANKED'; return; }
     (async () => {
       try {
         const r = await fetch(Board.url, {
@@ -89312,6 +89328,9 @@ const Daily = {
               Daily.note = 'WON THE DAY · ' + p.dayWins + ' / ' +
                            DAILY_WINS_TO_UNSEAL + ' TOWARD THE SEAL';
           }
+        } else if (d && d.closed) {
+          Board.closed = d.closed; Board.status = 'closed'; Board.top = [];
+          Daily.note = 'THE BOARDS ARE CLOSED — NOT RANKED';
         } else {
           Daily.note = (d && d.error) ? String(d.error).toUpperCase() : 'NOT ACCEPTED';
         }
@@ -89656,6 +89675,7 @@ const ShipLook = {
   art: 'none',               // ship-art.js: none | loading | ready | failed
   status: '', at: 0, busy: false,
   cat: null,                 // { <id>: { kind, id, n, r, set, hull, owned, lock } }: the server's, as last read
+  title: null,               // the profile's title as worn ({ id, n }), for the menu's YOUR PROFILE (src/looks.js)
   depth: 0, keep: null,      // drawPlayer's wrap
   pv: null, pvChar: -1,      // CUSTOMIZE's preview pilot
 
@@ -89687,9 +89707,12 @@ const ShipLook = {
           if (it.owned) own.push(k + ':' + it.id);
         }
         ShipLook.cat = cat; Save.profile.shipOwned = own; ShipLook.status = 'ok';
+        // the title the profile wears, if any (picked on the profile page's CUSTOMIZE)
+        const tid = r.d.look && r.d.look.title, ti = tid && (r.d.items.title || []).find(x => x && x.id === tid);
+        ShipLook.title = ti ? { id: String(ti.id), n: String(ti.n || '') } : null;
         Save.writeLocal();
       } else if (r.status === 401) {
-        ShipLook.cat = null; Save.profile.shipOwned = []; ShipLook.status = 'out';
+        ShipLook.cat = null; Save.profile.shipOwned = []; ShipLook.status = 'out'; ShipLook.title = null;
         Save.writeLocal();
       } else ShipLook.status = 'offline';
     } catch (e) { ShipLook.status = 'offline'; }
@@ -90178,6 +90201,15 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 #nm .pk .cut{animation:nmBob 4.5s ease-in-out infinite}
 #nm .sl img{transition:transform 6s ease-out}
 #nm .sl:hover img{transform:scale(1.06)}
+/* a profile's title (src/looks.js), under the callsign on YOUR PROFILE: gold words; LIMIT BREAKER's
+   run through every colour, glow, and snap the line they stand on (its full art is the leaderboard's) */
+#nm .ttl{position:relative;align-self:flex-start;font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-style:italic;font-size:17px;letter-spacing:.24em;color:#fde68a;text-shadow:0 0 10px rgba(253,230,138,.35)}
+#nm .ttl.t-limit-breaker{padding:2px 10px 2px 2px;color:transparent;text-shadow:none;background:linear-gradient(100deg,#67e8f9 0%,#a78bfa 18%,#f472b6 34%,#fde68a 48%,#ffffff 54%,#67e8f9 68%,#a78bfa 84%,#f472b6 100%);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 0 6px rgba(244,114,182,.7)) drop-shadow(0 0 14px rgba(103,232,249,.35));animation:nmLimit 3.6s linear infinite,nmLimitJolt 2.8s steps(1) infinite}
+#nm .ttl.t-limit-breaker::before{content:'';position:absolute;left:-14px;right:-26px;bottom:-3px;height:2px;background:linear-gradient(90deg,transparent,rgba(244,114,182,.9) 14%,rgba(255,255,255,.95) 46%,transparent 47%,transparent 55%,rgba(255,255,255,.95) 56%,rgba(103,232,249,.9) 86%,transparent);transform:skewY(-6deg)}
+#nm .ttl.t-limit-breaker::after{content:attr(data-t);position:absolute;inset:0;padding:inherit;color:rgba(244,114,182,.55);background:none;-webkit-background-clip:border-box;mix-blend-mode:screen;animation:nmLimitGhost 2.8s steps(1) infinite;pointer-events:none}
+@keyframes nmLimit{to{background-position:-300% 0}}
+@keyframes nmLimitJolt{0%,86%,100%{transform:none}88%{transform:translateX(2px) skewX(-8deg)}92%{transform:translateX(-1px) skewX(4deg)}}
+@keyframes nmLimitGhost{0%,86%,100%{opacity:0;transform:none}88%{opacity:1;transform:translate(-4px,1px)}92%{opacity:.7;transform:translate(3px,-1px)}}
 @media (prefers-reduced-motion: reduce){#nm *,#nm *::after{animation:none !important;transition:none !important}}
 @keyframes nmAppear{from{opacity:0}to{opacity:1}}
 @keyframes nmIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -90975,13 +91007,17 @@ const NM = {
     try { const L = achList(); achT = L.length; achN = L.filter(a => achKept(a)).length; nx = achNext(); } catch (e) {}
     const rows = (Board.top || []).slice(0, 5).map((r, i) => `<div class="brow${r.name === pr.name ? ' me' : ''}"><span style="width:30px;font-family:'JetBrains Mono',monospace;font-size:13px;color:#94a3b8">${i + 1}</span>` +
       `<span style="flex:1;font-weight:700">${nmEsc(r.name || '—')}</span><span style="font-family:'JetBrains Mono',monospace;font-size:13px">${(r.score || 0).toLocaleString()}</span></div>`).join('') ||
-      `<div style="font-size:14px;color:#64748b">${Board.status === 'offline' ? 'The board is offline.' : Board.status === 'ok' ? 'Nobody on the board yet this season.' : 'Loading the board…'}</div>`;
+      (Board.status === 'closed'
+        ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px"><span style="font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:22px;letter-spacing:.08em;color:#f8fafc">THE BOARDS ARE CLOSED</span>` +
+          `<span style="font-size:13px;line-height:1.45;color:#94a3b8">${nmEsc((Board.closed && Board.closed.why) || 'Scoring is being reworked.')} No run is ranked until they open again; your best and your records are kept.</span></div>`
+        : `<div style="font-size:14px;color:#64748b">${Board.status === 'offline' ? 'The board is offline.' : Board.status === 'ok' ? 'Nobody on the board yet this season.' : 'Loading the board…'}</div>`);
     const evq = fsLive();
     return `<div class="grid" style="grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:1fr 1fr .78fr">` +
       `<button class="tile" data-a="profile" tabindex="-1" style="grid-column:span 4;grid-row:span 2"><img class="bgi" src="${nmEsc(NM.picOf(p))}" alt=""><div class="scrim"></div>` +
       `<div class="foot" style="left:22px;bottom:20px;gap:8px"><span class="lbl">${Account.me ? 'YOUR PROFILE' : 'PLAYING AS A GUEST'}</span><span class="big" style="font-size:40px">${nmEsc(NM.callsign().toUpperCase())}</span>` +
-      `<span style="font-size:14px;color:#cbd5e1">${Account.me ? 'your banner, picture and decal, on your profile page' : 'sign in to keep your looks on every machine'}</span>` +
-      `<span style="font-size:13px;font-weight:700;color:#67e8f9">${Account.me ? 'CUSTOMIZE: BANNER, PICTURE, DECAL ›' : 'SIGN IN ›'}</span></div></button>` +
+      (Account.me && ShipLook.title ? `<span class="ttl ${/^[a-z0-9-]+$/.test(ShipLook.title.id) ? 't-' + ShipLook.title.id : ''}" data-t="${nmEsc(ShipLook.title.n)}">${nmEsc(ShipLook.title.n)}</span>` : '') +
+      `<span style="font-size:14px;color:#cbd5e1">${Account.me ? 'your banner, picture, decals and title, on your profile page' : 'sign in to keep your looks on every machine'}</span>` +
+      `<span style="font-size:13px;font-weight:700;color:#67e8f9">${Account.me ? 'CUSTOMIZE: BANNER, PICTURE, DECALS, TITLE ›' : 'SIGN IN ›'}</span></div></button>` +
       `<button class="tile" data-a="stats" tabindex="-1" style="grid-column:span 4"><img class="bgi" src="${nmImg('coop.webp')}" alt="" style="left:auto;right:0;width:72%">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,15,26,.97) 0%,rgba(10,15,26,.86) 45%,rgba(10,15,26,.3) 100%)"></div>` +
       `<div style="position:relative;height:100%;padding:18px 20px;display:flex;flex-direction:column;gap:10px"><span class="lbl">STATISTICS</span>` +
@@ -90995,7 +91031,7 @@ const NM = {
       `<span style="font-size:14px;line-height:1.4;color:#cbd5e1">${nx ? 'Next: ' + nmEsc(nx.n || '') : 'All of them.'}</span></div></button>` +
       `<button class="tile" data-a="boards" tabindex="-1" style="grid-column:span 4"><img class="bgi" src="${nmImg('banner_crown.webp')}" alt="" style="opacity:.45">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,15,26,.55) 0%,rgba(10,15,26,.88) 45%,rgba(10,15,26,.95) 100%)"></div>` +
-      `<div style="position:relative;height:100%;padding:16px 18px;display:flex;flex-direction:column;gap:4px"><span class="lbl" style="color:#fde68a">THE BOARDS · GLOBAL TOP · ${nmEsc(Season.label() || 'THIS SEASON')}</span>${rows}</div></button>` +
+      `<div style="position:relative;height:100%;padding:16px 18px;display:flex;flex-direction:column;gap:4px"><span class="lbl" style="color:#fde68a">${Board.status === 'closed' ? 'THE BOARDS · CLOSED' : 'THE BOARDS · GLOBAL TOP · ' + nmEsc(Season.label() || 'THIS SEASON')}</span>${rows}</div></button>` +
       `<button class="tile" data-a="codex" tabindex="-1" style="grid-column:span 4"><img class="bgi" src="${nmImg('horde.webp')}" alt="" style="opacity:.7"><div class="scrim"></div>` +
       `<div class="foot"><span class="lbl" style="color:#c4b5fd">◈ THE CODEX · X</span><span class="big" style="font-size:30px">WHAT YOU HAVE MET</span><span style="font-size:13px;color:#cbd5e1">and FORGOTTEN TALES, the lore, page by page</span></div></button>` +
       `<button class="tile" data-a="quests" tabindex="-1" style="grid-column:span 12${evq ? '' : ';border-style:dashed'}"><img class="bgi" src="${nmImg(evq ? 'prowler.webp' : 'daily.webp')}" alt="" style="left:auto;right:0;width:64%">` +
@@ -91059,7 +91095,7 @@ const NM = {
     if (t === 'store') NM.store = 'home';
     if ((t === 'store' || t === 'hangar') && Wallet.status !== 'ok') Wallet.load();
     if (t === 'hangar' && !Packs.d) Packs.load();
-    if (t === 'career' && !Board.top.length && Board.status !== 'loading') { try { Board.load(); } catch (e) {} }
+    if (t === 'career' && !Board.top.length && Board.status !== 'loading' && Board.status !== 'closed') { try { Board.load(); } catch (e) {} }
     Audio_.select();
     NM.sig = '';
   },

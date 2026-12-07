@@ -34,7 +34,7 @@
    ========================================================================= */
 import { ensureAuth, sessionOf, originOk } from './auth.js';
 import { ladder, ladderStandings, profile, isUser } from './profiles.js';
-import { STORE, ARCHIVE, seasonOf, isSeason } from './season.js';
+import { STORE, ARCHIVE, seasonOf, isSeason, boardsClosed, closedNote } from './season.js';
 import { getStore } from './store.js';
 
 const PAGE = 50, PAGE_MAX = 100;
@@ -270,6 +270,13 @@ export default async (req, env) => {
   const db = env.DB;
   await ensureScores(db);
   const meta = { season: seasonOf(), day: utcDay() };
+  /* The boards closed (season.js, BOARDS_CLOSED): every answer says so, and
+     shows no placement on any of the game's boards and no board's rows. The
+     shapes stay as they were, so a page from before still draws (empty).
+     The PvP ladder, profiles and the list of seasons go on as before. */
+  const closed = boardsClosed(env);
+  if (closed) meta.closed = closedNote();
+  const shut = players => (closed ? players.map(p => Object.assign(p, { boards: {} })) : players);
 
   if (req.method === 'POST') {
     if (!originOk(req)) return json({ error: 'bad origin' }, 403);
@@ -287,7 +294,7 @@ export default async (req, env) => {
       for (const r of (await db.prepare('SELECT DISTINCT who FROM scores WHERE pid = ?1').bind(b.pid).all()).results || [])
         whos.add(r.who);
     }
-    const players = await standings(db, [...whos].slice(0, 10), boards);
+    const players = shut(await standings(db, [...whos].slice(0, 10), boards));
     return json(Object.assign({ signedIn: !!s, boards, players }, meta));
   }
   if (req.method !== 'GET') return json({ error: 'method not allowed' }, 405);
@@ -307,6 +314,7 @@ export default async (req, env) => {
     const boards = ['season:' + meta.season, 'all', 'day:' + meta.day];
     const p = await profile(db, env, user, boards, standings);
     if (!p) return json({ error: 'no such pilot' }, 404);
+    if (closed) p.game.boards = {};
     return json(Object.assign(p, { boards }, meta), 200, 'public, max-age=20');
   }
 
@@ -314,7 +322,7 @@ export default async (req, env) => {
     const term = String(q.get('q')).trim().toLowerCase().slice(0, 16);
     if (!term) return json({ error: 'empty search' }, 400);
     const boards = boardsParam(q.get('boards'));
-    return json(Object.assign({ q: term, boards, players: await search(db, term, boards) }, meta));
+    return json(Object.assign({ q: term, boards, players: shut(await search(db, term, boards)) }, meta));
   }
 
   const board = boardKey(q.get('board') || 'season', q.get('id'));
@@ -323,5 +331,6 @@ export default async (req, env) => {
   const n = Math.min(Math.max(1, Math.floor(Number(q.get('n')) || PAGE)), PAGE_MAX);
   if (board.startsWith('pvp:'))
     return json(Object.assign({ board }, await ladder(db, board.slice(4), from, n), meta), 200, 'public, max-age=10');
+  if (closed) return json(Object.assign({ board, total: 0, from, rows: [] }, meta), 200, 'public, max-age=10');
   return json(Object.assign({ board }, await page(db, board, from, n), meta), 200, 'public, max-age=10');
 };

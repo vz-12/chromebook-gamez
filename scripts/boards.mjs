@@ -6,17 +6,20 @@
    exactly as the game does, folds in board documents as they were before
    this existed, and reads everything back through /api/boards: ranks and
    ties, pages past the top 100, search, a player's own placement, accounts
-   and the guest rows they take over, and the daily's first-run rule.
+   and the guest rows they take over, and the daily's first-run rule. Then
+   the boards closed (src/season.js, BOARDS_CLOSED): nothing filed, nothing
+   shown, the season held, and all of it as it was once they open again.
    ========================================================================= */
 import { makeD1 } from './lib/d1-sqlite.mjs';
 
 const worker = (await import('../src/index.js')).default;
 const { foldBoards } = await import('../src/boards.js');
 const { getStore } = await import('../src/store.js');
-const { STORE, ARCHIVE, seasonOf } = await import('../src/season.js');
+const { STORE, ARCHIVE, META, seasonOf, seasonStart, BOARDS_CLOSED } = await import('../src/season.js');
 
 const DB = makeD1();
-const env = { DB, ASSETS: { fetch: () => new Response('asset') } };
+// the boards open (BOARDS_OPEN), whatever season.js says, until the last section closes them
+const env = { DB, ASSETS: { fetch: () => new Response('asset') }, BOARDS_OPEN: '1' };
 const SEASON = seasonOf(), TODAY = new Date().toISOString().slice(0, 10);
 
 let fails = 0, passes = 0;
@@ -313,6 +316,58 @@ section('the rest');
   await worker.scheduled({ cron: '*/15 * * * *' }, env, { waitUntil: p => pending.push(p) });
   await Promise.allSettled(pending);
   ok(count("who = 'n:CRONNED'") === 1, 'the cron folds', count("who = 'n:CRONNED'"));
+}
+
+section('the boards closed: nothing filed, nothing shown, the season held');
+{
+  ok(BOARDS_CLOSED && /^\d{4}-\d{2}-\d{2}$/.test(BOARDS_CLOSED.since) && BOARDS_CLOSED.why, 'season.js says since when and why', BOARDS_CLOSED);
+  delete env.BOARDS_OPEN;
+  const store = getStore(env, STORE);
+  const d = device('10.0.0.10');
+  const rows = count(), top = JSON.stringify(await store.get('top', { type: 'json' }));
+  const PREV = seasonOf(seasonStart(SEASON) - 86400000);
+  await store.setJSON(META, { current: PREV, since: Date.now() });   // a season due to close
+
+  const run = await d.run('LATE', pid(9001), 5000);
+  ok(run.status === 423 && run.d.error === 'the leaderboard is closed' && run.d.closed.why === BOARDS_CLOSED.why, 'a run is refused, and told why', run);
+  const daily = await d.run('LATE', pid(9001), 5000, { day: TODAY });
+  ok(daily.status === 423 && daily.d.closed, 'so is the day\'s', daily);
+  ok(count() === rows && JSON.stringify(await store.get('top', { type: 'json' })) === top, 'and nothing was written anywhere');
+
+  const lb = await d.req('GET', '/api/leaderboard');
+  ok(lb.status === 200 && Array.isArray(lb.d.top) && lb.d.top.length === 0 && lb.d.closed.since === BOARDS_CLOSED.since, 'the game\'s board: empty, and closed', lb.d);
+  ok((await d.req('GET', '/api/leaderboard?all')).d.top.length === 0, 'all-time: empty');
+  const lday = await d.req('GET', '/api/leaderboard?day=' + TODAY);
+  ok(lday.d.top.length === 0 && lday.d.forDay === TODAY && lday.d.closed, 'the day: empty', lday.d);
+  ok(lb.d.season === PREV, 'the season is held where it was', lb.d.season);
+  const filed = (await store.get(ARCHIVE, { type: 'json' })) || { list: {} };
+  ok(!filed.list[PREV], 'and nothing was filed: no podium from a closed board');
+  const pending = [];
+  await worker.scheduled({ cron: '5 0 * * *' }, env, { waitUntil: p => pending.push(p) });
+  await Promise.allSettled(pending);
+  ok((await store.get(META, { type: 'json' })).current === PREV, 'the daily closer holds it too');
+  const aw = await d.req('GET', '/api/leaderboard?awards=' + pid(1000));
+  ok(aw.status === 200 && Array.isArray(aw.d.awards), 'awards are still handed out');
+
+  const b = await d.get('board=all');
+  ok(b.status === 200 && b.d.total === 0 && b.d.rows.length === 0 && b.d.closed, 'the page\'s boards: no rows', b.d);
+  ok((await d.get('board=season')).d.rows.length === 0 && (await d.get('board=day')).d.rows.length === 0, 'the season and the day too');
+  const lad = await d.get('board=pvp');
+  ok(lad.status === 200 && lad.d.rows.length > 0 && lad.d.closed, 'the PvP ladder goes on', lad.d && lad.d.total);
+  const s = await d.get('q=ace_');
+  ok(s.d.players.length && s.d.players.every(p => Object.keys(p.boards).length === 0) && s.d.players[0].pvp, 'search finds pilots, with no placements', s.d.players);
+  const me = await d.req('POST', '/api/boards', { op: 'me', pid: pid(1000) });
+  ok(me.status === 200 && me.d.players.every(p => Object.keys(p.boards).length === 0) && me.d.closed, 'nor a player\'s own', me.d);
+  const prof = await d.get('user=ace_one');
+  ok(prof.status === 200 && Object.keys(prof.d.game.boards).length === 0 && prof.d.boards.length === 3 && prof.d.closed, 'a profile: no placements, the same shape', prof.d && prof.d.game);
+
+  // open again: every row as it was, and the held season filed as the calendar walks on
+  env.BOARDS_OPEN = '1';
+  const again = await d.get('board=all');
+  ok(again.d.total > 0 && !again.d.closed, 'opened, the rows are all there');
+  const lb2 = await d.req('GET', '/api/leaderboard');
+  ok(lb2.d.season === SEASON && !lb2.d.closed, 'the calendar catches up', lb2.d.season);
+  ok(!!(await store.get(ARCHIVE, { type: 'json' })).list[PREV], 'and files the season it held');
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

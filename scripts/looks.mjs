@@ -7,9 +7,11 @@
    into its tables, and everything about a profile's look is asked of
    /api/account/look and /api/boards?user=: the defaults, every gate opening
    on what the account has done, grants given and taken back, picks saved
-   only when owned, and what a profile shows to anybody.
+   only when owned, titles (one or none; LIMIT BREAKER given with `npm run
+   grant`'s own SQL), and what a profile shows to anybody.
    ========================================================================= */
 import { makeD1 } from './lib/d1-sqlite.mjs';
+import { spawnSync } from 'node:child_process';
 
 const worker = (await import('../src/index.js')).default;
 const { getStore } = await import('../src/store.js');
@@ -91,7 +93,7 @@ const A = await signUp('Nova_Ace', pid(1));
 {
   const L = await look(A);
   ok(L.status === 200 && L.d.account === 'nova_ace', 'its own look, by its name', L);
-  ok(JSON.stringify(L.d.look) === JSON.stringify({ banner: 'world', picture: 'sigil', decals: [] }), 'the defaults', L.d.look);
+  ok(JSON.stringify(L.d.look) === JSON.stringify({ banner: 'world', picture: 'sigil', decals: [], title: '' }), 'the defaults: no title', L.d.look);
   ok(L.d.maxDecals === MAX_DECALS, 'it is told how many decals a profile shows');
   ok(item(L, 'banner', 'world').owned && item(L, 'picture', 'sigil').owned, 'the free ones are its own');
   ok(item(L, 'banner', 'runner').owned && item(L, 'banner', 'ember').owned, 'the base pilots\' banners are open to every account');
@@ -100,7 +102,7 @@ const A = await signUp('Nova_Ace', pid(1));
   ok(item(L, 'decal', 'veteran').lock === 'FLY 100 RUNS · 0 SO FAR', 'a runs gate counts what is flown', item(L, 'decal', 'veteran'));
   ok(!item(L, 'picture', 'bronze').owned, 'a league crest is locked before any PvP season');
   const P = await profile('nova_ace');
-  ok(P.status === 200 && JSON.stringify(P.d.look) === JSON.stringify({ banner: 'world', picture: 'sigil', decals: [] }), 'its profile wears the defaults', P.d && P.d.look);
+  ok(P.status === 200 && JSON.stringify(P.d.look) === JSON.stringify({ banner: 'world', picture: 'sigil', decals: [], title: null }), 'its profile wears the defaults', P.d && P.d.look);
 }
 
 section('picks are saved only when owned');
@@ -188,6 +190,57 @@ section('grants: given by hand, whatever the gate, and taken back');
   ok((await look(A)).d.look.banner === 'world', 'and its owner sees the same');
 }
 
+section('titles: one or none, given by hand, and shown by name');
+{
+  ok(LOOKS.title.some(i => i.id === 'limit-breaker' && i.n === 'LIMIT BREAKER' && i.gate === 'grant'), 'LIMIT BREAKER is in the catalog, given by hand only');
+  const T = await signUp('msr', pid(12));
+  let L = await look(T);
+  ok(L.d.look.title === '' && !item(L, 'title', 'limit-breaker').owned && item(L, 'title', 'limit-breaker').lock === 'GIVEN BY THE TEAM',
+     'none to start, and LIMIT BREAKER locked: given by the team', item(L, 'title', 'limit-breaker'));
+  let r = await wear(T, { title: 'limit-breaker' });
+  ok(r.status === 403 && JSON.stringify(r.d.items) === '["title:limit-breaker"]', 'not worn before it is given', r);
+  ok((await wear(T, { title: 'nope' })).status === 400, 'a title that is not in the catalog is refused');
+  ok((await wear(T, { title: 'world' })).status === 400, 'a banner\'s id is no title');
+  ok((await wear(T, { title: ['limit-breaker'] })).status === 400, 'nor is a list');
+  // given the way it is given for real: `npm run grant`'s own SQL, run here
+  const g = spawnSync(process.execPath, ['scripts/grant.mjs', 'msr', 'title:limit-breaker', '4,173,973,309 IN ONE RUN'], { encoding: 'utf8' });
+  ok(g.status === 0 && /title:limit-breaker/.test(g.stdout), 'npm run grant knows the title', g.stderr);
+  DB.sql.exec(g.stdout.split('\n(printed only')[0]);
+  L = await look(T);
+  ok(item(L, 'title', 'limit-breaker').owned && item(L, 'title', 'limit-breaker').why === '4,173,973,309 IN ONE RUN', 'given: its own, with its why', item(L, 'title', 'limit-breaker'));
+  r = await wear(T, { title: 'limit-breaker' });
+  ok(r.status === 200 && r.d.look.title === 'limit-breaker', 'worn', r);
+  ok((await look(T)).d.look.title === 'limit-breaker', 'and kept');
+  const P = await profile('msr');
+  ok(JSON.stringify(P.d.look.title) === JSON.stringify({ id: 'limit-breaker', n: 'LIMIT BREAKER', why: '4,173,973,309 IN ONE RUN' }),
+     'the profile shows it to anybody, by name, with its why', P.d.look.title);
+  r = await wear(T, { banner: 'ember', decals: [] });
+  ok(r.status === 200 && r.d.look.title === 'limit-breaker', 'a pick that leaves the title out keeps it (a page from before titles)', r.d);
+  r = await wear(T, { title: '' });
+  ok(r.status === 200 && r.d.look.title === '' && (await profile('msr')).d.look.title === null, 'taken off: none, on the profile too');
+  await wear(T, { title: 'limit-breaker' });
+  r = await wear(T, { title: null });
+  ok(r.status === 200 && r.d.look.title === '', 'null takes it off too');
+  await wear(T, { title: 'limit-breaker' });
+  // taken back by hand: off the profile on its next view
+  const t = spawnSync(process.execPath, ['scripts/grant.mjs', 'msr', 'title:limit-breaker', '--take'], { encoding: 'utf8' });
+  DB.sql.exec(t.stdout.split('\n(printed only')[0]);
+  ok((await profile('msr')).d.look.title === null && (await look(T)).d.look.title === '', 'taken back: off the profile, and its owner sees the same');
+}
+
+section('a looks table from before titles gets its column');
+{
+  const old = makeD1();
+  old.sql.exec(`CREATE TABLE looks (account TEXT PRIMARY KEY, banner TEXT, picture TEXT, decals TEXT NOT NULL DEFAULT '[]', updated INTEGER NOT NULL)`);
+  old.sql.prepare('INSERT INTO looks VALUES (?, ?, ?, ?, ?)').run('acct', 'ember', 'runner', '[]', 1);
+  const fresh = await import('../src/auth.js?before-titles');     // its own once-per-isolate flag
+  await fresh.ensureAuth(old);
+  const cols = old.sql.prepare('PRAGMA table_info(looks)').all().map(c => c.name);
+  ok(cols.includes('title'), 'the title column is added', cols);
+  const kept = old.sql.prepare('SELECT banner, title FROM looks').get();
+  ok(kept.banner === 'ember' && kept.title === null, 'and the look in it kept, wearing no title', kept);
+}
+
 section('a dev account owns nothing it has not earned, drawn or been given');
 {
   const D = await signUp('dev_one', pid(9));
@@ -249,7 +302,7 @@ section('the supporter flag: `npm run supporter`\'s own SQL opens the SUPPORTER 
   ok(JSON.stringify(perksOf('sup_one')) === '["skin:laurel"]', 'only the flag leaves the perks', perksOf('sup_one'));
   ok(sql(flagSql('sup_one', true)).changes === 0, 'taking it again changes nothing');
   P = await profile('sup_one');
-  ok(JSON.stringify(P.d.look) === JSON.stringify({ banner: 'world', picture: 'sigil', decals: [] }), 'off the profile on its next view, the defaults in their place', P.d.look);
+  ok(JSON.stringify(P.d.look) === JSON.stringify({ banner: 'world', picture: 'sigil', decals: [], title: null }), 'off the profile on its next view, the defaults in their place', P.d.look);
 
   sql(flagSql('dev_one'));
   ok(JSON.stringify(perksOf('dev_one')) === '["dev","supporter"]', 'a dev account flagged keeps dev', perksOf('dev_one'));

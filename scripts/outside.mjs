@@ -331,7 +331,7 @@ section('end to end: the real Worker and database, the game signing in through t
   const { putSql, giveSql } = await import('./lib/vault-sql.mjs');
   const worker = (await import('../src/index.js')).default;
   const DB = makeD1();
-  const env = { DB, ASSETS: { fetch: () => new Response('asset') } };
+  const env = { DB, ASSETS: { fetch: () => new Response('asset') }, BOARDS_OPEN: '1' }; // the boards' closure (src/season.js) is not what this is about
   const exec = sql => DB.sql.exec(sql);
   /* One browser: the game's fetch goes to the Worker, with a cookie jar that
      every page of it shares. `asked` keeps each path it asked for. */

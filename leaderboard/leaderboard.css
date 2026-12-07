@@ -239,6 +239,10 @@ a.acct.to:hover { background-color: rgba(103, 232, 249, .16); }
   line-height: 1.1; overflow-wrap: anywhere; text-shadow: 0 2px 14px rgba(0, 0, 0, .8);
   animation: lb-slide .6s .1s var(--out) backwards;
 }
+/* the profile's title (src/looks.js), under the name: drawn by art.js's title hook, by its id */
+.ptag { display: block; width: min(380px, 100%); height: 48px; margin: 2px 0 -4px -6px; cursor: help; animation: lb-fade .6s .18s backwards; }
+.ptag-art { display: block; width: 100%; height: 100%; }
+.ptag-tx { font: 700 18px var(--head); letter-spacing: .2em; color: var(--gold); font-style: italic; }
 .psub {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px;
   font: 500 11px var(--mono); letter-spacing: .08em; color: var(--dim); animation: lb-fade .6s .25s backwards;
@@ -562,6 +566,9 @@ html.lookopen { overflow: hidden; }
 .lookprev-avatar { width: 84px; height: 84px; display: block; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .55)); }
 .lookprev-name b { font: 700 22px var(--head); letter-spacing: .05em; color: var(--ink); text-shadow: 0 2px 12px rgba(0, 0, 0, .8); }
 .lookprev-name .pdecals { margin-top: 4px; }
+.lookprev-tag { display: block; width: 280px; max-width: 60vw; height: 36px; margin: 0 0 -2px -6px; }
+.lookprev-tag-art { display: block; width: 100%; height: 100%; }
+.lookprev-tag-tx { font: 700 14px var(--head); letter-spacing: .2em; color: var(--gold); font-style: italic; }
 .lookprev-name .pdecal { width: 32px; height: 32px; }
 .looktabs { flex: none; display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .looktabs button {
@@ -580,6 +587,7 @@ html.lookopen { overflow: hidden; }
 }
 .lookgrid.banner { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .lookgrid.decal { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.lookgrid.title { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .looknote { grid-column: 1 / -1; font: 600 10px var(--mono); letter-spacing: .12em; color: var(--dim); }
 .looktile {
   position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px;
@@ -593,6 +601,12 @@ html.lookopen { overflow: hidden; }
 .looktile.locked:hover { transform: none; border-color: var(--line); }
 .looktile-art { display: block; width: 100%; aspect-ratio: 1; border-radius: 8px; }
 .lookgrid.banner .looktile-art { aspect-ratio: 3 / 1; }
+.lookgrid.title .looktile-art { aspect-ratio: 4 / 1; background: rgba(2, 5, 12, .7); }
+/* a title's NONE: the same size as a title's art, and nothing in it */
+.looktile-none {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 1; border-radius: 8px;
+  border: 1px dashed var(--faint); font: 700 11px var(--mono); letter-spacing: .2em; color: var(--dim);
+}
 .lookgrid.decal .looktile { flex-direction: row; align-items: center; }
 .lookgrid.decal .looktile-art { width: 44px; flex: none; }
 .looktx { display: flex; flex-direction: column; min-width: 0; }
@@ -645,6 +659,8 @@ a.lookbtn { display: inline-block; text-decoration: none; }
 @keyframes lb-fade { from { opacity: 0; } }
 @media (max-width: 640px) {
   .pdecal { width: 34px; height: 34px; }
+  .ptag { height: 38px; }
+  .lookprev-tag { height: 28px; width: 220px; }
   .lookdlg { padding: 0; place-items: stretch; }
   .lookbox { max-height: 100vh; height: 100%; border-radius: 0; }
   .lookprev { height: 110px; }
@@ -653,7 +669,7 @@ a.lookbtn { display: inline-block; text-decoration: none; }
   .looktabs { padding: 0 4px; }
   .looktabs button { flex: 1; padding: 10px 6px 12px; letter-spacing: .08em; }
   .lookgrid { padding: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lookgrid.banner, .lookgrid.decal { grid-template-columns: 1fr; }
+  .lookgrid.banner, .lookgrid.decal, .lookgrid.title { grid-template-columns: 1fr; }
   .lookpat { padding: 10px 12px; }
   .lbtoast { bottom: 12px; }
 }
@@ -661,3 +677,6 @@ a.lookbtn { display: inline-block; text-decoration: none; }
   .lookdlg, .lookbox, .lbtoast { animation: none; }
   .looktile, .pedit { transition: none; }
 }
+
+/* The boards closed (src/season.js, BOARDS_CLOSED): the line under the title says so, in gold. */
+.cal.shut { color: var(--gold); }

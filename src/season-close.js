@@ -24,7 +24,7 @@
    swap re-reads and finds the work already done.
    ========================================================================= */
 import { getStore } from './store.js';
-import { STORE, META, ensureSeason } from './season.js';
+import { STORE, META, ensureSeason, boardsClosed, heldSeason } from './season.js';
 
 /* The schedule itself is in wrangler.jsonc: "5 0 * * *", 00:05 UTC every
    day. Five past rather than on the hour: seasons are keyed on a UTC date,
@@ -32,6 +32,13 @@ import { STORE, META, ensureSeason } from './season.js';
    boundary it is there to cross. */
 export default async (env) => {
   const store = getStore(env, STORE);
+
+  // the boards are closed (season.js, BOARDS_CLOSED): the season is held, nothing filed
+  if (boardsClosed(env)) {
+    const held = await heldSeason(store);
+    console.log('boards closed: season ' + held + ' held');
+    return { ok: true, season: held, closed: false, held: true };
+  }
 
   // what the store thought before, purely so the log says whether it acted
   const was = await store.get(META, { type: 'json' }).catch(() => null);

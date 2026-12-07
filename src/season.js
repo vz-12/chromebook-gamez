@@ -30,6 +30,31 @@ export const backoff = attempt =>
    that turns over during the one week of the year everybody is playing is a
    board that throws away its best month. */
 export const SEASON_DAY = 6;
+
+/* THE BOARDS ARE CLOSED (7 Dec 2026). A run of 4,173,973,309 was flown, by
+   MSR (photographed; the Worker never saw it: a score is capped at 1e9),
+   fifty-five times the all-time record. The user: "this calls for a rework
+   of progression and scoring ... close off the leaderboard for now".
+
+   While this is set:
+     · /api/leaderboard files no run on any board, season, all-time or
+       daily: a run is answered 423 { closed }
+     · the boards are not shown: /api/leaderboard answers { closed, top: [] },
+       /api/boards a board with no rows, a placement with no boards, and a
+       profile with no placements on them (boards.js)
+     · the season does not turn over: the pointer holds where it is and no
+       season is filed, so no podium is paid from a board nobody could play
+     · everything else goes on: awards, the vigil, the archive of finished
+       seasons, the PvP ladder, profiles and their looks
+   Nothing is deleted. Set it to null to open the boards again, and decide
+   then what the held season is worth: the first request after that walks
+   the calendar forward, filing the held season from its board as it stands.
+   BOARDS_OPEN in the environment opens them whatever this says (the tests;
+   `npm run dev -- --var BOARDS_OPEN:1`). */
+export const BOARDS_CLOSED = { since: '2026-12-07', why: 'Scoring and progression are being reworked.' };
+export const boardsClosed = env => !!BOARDS_CLOSED && !(env && env.BOARDS_OPEN);
+// what a closed board tells the page asking: since when and why
+export const closedNote = () => ({ since: BOARDS_CLOSED.since, why: BOARDS_CLOSED.why });
 export const META = 'meta';            // { current: '<season>' }
 export const ARCHIVE = 'seasons';      // { list: { '<season>': { top3, closedAt } } }
 export const seasonKey = id => 'season:' + id;
@@ -70,6 +95,13 @@ export async function closeSeason(store, id) {
       .catch(() => ({ modified: false }));
     if (wrote && wrote.modified) return;
   }
+}
+
+/* The season while the boards are closed (BOARDS_CLOSED): the pointer as it
+   stands, with nothing closed, filed or moved. */
+export async function heldSeason(store) {
+  const res = await store.get(META, { type: 'json' }).catch(() => null);
+  return res && isSeason(res.current) ? res.current : seasonOf();
 }
 
 /* The rollover. Lazy as a backstop: the Worker only runs while a request or

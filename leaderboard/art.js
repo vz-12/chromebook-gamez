@@ -33,7 +33,9 @@
                                     board: 'season'|'all'|'day', rank, of }
                                     (rank 0 = not placed there)       card size
      empty(g, w, h, t, kind)        above the board's message. kind =
-                                    'loading' | 'empty' | 'error' | 'pvp'   160 × 90
+                                    'loading' | 'empty' | 'error' | 'pvp' |
+                                    'closed' (the boards closed: src/season.js,
+                                    BOARDS_CLOSED)                     160 × 90
      league(g, w, h, t, id)         a league's crest: the PVP tab's strip, the
                                     ladder's rows, a profile. id = 'bronze' |
                                     'silver' | 'gold' | 'platinum' | 'void'
@@ -74,6 +76,16 @@
                                     id (the catalog's, src/looks.js), n (its
                                     name), i (its place in the row, from 0) }
                                                    40 × 40 (34 on a phone)
+     title(g, w, h, t, ti)          the profile's title, under the name, and
+                                    in CUSTOMIZE. ti = { id (the catalog's,
+                                    src/looks.js), n (its name), why, align:
+                                    'left' under the name | 'center' in a
+                                    tile }. Drawn by its id (THE TITLES);
+                                    LIMIT BREAKER is the first. Leave room on
+                                    the right: the words may throw things
+                                    there                up to 380 × 48 under
+                                    the name (38 high on a phone); a tile's
+                                    width × a quarter of it in CUSTOMIZE
      matchRow(g, w, h, t, m)        behind each recent match. m = { won: true
                                     | false | null (no contest), verdict:
                                     'played' | 'forfeit' | 'void', queue:
@@ -1398,6 +1410,273 @@
     supporter: { M: PATRON, glyph: 'heart' }
   };
 
+  /* ------------------------------- THE TITLES -------------------------------
+     A title (src/looks.js) is words under the profile's name, drawn by its
+     id; one this file does not know is gold words with a glint. Leaning
+     forward, spaced wide, in the page's Chakra Petch. */
+  const TITLE_SKEW = 0.2;
+  // the words fitted to the canvas: their size, where they start, how wide they run
+  const titleFit = (g, w, h, text, o) => {
+    const font = s => "700 " + s.toFixed(2) + "px 'Chakra Petch', sans-serif";
+    const set = s => { g.font = font(s); if ('letterSpacing' in g) g.letterSpacing = (s * 0.16).toFixed(2) + 'px'; };
+    let fs = Math.min(h * (o.k || 0.56), 30);
+    set(fs);
+    let tw = g.measureText(text).width;
+    const room = w - o.left - o.right;
+    if (tw > room) { fs *= room / tw; set(fs); tw = g.measureText(text).width; }
+    const x0 = o.align === 'center' ? o.left + (room - tw) / 2 : o.left;
+    return { fs, tw, x0, x1: x0 + tw - fs * 0.16, font: font(fs), sp: (fs * 0.16).toFixed(2) + 'px' };
+  };
+  // lean the words forward about the line y
+  const lean = (g, y) => g.transform(1, 0, -TITLE_SKEW, 1, TITLE_SKEW * y, 0);
+
+  // an offscreen canvas per context, at the screen's scale: a layer composited apart from the rest
+  const OFF = new WeakMap();
+  const offOf = (g, w, h) => {
+    const m = g.getTransform(), s = Math.hypot(m.a, m.b) || 1;
+    let o = OFF.get(g);
+    if (!o) OFF.set(g, o = { cv: document.createElement('canvas'), x: null });
+    const bw = Math.max(1, Math.ceil(w * s)), bh = Math.max(1, Math.ceil(h * s));
+    if (o.cv.width !== bw || o.cv.height !== bh) { o.cv.width = bw; o.cv.height = bh; o.x = null; }
+    const x = o.x || (o.x = o.cv.getContext('2d'));
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    x.clearRect(0, 0, bw, bh);
+    x.setTransform(s, 0, 0, s, 0, 0);
+    return { cv: o.cv, x, s };
+  };
+
+  // a bolt of lightning from (x0, y0) to (x1, y1), forked by rnd, in col, a its strength
+  const bolt = (g, x0, y0, x1, y1, rnd, col, a) => {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = 8;
+    const pts = [[x0, y0]];
+    for (let i = 1; i < n; i++) {
+      const u = i / n, off = (rnd() - 0.5) * len * 0.3 * Math.sin(u * Math.PI);
+      pts.push([x0 + dx * u + nx * off, y0 + dy * u + ny * off]);
+    }
+    pts.push([x1, y1]);
+    const fork = pts[3 + Math.floor(rnd() * 3)];
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.shadowColor = css(col); g.shadowBlur = 10;
+    for (const [lw, al, c] of [[4.5, 0.3 * a, col], [1.3, 0.95 * a, [255, 255, 255]]]) {
+      g.strokeStyle = css(c, al); g.lineWidth = lw;
+      g.beginPath();
+      pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+      g.moveTo(fork[0], fork[1]);
+      g.lineTo(fork[0] + (rnd() - 0.3) * len * 0.25, fork[1] - rnd() * len * 0.2);
+      g.stroke();
+    }
+    g.restore();
+  };
+
+  // what the words are drawn in when nothing else is said: gold, a glint now and then
+  const titlePlain = (g, w, h, t, ti) => {
+    const text = String(ti.n || '').toUpperCase();
+    if (!text) return;
+    const age = life(g, t, ti.id), M = METAL.gold;
+    const f = titleFit(g, w, h, text, { align: ti.align, left: 8, right: 8 });
+    const cy = h / 2;
+    g.globalAlpha = clamp01(age / 0.4);
+    g.textBaseline = 'middle'; g.textAlign = 'left';
+    lean(g, cy);
+    const ink = g.createLinearGradient(0, cy - f.fs / 2, 0, cy + f.fs / 2);
+    ink.addColorStop(0, css(M.hi)); ink.addColorStop(0.55, css(M.mid)); ink.addColorStop(1, css(M.lo));
+    g.shadowColor = css(M.mid, 0.55); g.shadowBlur = 8;
+    g.fillStyle = ink;
+    g.fillText(text, f.x0, cy);
+  };
+
+  /* LIMIT BREAKER: MSR's, for a run of 4,173,973,309 (7 Dec 2026), past the
+     1e9 the boards could take and fifty-five times the record. The words
+     slam in through every colour, split cyan and pink, and glitch now and
+     then; under them runs the limit, a bar white-hot to where they broke it,
+     snapped there, its end kicked away and sparks and shards streaming off
+     the break for ever; lightning jumps from the break back over the words,
+     and a shine crosses them. Still, it is the settled frame: no bolt, no
+     glitch, the sparks where they hang. */
+  const LB_HUES = ['#67e8f9', '#a78bfa', '#f472b6', '#fde68a', '#ffffff'].map(rgb);
+  const holo = u => {
+    u = (((u % 1) + 1) % 1) * LB_HUES.length;
+    const i = Math.floor(u);
+    return lerp(LB_HUES[i], LB_HUES[(i + 1) % LB_HUES.length], u - i);
+  };
+  // the sparks: each its angle out of the break, speed, life, size, colour and kind
+  const SPARKS = (() => {
+    const r = seeded(4173973), out = [];
+    for (let i = 0; i < 26; i++)
+      out.push({ a: -1.35 + r() * 1.55, v: 0.55 + r() * 0.95, life: 0.55 + r() * 0.85, off: r() * 10,
+                 s: 0.7 + r() * 1.5, hue: r(), shard: r() < 0.35, spin: (r() - 0.5) * 14 });
+    return out;
+  })();
+  const limitBreaker = (g, w, h, t, ti) => {
+    const text = String(ti.n || 'LIMIT BREAKER').toUpperCase();
+    const L = offOf(g, w, h);                        // before any transform of the hook's own
+    const age = life(g, t, ti.id);
+    const center = ti.align === 'center';
+    const f = titleFit(g, w, h, text, { align: ti.align, left: center ? 14 : 8, right: center ? 30 : 46, k: 0.58 });
+    const cy = h * 0.46, x0 = f.x0, x1 = f.x1, u = f.fs / 22;   // u: the art's unit, 1 at 22 px words
+    const by = Math.min(h - 3, cy + f.fs * 0.66);   // the limit, under the words
+    const bx = x1 + f.fs * 0.28;                    // where they broke it
+    const on = clamp01(age / 0.18), slam = outBack(age / 0.5);
+    const pulse = STILL ? 0.5 : 0.5 + 0.5 * Math.sin(t * 2.4);
+    const hueT = t * 0.11;
+    // a glitch every 3.1 s, a quarter of a second long
+    const gp = STILL ? 1 : ((t + 0.4) % 3.1) / 0.26, glitch = gp < 1 ? Math.sin(gp * Math.PI) : 0;
+
+    // the aura: soft light along the words, every colour in turn
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (let j = 0; j < 6; j++) {
+      const k = j / 5;
+      glow(g, x0 + (x1 - x0) * k, cy, f.fs * (1.05 + 0.18 * pulse), holo(k * 0.6 + hueT), 0.12 * on);
+    }
+    g.restore();
+
+    // the limit: a bar under the words, hot to where it broke
+    g.save();
+    g.lineCap = 'round';
+    const grow = outQuint(age / 0.45), start = Math.max(2, x0 - 10 * u);
+    const bar = g.createLinearGradient(start, 0, bx, 0);
+    bar.addColorStop(0, css(holo(hueT), 0));
+    bar.addColorStop(0.3, css(holo(hueT + 0.15), 0.75));
+    bar.addColorStop(1, 'rgba(255,255,255,0.98)');
+    g.strokeStyle = bar; g.lineWidth = 2 * u;
+    g.shadowColor = css(holo(hueT + 0.4)); g.shadowBlur = 8;
+    g.beginPath(); g.moveTo(start, by); g.lineTo(start + (bx - start) * grow, by); g.stroke();
+    // the ticks it was measured by, up to the end that gave
+    g.lineWidth = 1; g.shadowBlur = 0;
+    for (let i = 1; i <= 4; i++) {
+      const tx = start + (bx - start) * i / 5;
+      if (tx > start + (bx - start) * grow) break;
+      g.strokeStyle = 'rgba(255,255,255,' + (0.12 + i * 0.08) + ')';
+      g.beginPath(); g.moveTo(tx, by - 3 * u); g.lineTo(tx, by + 3 * u); g.stroke();
+    }
+    if (age > 0.3) {
+      // the snapped end, jagged, and the piece broken off it, kicked up and away
+      const k = outQuint((age - 0.3) / 0.6), wob = STILL ? 0 : Math.sin(t * 6.5);
+      g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 1.5 * u;
+      g.shadowColor = '#f472b6'; g.shadowBlur = 6;
+      g.beginPath();
+      g.moveTo(bx - 1, by); g.lineTo(bx + 3 * u, by - 3.5 * u); g.lineTo(bx + 1 * u, by + 0.5 * u); g.lineTo(bx + 4 * u, by + 3 * u);
+      g.stroke();
+      g.save();
+      g.translate(bx + (8 + 12 * k) * u, by - (2 + 9 * k) * u + wob * 0.8);
+      g.rotate(-0.6 * k + wob * 0.06);
+      const stub = g.createLinearGradient(0, 0, 20 * u, 0);
+      stub.addColorStop(0, 'rgba(255,255,255,0.95)'); stub.addColorStop(1, css(holo(hueT + 0.5), 0.1));
+      g.strokeStyle = stub; g.lineWidth = 2 * u;
+      g.beginPath(); g.moveTo(-2 * u, 2 * u); g.lineTo(1.5 * u, -1.5 * u); g.lineTo(20 * u, 0); g.stroke();
+      g.restore();
+    }
+    g.restore();
+    // the break itself, white-hot
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    glow(g, bx, by, (9 + 5 * pulse) * u, [255, 255, 255], 0.5 * on);
+    glow(g, bx, by, (20 + 6 * pulse) * u, holo(hueT + 0.6), 0.22 * on);
+    // the first moment: a ring out of the break
+    if (age < 0.8) {
+      const k = outQuint(age / 0.8);
+      g.strokeStyle = 'rgba(255,255,255,' + (0.8 * (1 - k)) + ')'; g.lineWidth = 2 * (1 - k) + 0.5;
+      g.beginPath(); g.ellipse(bx, by, (4 + 70 * k) * u, (2 + 26 * k) * u, 0, 0, TAU); g.stroke();
+    }
+    // sparks and shards out of the break, for ever (gravity takes them down again)
+    for (const p of SPARKS) {
+      const ph = ((((t * 0.85 + p.off) % p.life) + p.life) % p.life) / p.life;
+      const dt = ph * p.life, sp = p.v * 62 * u;
+      const vx = Math.cos(p.a) * sp, vy = Math.sin(p.a) * sp;
+      const sx = bx + vx * dt, sy = by + vy * dt + 0.5 * 70 * u * dt * dt;
+      const al = Math.pow(1 - ph, 1.4) * on * (age < 0.3 ? 0 : 1);
+      if (al <= 0.01) continue;
+      const c = holo(p.hue + hueT);
+      if (p.shard) {
+        g.save();
+        g.translate(sx, sy); g.rotate(p.spin * dt + p.a);
+        g.fillStyle = css(c, al);
+        g.beginPath(); g.moveTo(-2.6 * p.s * u, -1.3 * p.s * u); g.lineTo(2.8 * p.s * u, 0); g.lineTo(-1.6 * p.s * u, 1.8 * p.s * u); g.closePath();
+        g.fill();
+        g.restore();
+      } else {
+        const tail = 0.045;
+        g.strokeStyle = css(lerp(c, [255, 255, 255], 0.5), al);
+        g.lineWidth = p.s * 0.9 * u; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx - vx * tail, sy - (vy + 70 * u * dt) * tail); g.stroke();
+      }
+    }
+    g.restore();
+
+    // the words: slammed in, split in two ghosts, built apart so the shine stays on them
+    g.save();
+    const mid = (x0 + x1) / 2, sc = 1 + (1 - slam) * 0.45;
+    g.translate(mid, cy); g.scale(sc, sc); g.translate(-mid, -cy);
+    g.globalAlpha = on;
+    g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.font = f.font; if ('letterSpacing' in g) g.letterSpacing = f.sp;
+    const split = (1.1 + glitch * 5 + (STILL ? 0 : 0.5 * Math.sin(t * 3.3))) * u;
+    g.save();
+    lean(g, cy);
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = 'rgba(103,232,249,0.6)'; g.fillText(text, x0 - split, cy + glitch * 1.5 * u);
+    g.fillStyle = 'rgba(244,114,182,0.6)'; g.fillText(text, x0 + split, cy - glitch * 1.5 * u);
+    g.restore();
+
+    const x = L.x;
+    x.textBaseline = 'middle'; x.textAlign = 'left';
+    x.font = f.font; if ('letterSpacing' in x) x.letterSpacing = f.sp;
+    x.save();
+    lean(x, cy);
+    const ink = x.createLinearGradient(x0 - f.fs, 0, x1 + f.fs, 0);
+    for (let j = 0; j <= 8; j++) ink.addColorStop(j / 8, css(holo(j / 8 * 1.1 - t * 0.22)));
+    x.fillStyle = ink;
+    x.fillText(text, x0, cy);
+    x.restore();
+    x.globalCompositeOperation = 'source-atop';
+    // lit from above: a white core along the top of the letters, shade at their feet
+    const top = x.createLinearGradient(0, cy - f.fs * 0.5, 0, cy + f.fs * 0.5);
+    top.addColorStop(0, 'rgba(255,255,255,0.7)'); top.addColorStop(0.45, 'rgba(255,255,255,0.05)'); top.addColorStop(1, 'rgba(10,4,30,0.3)');
+    x.fillStyle = top; x.fillRect(0, 0, w, h);
+    // the shine, every 2.6 s
+    if (!STILL) {
+      const v = ((((age - 0.6) % 2.6) + 2.6) % 2.6) / 0.7;
+      if (v < 1 && age > 0.6) {
+        const sx = x0 - f.fs + (x1 - x0 + f.fs * 2) * (v * v * (3 - 2 * v));
+        const band = x.createLinearGradient(sx - f.fs * 0.7, 0, sx + f.fs * 0.7, 0);
+        band.addColorStop(0, 'rgba(255,255,255,0)'); band.addColorStop(0.5, 'rgba(255,255,255,0.95)'); band.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = band; x.fillRect(0, 0, w, h);
+      }
+    }
+    x.globalCompositeOperation = 'source-over';
+    // onto the page, leaned already, with a glow
+    g.shadowColor = css(holo(hueT + 0.3), 0.9); g.shadowBlur = (9 + 7 * pulse) * u;
+    if (glitch > 0.15) {
+      // in a glitch, in three slices, knocked sideways
+      const t0 = cy - f.fs * 0.75, band = f.fs * 1.5, cuts = [0, 0.36, 0.64, 1];
+      for (let i = 0; i < 3; i++) {
+        const y0 = t0 + band * cuts[i], y1 = t0 + band * cuts[i + 1];
+        const dx = (i === 1 ? 1 : -0.6) * glitch * 6 * u * Math.sin(t * 40 + i * 2);
+        g.drawImage(L.cv, 0, y0 * L.s, L.cv.width, (y1 - y0) * L.s, dx, y0, w, y1 - y0);
+      }
+    } else g.drawImage(L.cv, 0, 0, w, h);
+    g.shadowBlur = 0;
+    lean(g, cy);
+    g.lineWidth = 0.6; g.strokeStyle = 'rgba(255,255,255,0.4)';
+    g.strokeText(text, x0, cy);
+    g.restore();                                     // the slam, and the lean with it
+
+    // lightning: now and then a bolt jumps from the break back over the words
+    if (!STILL && age > 0.9) {
+      const per = 1.7, k = Math.floor(t / per), ph = (t % per) / per;
+      if (ph < 0.11) {
+        const rnd = seeded(1000 + k * 7919);
+        const tx = x0 + (x1 - x0) * (0.1 + 0.65 * rnd()), ty = cy - f.fs * (0.35 + 0.3 * rnd());
+        bolt(g, bx, by, tx, ty, rnd, holo(hueT + rnd()), 1 - ph / 0.11);
+      }
+    }
+  };
+  const TITLE = { 'limit-breaker': limitBreaker };
+
   window.LB_ART = {
 
     /* The page's colours, fonts and corner radius. Each key is a CSS variable
@@ -1735,6 +2014,51 @@
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillStyle = '#05060a';
         g.fillText('VS', 0, 1);
+        g.restore();
+      } else if (kind === 'closed') {
+        // the boards closed (src/season.js): a score's gauge run clean off its
+        // end and cracked there, and a padlock dropped on it
+        const age = life(g, t, 'closed'), k = outQuint(age / 0.9);
+        const L = 58, bx = x - L, bw = L * 2, by = y + 12;
+        rrect(g, bx, by - 3.5, bw, 7, 3.5);
+        g.fillStyle = 'rgba(148,163,184,0.12)'; g.fill();
+        g.strokeStyle = 'rgba(148,163,184,0.35)'; g.lineWidth = 1; g.stroke();
+        const fill = g.createLinearGradient(bx, 0, bx + bw, 0);
+        fill.addColorStop(0, '#67e8f9'); fill.addColorStop(0.7, '#a78bfa'); fill.addColorStop(1, '#f472b6');
+        rrect(g, bx, by - 3.5, bw * k, 7, 3.5);
+        g.fillStyle = fill; g.fill();
+        // and past the end: the overflow, splintering off in shards
+        const over = clamp01((age - 0.7) / 0.5);
+        if (over > 0) {
+          const ex = bx + bw;
+          g.strokeStyle = rgba('#f472b6', 0.85 * over); g.lineWidth = 1.4;
+          g.beginPath(); g.moveTo(ex - 4, by - 6); g.lineTo(ex + 1, by - 1); g.lineTo(ex - 3, by + 2); g.lineTo(ex + 2, by + 7); g.stroke();
+          for (let i = 0; i < 5; i++) {
+            const a = -0.9 + i * 0.45, d = 6 + over * (10 + i * 3) + (STILL ? 0 : Math.sin(t * 2 + i) * 1.5);
+            g.save();
+            g.translate(ex + Math.cos(a) * d, by + Math.sin(a) * d);
+            g.rotate(a + t * (STILL ? 0 : 0.8));
+            g.fillStyle = rgba(i % 2 ? '#f472b6' : '#a78bfa', 0.8 * over);
+            g.beginPath(); g.moveTo(-2.5, -1.5); g.lineTo(2.5, 0); g.lineTo(-1.5, 2); g.closePath(); g.fill();
+            g.restore();
+          }
+        }
+        // the lock, dropping onto the gauge
+        const drop = outBack(clamp01((age - 0.35) / 0.6));
+        g.save();
+        g.translate(x, y - 34 * (1 - drop) - 2);
+        g.globalAlpha = clamp01((age - 0.35) / 0.25);
+        glow(g, 0, -2, 26, METAL.gold.mid, 0.22);
+        g.lineWidth = 3.2; g.strokeStyle = css(METAL.gold.lo);
+        g.beginPath(); g.arc(0, -6, 6.5, Math.PI, 0); g.stroke();
+        rrect(g, -10, -6, 20, 15, 3.5);
+        const body = g.createLinearGradient(0, -6, 0, 9);
+        body.addColorStop(0, css(METAL.gold.hi)); body.addColorStop(0.5, css(METAL.gold.mid)); body.addColorStop(1, css(METAL.gold.lo));
+        g.fillStyle = body; g.fill();
+        g.fillStyle = '#1c1203';
+        g.beginPath(); g.arc(0, 0, 2.2, 0, TAU); g.fill();
+        g.fillRect(-0.9, 0, 1.8, 4.5);
+        glint(g, age, 4.5, () => rrect(g, -10, -6, 20, 15, 3.5), -10, 10, -6, 9, 0.6);
         g.restore();
       } else {
         // 'empty': one ship drifting through triangles, nobody else out here
@@ -2121,6 +2445,14 @@
       (GLYPH[D.glyph] || GLYPH.star)(g, t, M);
       g.restore();
       glint(g, age + i * 0.6, 5, () => roundPath(g, out, 2.6), -17, 17, -17, 17, 0.45);
+    },
+
+    /* A title (src/looks.js): the words under the profile's name, and each
+       title's tile and the preview in CUSTOMIZE. Drawn by its id (TITLE,
+       THE TITLES above); one this file does not know is gold words. */
+    title(g, w, h, t, ti) {
+      const d = ti || {};
+      (Object.prototype.hasOwnProperty.call(TITLE, d.id) ? TITLE[d.id] : titlePlain)(g, w, h, t, d);
     },
 
     /* Behind each recent match, after osu!'s score rows: a plate on the left
