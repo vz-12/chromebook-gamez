@@ -29,6 +29,16 @@
 
    QUEST_ANYTIME (or SNOW_ANYTIME) in the environment opens every quest of a
    set at once, for a local test.
+
+   THE WEEKLY QUESTS are the ordinary game's (the user, 7 Dec 2026: "weekly
+   quests that can earn year 1 og packs", in a second tab of CAREER's
+   QUESTS). Three a week, a week from Monday 00:00 UTC, each paying a YEAR 1
+   OG PACK: one of flying (A), one of a count (B), one feat in a single run
+   (C), turning through WEEKLY_POOL so the weeks differ. A week is a set of
+   its own, 'week:<its Monday>', so its quests pay again the next week (the
+   reason names the week). The game files every ordinary run, DAILY RUN and
+   BOSS RUSH to /api/quests (src/weekly.js); THE FIRST SNOW's runs count
+   for its own quests, never these.
    ========================================================================= */
 import { givePack } from './packs.js';
 import { pay, isPid } from './wallet.js';
@@ -76,6 +86,68 @@ export const QUEST_SETS = {
   ]
 };
 
+/* THE WEEKLY QUESTS: what an ordinary run (mode 'run', solo or co-op), a
+   DAILY RUN ('daily') or a BOSS RUSH ('rush') reports, and how much of each
+   it counts. A report is the run as filed (src/weekly.js checks it): mode,
+   time, score, wave, kills, and for a rush, the bosses it put down. A rush's
+   waves are its bosses, so the wave counts are the ordinary game's and the
+   daily's only. */
+const GAME = r => r.mode === 'run' || r.mode === 'daily';
+export const WEEKLY_METRICS = {
+  runs:    r => (r.time >= 60 ? 1 : 0),                                    // a run of a minute or more, any kind
+  daily:   r => (r.mode === 'daily' && r.time >= 60 ? 1 : 0),              // a DAILY RUN of a minute or more
+  rush:    r => (r.mode === 'rush' ? r.down : 0),                          // BOSS RUSH: bosses put down
+  minutes: r => Math.floor(r.time / 60),                                   // minutes flown
+  kills:   r => r.kills,
+  waves:   r => (GAME(r) ? Math.max(0, r.wave - 1) : 0),                    // waves cleared
+  keepers: r => (GAME(r) ? Math.floor(Math.max(0, r.wave - 1) / 5) : 0),    // a sector's boss: every fifth wave, beaten
+  deep:    r => (GAME(r) && r.wave >= 15 ? 1 : 0),                          // a run to wave 15
+  long:    r => (r.time >= 900 ? 1 : 0),                                   // a run of fifteen minutes
+  gauntlet: r => (r.mode === 'rush' && r.down >= 4 ? 1 : 0)                 // four bosses in one BOSS RUSH
+};
+/* An ordinary run, as the targets assume it: about seven minutes, to wave
+   ten, some 250 bodies (scripts/quests.mjs holds each A and B quest to four
+   to seven of them, the C quests to one good run). */
+const OG = { pack: 'og-y1' };
+export const WEEKLY_POOL = [
+  [ // A: flying
+    { id: 'warm-up',      n: 'WARM-UP',          d: 'Fly 5 runs of a minute or more: any run, the DAILY RUN, BOSS RUSH.', m: 'runs',    target: 5 },
+    { id: 'every-day',    n: 'EVERY DAY',        d: 'Fly the DAILY RUN 4 times, a minute or more each.',                 m: 'daily',   target: 4 },
+    { id: 'in-order',     n: 'IN ORDER',         d: 'Put down 8 bosses in BOSS RUSH.',                                   m: 'rush',    target: 8 }
+  ],
+  [ // B: a count, across the week
+    { id: 'body-count',   n: 'BODY COUNT',       d: 'Destroy 1,250 enemies.',                                            m: 'kills',   target: 1250 },
+    { id: 'wave-rider',   n: 'WAVE RIDER',       d: 'Clear 45 waves.',                                                   m: 'waves',   target: 45 },
+    { id: 'keepers-down', n: 'KEEPERS DOWN',     d: 'Beat 5 sector bosses (every fifth wave).',                          m: 'keepers', target: 5 },
+    { id: 'flight-hours', n: 'FLIGHT HOURS',     d: 'Fly for 35 minutes.',                                               m: 'minutes', target: 35 }
+  ],
+  [ // C: one good run
+    { id: 'deep-water',   n: 'DEEP WATER',       d: 'Reach wave 15 in a single run.',                                    m: 'deep',    target: 1 },
+    { id: 'the-long-one', n: 'THE LONG ONE',     d: 'Stay alive for 15 minutes in a single run.',                        m: 'long',    target: 1 },
+    { id: 'the-gauntlet', n: 'THE GAUNTLET',     d: 'Put down 4 bosses in a single BOSS RUSH.',                          m: 'gauntlet', target: 1 }
+  ]
+];
+export const WEEK_ONE = '2026-12-07';   // the first week's Monday: the turning counts from it
+const DAY = 864e5;
+const dayOf = t => new Date(t).toISOString().slice(0, 10);
+/* The Monday (UTC) of the week `today` is in, and the Monday after it. */
+export const weekOf = today => { const t = Date.parse(today + 'T00:00:00Z'); return dayOf(t - ((new Date(t).getUTCDay() + 6) % 7) * DAY); };
+export const weekEnds = monday => dayOf(Date.parse(monday + 'T00:00:00Z') + 7 * DAY);
+export const weekSet = monday => 'week:' + monday;
+const isWeekSet = set => typeof set === 'string' && /^week:\d{4}-\d{2}-\d{2}$/.test(set);
+/* A week's three: one from each part of the pool, each part turning at its
+   own pace (three, four and three long: the same three come round every
+   twelve weeks). The first week: WARM-UP, BODY COUNT, DEEP WATER. */
+export function weeklyQuests(monday) {
+  const w = Math.round((Date.parse(monday + 'T00:00:00Z') - Date.parse(WEEK_ONE + 'T00:00:00Z')) / (7 * DAY));
+  return WEEKLY_POOL.map(part => {
+    const q = part[((w % part.length) + part.length) % part.length];
+    return Object.assign({}, q, { opens: monday, pay: OG });
+  });
+}
+const listOf = set => QUEST_SETS[set] || (isWeekSet(set) ? weeklyQuests(set.slice(5)) : []);
+const metricsOf = set => (isWeekSet(set) ? WEEKLY_METRICS : QUEST_METRICS);
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS quest_progress (
      qset  TEXT NOT NULL, pid TEXT NOT NULL, quest TEXT NOT NULL,
@@ -83,7 +155,11 @@ const SCHEMA = [
      PRIMARY KEY (qset, pid, quest))`,
   `CREATE TABLE IF NOT EXISTS quest_log (
      qset  TEXT NOT NULL, pid TEXT NOT NULL, at INTEGER NOT NULL,
-     run   TEXT NOT NULL)                     -- the run as reported, JSON: what tuning reads`
+     run   TEXT NOT NULL)                     -- the run as reported, JSON: what tuning reads`,
+  // the weekly quests' runs, by the game's own id for each: a run sent twice (a retry) counts once
+  `CREATE TABLE IF NOT EXISTS quest_runs (
+     pid   TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL,
+     PRIMARY KEY (pid, rid))`
 ];
 let ready = null;
 export function ensureQuests(db) {
@@ -104,7 +180,7 @@ async function sums(db, set, pids) {
 
 /* A set's quests as these pids stand: each one's progress, and whether it is open and done. */
 export async function questView(db, set, pids, today) {
-  const list = QUEST_SETS[set] || [];
+  const list = listOf(set);
   await ensureQuests(db);
   const have = await sums(db, set, pids);
   return list.map(q => ({ id: q.id, n: q.n, d: q.d, target: q.target, opens: q.opens, open: isOpen(q, today),
@@ -115,7 +191,7 @@ export async function questView(db, set, pids, today) {
    `pids` are the account's (the pid filing first). Returns the quests as they
    now stand, and the ones this run finished. */
 export async function questTurnIn(db, set, pid, pids, run, today) {
-  const list = QUEST_SETS[set] || [];
+  const list = listOf(set), M = metricsOf(set);
   if (!list.length || !isPid(pid)) return { quests: [], done: [] };
   await ensureQuests(db);
   const all = [...new Set([pid, ...pids.filter(isPid)])];
@@ -124,7 +200,7 @@ export async function questTurnIn(db, set, pid, pids, run, today) {
   const add = {};
   for (const q of list) {
     if (!isOpen(q, today) || (before[q.id] || 0) >= q.target) continue;
-    const n = Math.max(0, Math.floor(QUEST_METRICS[q.m](run) || 0));
+    const n = Math.max(0, Math.floor(M[q.m](run) || 0));
     if (!n) continue;
     add[q.id] = n;
     stmts.push(db.prepare(`INSERT INTO quest_progress (qset, pid, quest, n) VALUES (?1, ?2, ?3, ?4)
@@ -148,8 +224,9 @@ export async function questAverages(db, set) {
   await ensureQuests(db);
   const rows = ((await db.prepare('SELECT run FROM quest_log WHERE qset = ?1').bind(set).all()).results) || [];
   const runs = rows.map(r => { try { return JSON.parse(r.run); } catch (e) { return null; } }).filter(Boolean);
-  return (QUEST_SETS[set] || []).map(q => {
-    const per = runs.length ? runs.reduce((a, r) => a + (QUEST_METRICS[q.m](r) || 0), 0) / runs.length : 0;
+  const M = metricsOf(set);
+  return listOf(set).map(q => {
+    const per = runs.length ? runs.reduce((a, r) => a + (M[q.m](r) || 0), 0) / runs.length : 0;
     return { id: q.id, target: q.target, perRun: Math.round(per * 100) / 100, runs: per ? Math.round(q.target / per * 10) / 10 : null };
   });
 }

@@ -14,10 +14,19 @@
                        whose devices filled one bar together
      tuning            every run is logged, and questAverages says how many
                        runs each quest really takes
+   And THE WEEKLY QUESTS (src/weekly.js, /api/quests):
+     the week          three a week from Monday, one of each part, turning;
+                       the counts four to seven ordinary runs, the feats one
+     counting          an ordinary run, the DAILY RUN and BOSS RUSH each count
+                       what they did; a run sent twice counts once
+     refused           a run no time could hold, a bad mode, a missing id
+     paying            a YEAR 1 OG PACK, once a week across an account, and
+                       again the next week
    ========================================================================= */
 import { makeD1 } from './lib/d1-sqlite.mjs';
 import { SNOW } from '../src/snow.js';
-import { QUEST_SETS, QUEST_METRICS, TWELVE, questAverages } from '../src/quests.js';
+import { QUEST_SETS, QUEST_METRICS, TWELVE, questAverages,
+         WEEKLY_POOL, WEEKLY_METRICS, WEEK_ONE, weekOf, weekEnds, weekSet, weeklyQuests, questTurnIn } from '../src/quests.js';
 
 process.env.SNOW_ANYTIME = '';
 process.env.QUEST_ANYTIME = '';
@@ -147,6 +156,95 @@ section('tuning');
   const av = await questAverages(DB, ID);
   const fn = av.find(x => x.id === 'first-night');
   ok(fn && fn.perRun > 0 && fn.runs > 0, 'every run is logged, and the average says how many runs a quest takes', av);
+}
+
+/* ---------------------------------------------------------------------- */
+section('the weekly quests: the week');
+{
+  ok(weekOf('2026-12-07') === '2026-12-07' && weekOf('2026-12-13') === '2026-12-07' && weekOf('2026-12-14') === '2026-12-14',
+     'a week runs Monday to Sunday (UTC)');
+  ok(weekOf('2027-01-01') === '2026-12-28' && weekEnds('2026-12-28') === '2027-01-04', 'across the year\'s end');
+  const one = weeklyQuests(WEEK_ONE);
+  ok(one.length === 3 && one.map(q => q.id).join() === 'warm-up,body-count,deep-water', 'the first week: WARM-UP, BODY COUNT, DEEP WATER', one.map(q => q.id));
+  const seen = new Set();
+  for (let w = 0; w < 12; w++) {
+    const mon = new Date(Date.parse(WEEK_ONE + 'T00:00:00Z') + w * 7 * 864e5).toISOString().slice(0, 10);
+    const qs = weeklyQuests(mon);
+    ok(qs.every((q, i) => WEEKLY_POOL[i].some(x => x.id === q.id)), 'week ' + w + ': one of each part');
+    ok(qs.every(q => q.pay && q.pay.pack === 'og-y1' && q.opens === mon), 'week ' + w + ': each a YEAR 1 OG PACK, open all week');
+    seen.add(qs.map(q => q.id).join());
+  }
+  ok(seen.size === 12, 'twelve weeks, twelve different threes', seen.size);
+  ok(weeklyQuests('2026-11-30').length === 3, 'a week before the first still has its three');
+  // an ordinary run, as the targets assume it (src/quests.js)
+  const RUN = { mode: 'run', time: 420, score: 30000, wave: 10, kills: 250, down: 0 };
+  const DAILY = Object.assign({}, RUN, { mode: 'daily' });
+  const RUSH = { mode: 'rush', time: 300, score: 20000, wave: 3, kills: 60, down: 2 };
+  for (const part of WEEKLY_POOL.slice(0, 2)) for (const q of part) {
+    ok(!!WEEKLY_METRICS[q.m], q.n + ': counts something a run reports', q.m);
+    const per = WEEKLY_METRICS[q.m](q.m === 'daily' ? DAILY : q.m === 'rush' ? RUSH : RUN);
+    const runs = q.target / per;
+    ok(runs >= 4 && runs <= 7, q.n + ': ' + runs.toFixed(1) + ' ordinary runs', { target: q.target, per });
+  }
+  for (const q of WEEKLY_POOL[2]) ok(q.target === 1 && !!WEEKLY_METRICS[q.m], q.n + ': one run does it');
+  ok(WEEKLY_METRICS.deep(Object.assign({}, RUN, { wave: 15 })) === 1 && WEEKLY_METRICS.deep(RUN) === 0, 'DEEP WATER: wave 15, not 10');
+  ok(WEEKLY_METRICS.long(Object.assign({}, RUN, { time: 900 })) === 1 && WEEKLY_METRICS.long(RUN) === 0, 'THE LONG ONE: fifteen minutes');
+  ok(WEEKLY_METRICS.gauntlet(Object.assign({}, RUSH, { down: 4 })) === 1 && WEEKLY_METRICS.gauntlet(RUSH) === 0, 'THE GAUNTLET: four bosses in one rush');
+  ok(WEEKLY_METRICS.waves(RUSH) === 0 && WEEKLY_METRICS.keepers(RUSH) === 0, 'a rush\'s waves are its bosses: no waves, no keepers');
+  ok(WEEKLY_METRICS.keepers(Object.assign({}, RUN, { wave: 16 })) === 3, 'wave 16: three sector bosses beaten');
+}
+
+/* ---------------------------------------------------------------------- */
+section('the weekly quests: counting, refused, paying');
+{
+  const MON = weekOf(today), SET = weekSet(MON);
+  const qsNow = weeklyQuests(MON);
+  let rid = 0;
+  const run = (d, over = {}) => d.call('POST', '/api/quests', Object.assign({ op: 'run', pid: d.pid, rid: 'run' + (++rid).toString(36),
+    mode: 'run', score: 30000, wave: 10, kills: 250, time: 420 }, over));
+  const d = device();
+  const v = await d.call('GET', '/api/quests?pid=' + d.pid);
+  ok(v.status === 200 && v.d.week === MON && v.d.ends === weekEnds(MON) && v.d.quests.length === 3, 'this week, its end and its three', v.d);
+  ok(v.d.quests.every(q => q.open && !q.done && q.have === 0 && q.pay.pack === 'og-y1'), 'all open, none begun');
+  const r = await run(d, { rid: 'sameone1' });
+  ok(r.status === 200 && r.d.filed && r.d.quests.some(q => q.have > 0), 'a run counts', r.d);
+  const again = await run(d, { rid: 'sameone1' });
+  ok(again.status === 200 && again.d.already, 'the same run again: already');
+  const have = q => Object.fromEntries(q.map(x => [x.id, x.have]));
+  ok(JSON.stringify(have(again.d.quests)) === JSON.stringify(have(r.d.quests)), 'and counts nothing more', [have(r.d.quests), have(again.d.quests)]);
+  ok((await run(d, { mode: 'chal' })).status === 400, 'a challenge: not a mode it counts');
+  ok((await run(d, { rid: '' })).status === 400, 'no run id: refused');
+  ok((await run(d, { time: 10 })).status === 422, 'under fifteen seconds: refused');
+  ok((await run(d, { kills: 1e6, time: 300 })).status === 422, 'a million bodies in five minutes: refused');
+  ok((await run(d, { wave: 200, time: 300 })).status === 422, 'wave 200 in five minutes: refused');
+  ok((await run(d, { mode: 'rush', down: 90, time: 60 })).status === 422, 'ninety bosses in a minute: refused');
+  ok((await run(d, { score: 4173973309, wave: 221, kills: 11137431, time: 144140 })).status === 200, 'the run that closed the boards: counted');
+  ok((await worker.fetch(new Request('https://voidrunner.online/api/quests', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+     body: JSON.stringify({ op: 'run', pid: d.pid, rid: 'abcd9', mode: 'run', score: 1, wave: 1, kills: 1, time: 60 }) }), env, { waitUntil() {} })).status === 403,
+     'from another site: refused');
+
+  // paying: each of this week's three, once, across an account
+  const a1 = await account('weekly'), a2 = await account('weekly', device(), 'login');
+  const runOf = q => q.m === 'daily' ? { mode: 'daily' } : q.m === 'rush' ? { mode: 'rush', wave: 4, kills: 60, time: 300, down: 2 }
+                  : q.m === 'gauntlet' ? { mode: 'rush', wave: 5, kills: 80, time: 400, down: 4 }
+                  : q.m === 'deep' ? { wave: 15, time: 700, kills: 450 } : q.m === 'long' ? { time: 900, wave: 14, kills: 420 } : {};
+  const done = [];
+  for (const q of qsNow) for (let i = 0; i < 4; i++) done.push(...(await run(a1, runOf(q))).d.questsDone);
+  for (const q of qsNow) for (let i = 0; i < 4; i++) done.push(...(await run(a2, runOf(q))).d.questsDone);   // the other device fills the same bars
+  const view = (await a2.call('GET', '/api/quests?pid=' + a2.pid)).d;
+  ok(view.quests.every(q => q.done), 'eight runs of each, on two devices: all three done', view.quests);
+  for (const q of qsNow) ok(done.filter(x => x.id === q.id).length === 1, q.n + ': paid once', done.map(x => x.id));
+  const packs = DB.sql.prepare("SELECT kind, reason FROM packs WHERE reason LIKE 'quest:week:%' AND pid IN (?, ?)").all(a1.pid, a2.pid);
+  ok(packs.length === 3 && packs.every(p => p.kind === 'og-y1' && p.reason.startsWith('quest:' + SET + ':')), 'three YEAR 1 OG PACKS, named for the week', packs);
+  const p = (await a1.call('GET', '/api/packs?pid=' + a1.pid)).d;
+  ok(p.packs['og-y1'].held === 3, 'the account holds them', p.packs['og-y1']);
+  // the next week: its three are fresh, and pay again
+  const NEXT = weekEnds(MON), nextQs = weeklyQuests(NEXT);
+  const later = await questTurnIn(DB, weekSet(NEXT), a1.pid, [a2.pid], Object.assign({ mode: 'run', score: 1, wave: 15, kills: 2000, time: 3000, down: 0 }, {}), NEXT);
+  ok(later.quests.length === 3 && later.quests.every(q => q.opens === NEXT), 'next week: its own three', later.quests);
+  ok(later.done.length >= 1, 'and a quest done then pays again', later.done);
+  const av = await questAverages(DB, SET);
+  ok(av.length === 3 && av.every(x => x.perRun >= 0), 'the weekly runs are logged for tuning too', av);
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

@@ -43069,6 +43069,7 @@ const Save = {
     // kept, so the account (ACCOUNTS) merges only once both local stores have
     Save.connected = Save.connect();
     Board.load();
+    Weekly.load();           // THE WEEKLY QUESTS, and any run kept from a load that could not send it
     // a sheet from the local clock now, replaced by the server's date the
     // moment the board answers — see the note on Daily.load
     Daily.use(dailyDayOf(), null);
@@ -43500,6 +43501,7 @@ function gameOverRun(quiet) {
                   rushEarned: Rush.earned.slice() };
     rushFinish();
     lastStats.rushEarned = Rush.earned.slice();   // the last frame may have paid one
+    Weekly.file('rush', lastStats);       // THE WEEKLY QUESTS: the bosses it put down
     Codex.flush();
     if (!quiet) {
       explode(P.x, P.y, 180, 0, COL.player);
@@ -43515,6 +43517,7 @@ function gameOverRun(quiet) {
                   chal: Chal.on, chalWon: false, reward: null,
                   daily: true, dailyRanked: ranked };
     Daily.finish(ranked);
+    Weekly.file('daily', lastStats);      // THE WEEKLY QUESTS, ranked or practice
     Codex.flush();
     if (!quiet) {
       explode(P.x, P.y, 180, 0, COL.player);
@@ -43563,6 +43566,7 @@ function gameOverRun(quiet) {
      yours. It does not go to the global board: two ships clearing a wave is
      not the run everyone else on that board is being measured on. */
   if (!MP.on) Board.submit(lastStats);
+  Weekly.file('run', lastStats);         // THE WEEKLY QUESTS: solo or co-op, this machine's own record, boards open or not
   Codex.flush();                         // bank whatever this run introduced
   if (quiet) return;                     // quitting records, but does not detonate
   explode(P.x, P.y, 180, 0, COL.player);
@@ -43710,6 +43714,7 @@ function handleKey(k) {
     if (tutCardUp()) { tutCardKey(k); return; }   // and FIRST FLIGHT's question, once PLAY has asked it
     if (stCallUp()) { stCallKey(k); return; }      // STITCHES: who goes up for it
     if (NM.peek && k === 'escape' && !Packs.on && !Quests.on) { NM.unpeek(); return; }   // THE MENU: back from THE SIDES
+    if (Quests.on && !fsEventMode()) { if (uiArm <= 0) fsQuestsKey(k); return; }   // QUESTS, opened from CAREER in the ordinary game
     if (NM.up() && NM.key(k)) return;              // THE MENU: its tabs, and its screens' keys
     if (fsEventMode() && fsEventKey(k)) return;   // THE FIRST SNOW: event mode's own keys
     if (k === 'q' && Survey.up()) { Survey.open(); return; }   // SURVEYS: the run just flown, asked about
@@ -44024,6 +44029,7 @@ function handleClick() {
     if (runCardUp()) { runCardClick(); return; }   // CONTINUE
     if (tutCardUp()) { tutCardClick(); return; }   // FIRST FLIGHT
     if (stCallUp()) { stCallClick(); return; }     // STITCHES
+    if (Quests.on && !fsEventMode()) { if (uiArm <= 0) fsQuestsClick(); return; }   // QUESTS, opened from CAREER in the ordinary game
     if (fsEventMode()) { fsEventClick(); return; }   // THE FIRST SNOW: event mode's own screen
     if (Felled.click()) return;            // an admin's: a tyrant fallen, its card and its list (FELLED)
     if (Survey.cardClick()) return;        // a survey on offer, and an admin's results (SURVEYS)
@@ -82202,6 +82208,17 @@ function drawDead() {
     ctx.fillText(t, CENTER, y + 11);
   });
 
+  // THE WEEKLY QUESTS: one this run finished (Weekly.send sets it as the server answers)
+  if (s.weeklyDone && s.weeklyDone.length) row(26, y => {
+    ctx.save();
+    ctx.letterSpacing = '0.12em';
+    const t = '\u2714  WEEKLY QUEST DONE   \u00b7   ' + s.weeklyDone.join('  \u00b7  ') + '   \u00b7   A YEAR 1 OG PACK' + (s.weeklyDone.length > 1 ? ' EACH' : '');
+    fitFont(t, wide, '700', 12, "Barlow, 'Segoe UI', system-ui, sans-serif", 8);
+    ctx.fillStyle = '#86efac';
+    ctx.fillText(t, CENTER, y + 12);
+    ctx.restore();
+  });
+
   /* The record noticing. It is permanent, so it is stated once, plainly, and
      not dressed up — the menu carries the standing mark from here on. */
   if (s.escalated) row(44, y => {
@@ -90763,7 +90780,7 @@ const NM = {
         const ready = fsDoorWaiting();
         S.push({ tag: 'THE CALENDAR · P', col: '#fde68a', title: ready ? 'TODAY’S DOOR IS READY' : 'THE CALENDAR', line: 'a pack behind every door, to 31 December', img: nmImg('cel_pack.webp'), go: 'calendar' });
       } catch (e) {}
-      S.push({ tag: 'QUESTS · Q', col: '#bae6fd', title: 'THE FIRST SNOW’S QUESTS', line: 'each pays a CELEBRATION pack', img: nmImg('prowler.webp'), go: 'quests' });
+      S.push({ tag: 'QUESTS · Q', col: '#bae6fd', title: 'THE FIRST SNOW’S QUESTS', line: 'each pays a CELEBRATION pack', img: nmImg('prowler.webp'), go: 'quests', v: 'event' });
       S.push({ tag: 'THE STORY · T', col: '#e7e0d0', title: 'THE TWELVE DAYS', line: 'a boss a day of the carol, as WOLF IN STITCHES', img: nmImg('pilot_stitches.webp'), go: 'days' });
       const held = Packs.d ? Packs.d.held.length : 0;
       if (held) S.push({ tag: 'PACKS HELD', col: '#fde68a', title: held + ' TO OPEN', line: 'in the HANGAR', img: nmImg('cel_pack.webp'), go: 'packs' });
@@ -90776,6 +90793,11 @@ const NM = {
     if (fsToggleUp()) S.push({ tag: 'EVENT · E', col: '#bae6fd', title: FS_EVENT.n, line: 'THE FROST LEGION has come down: flip the switch', img: nmImg('bg_event.webp'), go: 'event' });
     const held = Packs.d ? Packs.d.held.length : 0;
     S.push({ tag: 'PACKS', col: '#fdba74', title: held ? held + ' TO OPEN' : 'YEAR 1 OG PACKS', line: held ? 'in the HANGAR' : 'three looks a pack · ' + CUR.sym + ' 100', img: nmImg('og_pack.webp'), go: 'packs' });
+    try {
+      const L = Weekly.list(), n = Weekly.done();
+      if (L.length) S.push({ tag: 'WEEKLY QUESTS', col: '#fdba74', title: n >= L.length ? 'ALL ' + L.length + ' DONE THIS WEEK' : n + ' / ' + L.length + ' DONE THIS WEEK',
+                             line: 'each pays a YEAR 1 OG PACK', img: nmImg('daily.webp'), go: 'quests', v: 'weekly' });
+    } catch (e) {}
     S.push({ tag: 'BOSS RUSH · B', col: '#fbbf24', title: 'EVERY BOSS, IN ORDER', line: 'one more rung?', img: nmImg('chal.webp'), go: 'rush' });
     S.push({ tag: 'CO-OP · L', col: '#67e8f9', title: 'TWO SHIPS, ONE RUN', line: 'a friend, on any network', img: nmImg('coop.webp'), go: 'lan' });
     if (QOL.install) S.push({ tag: 'INSTALL', col: '#67e8f9', title: 'AS AN APP', line: 'a place on the shelf', img: nmImg('coop.webp'), go: 'install' });
@@ -91055,7 +91077,7 @@ const NM = {
         ? `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px"><span style="font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:22px;letter-spacing:.08em;color:#f8fafc">THE BOARDS ARE CLOSED</span>` +
           `<span style="font-size:13px;line-height:1.45;color:#94a3b8">${nmEsc((Board.closed && Board.closed.why) || 'Scoring is being reworked.')} No run is ranked until they open again; your best and your records are kept.</span></div>`
         : `<div style="font-size:14px;color:#64748b">${Board.status === 'offline' ? 'The board is offline.' : Board.status === 'ok' ? 'Nobody on the board yet this season.' : 'Loading the board…'}</div>`);
-    const evq = fsLive();
+    const evq = fsLive(), evl = evq ? fsQuestList() : [], wkl = Weekly.list();
     return `<div class="grid" style="grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:1fr 1fr .78fr">` +
       `<button class="tile" data-a="profile" tabindex="-1" style="grid-column:span 4;grid-row:span 2"><img class="bgi" src="${nmEsc(NM.picOf(p))}" alt=""><div class="scrim"></div>` +
       `<div class="foot" style="left:22px;bottom:20px;gap:8px"><span class="lbl">${Account.me ? 'YOUR PROFILE' : 'PLAYING AS A GUEST'}</span><span class="big" style="font-size:40px">${nmEsc(NM.callsign().toUpperCase())}</span>` +
@@ -91078,12 +91100,22 @@ const NM = {
       `<div style="position:relative;height:100%;padding:16px 18px;display:flex;flex-direction:column;gap:4px"><span class="lbl" style="color:#fde68a">${Board.status === 'closed' ? 'THE BOARDS · CLOSED' : 'THE BOARDS · GLOBAL TOP · ' + nmEsc(Season.label() || 'THIS SEASON')}</span>${rows}</div></button>` +
       `<button class="tile" data-a="codex" tabindex="-1" style="grid-column:span 4"><img class="bgi" src="${nmImg('horde.webp')}" alt="" style="opacity:.7"><div class="scrim"></div>` +
       `<div class="foot"><span class="lbl" style="color:#c4b5fd">◈ THE CODEX · X</span><span class="big" style="font-size:30px">WHAT YOU HAVE MET</span><span style="font-size:13px;color:#cbd5e1">and FORGOTTEN TALES, the lore, page by page</span></div></button>` +
-      `<button class="tile" data-a="quests" tabindex="-1" style="grid-column:span 12${evq ? '' : ';border-style:dashed'}"><img class="bgi" src="${nmImg(evq ? 'prowler.webp' : 'daily.webp')}" alt="" style="left:auto;right:0;width:64%">` +
-      `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,15,26,.98) 0%,rgba(10,15,26,.9) 38%,rgba(10,15,26,.2) 100%)"></div>` +
-      `<div style="position:relative;height:100%;padding:20px 26px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;max-width:640px">` +
-      (evq ? `<span class="lbl" style="color:#bae6fd">QUESTS · Q</span><span class="big" style="font-size:34px">${nmEsc(FS_EVENT.n)}’S QUESTS</span><span style="font-size:15px;line-height:1.45;color:#cbd5e1">Three open a week, each about five runs, each paying a CELEBRATION pack.</span>`
-           : `<span class="lbl">QUESTS · LATER</span><span class="big" style="font-size:34px">THE NORMAL GAME'S QUESTS</span><span style="font-size:15px;line-height:1.45;color:#cbd5e1">Coming after the event's, counted from what your runs already do.</span>`) +
-      `</div></button></div>`;
+      `<div style="grid-column:span 12;min-height:0;display:grid;gap:14px;grid-template-columns:${evq ? '7fr 5fr' : '1fr'}">` +
+      (evq ? `<button class="tile" data-a="quests" data-v="event" tabindex="-1"><img class="bgi" src="${nmImg('prowler.webp')}" alt="" style="left:auto;right:0;width:64%">` +
+        `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,15,26,.98) 0%,rgba(10,15,26,.9) 38%,rgba(10,15,26,.2) 100%)"></div>` +
+        `<div style="position:relative;height:100%;padding:20px 26px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;max-width:560px">` +
+        `<span class="lbl" style="color:#bae6fd">QUESTS · Q${evl.length ? ' · ' + evl.filter(q => q.done).length + ' / ' + evl.length + ' DONE' : ''}</span><span class="big" style="font-size:34px">${nmEsc(FS_EVENT.n)}’S QUESTS</span>` +
+        `<span style="font-size:15px;line-height:1.45;color:#cbd5e1">Three open a week, each about five runs, each paying a CELEBRATION pack.</span></div></button>` : '') +
+      // THE WEEKLY QUESTS: the second tab (or the only one, once the event is over)
+      `<button class="tile" data-a="quests" data-v="weekly" tabindex="-1" style="background:#0d0a07"><img src="${nmImg('og_pack.webp')}" alt="" style="position:absolute;right:${evq ? 18 : 60}px;top:14px;height:84%;border-radius:4px;transform:rotate(6deg);filter:drop-shadow(0 6px 18px rgba(253,186,116,.25))">` +
+      `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(13,10,7,.98) 0%,rgba(13,10,7,.88) 55%,rgba(13,10,7,.15) 100%)"></div>` +
+      `<div style="position:relative;height:100%;padding:20px 24px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;max-width:${evq ? 330 : 640}px">` +
+      `<span class="lbl" style="color:#fdba74">${evq ? 'WEEKLY' : 'QUESTS · Q · WEEKLY'}${wkl.length ? ' · ' + Weekly.done() + ' / ' + wkl.length + ' DONE' : ''}</span>` +
+      `<span class="big" style="font-size:${evq ? 28 : 34}px">THIS WEEK’S THREE</span>` +
+      `<span style="font-size:${evq ? 14 : 15}px;line-height:1.4;color:#cbd5e1">Each pays a YEAR 1 OG PACK. Any run of the game counts${evq ? '' : ', and the DAILY RUN and BOSS RUSH'}.</span>` +
+      (wkl.length ? `<div style="display:flex;gap:5px;max-width:260px">${wkl.map(q => `<div style="flex:1;height:5px;border-radius:3px;background:#1e293b"><div style="width:${q.target ? Math.round(Math.min(1, q.have / q.target) * 100) : 0}%;height:5px;border-radius:3px;background:${q.done ? '#86efac' : '#fdba74'}"></div></div>`).join('')}</div>` +
+        `<span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.08em;color:#94a3b8">${nmEsc(Weekly.left())}</span>` : '') +
+      `</div></button></div></div>`;
   },
 
   /* --------------------------------------------------------------- STORE */
@@ -91140,6 +91172,7 @@ const NM = {
     if ((t === 'store' || t === 'hangar') && Wallet.status !== 'ok') Wallet.load();
     if (t === 'hangar' && !Packs.d) Packs.load();
     if (t === 'career' && !Board.top.length && Board.status !== 'loading' && Board.status !== 'closed') { try { Board.load(); } catch (e) {} }
+    if (t === 'career' && Weekly.status !== 'loading' && Date.now() - Weekly.at > 60000) { try { Weekly.load(); } catch (e) {} }
     Audio_.select();
     NM.sig = '';
   },
@@ -91160,6 +91193,7 @@ const NM = {
       if (NM.tab !== 'play') { NM.setTab('play'); return true; }
       return false;
     }
+    if (NM.tab === 'career' && k === 'q') { NM.act('quests'); return true; }   // QUESTS, both tabs
     if (NM.tab === 'hangar' && NM.sub === 'packs') {
       if (k === 'a' || k === 'arrowleft') { NM.act('packPrev'); return true; }
       if (k === 'd' || k === 'arrowright') { NM.act('packNext'); return true; }
@@ -91170,7 +91204,7 @@ const NM = {
       if (k === 'arrowright') { NM.act('next'); return true; }
       if (fsEventMode()) {
         if (k === 'p') { NM.act('calendar'); return true; }
-        if (k === 'q') { NM.act('quests'); return true; }
+        if (k === 'q') { NM.act('quests', 'event'); return true; }
       }
       return false;
     }
@@ -91227,7 +91261,7 @@ const NM = {
       case 'dot': T.slide = +v; T.slideAt = performance.now(); return;
       case 'slide': {
         const x = T.slides[+v];
-        if (x) T.act(x.go);
+        if (x) T.act(x.go, x.v);
         return;
       }
       case 'daily': openDaily('menu'); return;
@@ -91244,10 +91278,8 @@ const NM = {
       case 'calDoor': T.calDoor(v); return;
       case 'calBack': if (T.cal) { T.cal = { stage: 'box', day: '', kind: '', auto: false }; T.sig = ''; Audio_.select(); } return;
       case 'calPack': T.calPack(); return;
-      case 'quests':
-        if (!fsLive()) return;
-        if (!fsEventMode()) fsSetMode('event');
-        fsQuestsOpen(); return;
+      // QUESTS: THE FIRST SNOW's and the week's, in tabs, over whichever face the menu has (CAREER, or a slide)
+      case 'quests': T.gear = false; T.modes = false; fsQuestsOpen(v); return;
       case 'days': fsFlyDays(); return;
       case 'film': fsFilmPlay(); return;
       case 'packs': case 'goPacks': T.setTab('hangar'); T.sub = 'packs'; T.sig = ''; return;
@@ -91922,6 +91954,85 @@ const Snow = {
   }
 };
 
+/* ============================ THE WEEKLY QUESTS =============================
+   The ordinary game's quests (the user, 7 Dec 2026), the second tab of
+   CAREER's QUESTS: three a week from Monday 00:00 UTC, each paying a YEAR 1
+   OG PACK. The server picks them, counts and pays (src/quests.js,
+   src/weekly.js, /api/quests). Every ordinary run, DAILY RUN and BOSS RUSH
+   this machine records is filed as it ends (gameOver: Weekly.file), boards
+   open or closed, with the run's own id (QOL.runId), so a run sent twice
+   counts once. One the server could not be reached for is kept here, on
+   this device (WQ_KEY, the last few), and sent again on the next load. */
+const WQ_KEY = 'voidrunner_wq_pending_v1';
+const WQ_COL = '#fdba74';                  // the OG pack's own colour (THE MENU's PACKS)
+const Weekly = {
+  d: null, status: 'idle', at: 0, busy: false,
+  url: '/api/quests',
+  async load() {
+    if (typeof location === 'undefined' || location.protocol === 'file:') { Weekly.status = 'offline'; return; }
+    if (Weekly.status !== 'ok') Weekly.status = 'loading';
+    try {
+      const r = await fetch(Weekly.url + '?pid=' + encodeURIComponent(myPid()), { cache: 'no-store' });
+      if (!r.ok) throw new Error('http ' + r.status);
+      Weekly.take(await r.json());
+      Weekly.status = 'ok';
+      Weekly.flush();
+    } catch (e) { Weekly.status = 'offline'; }
+  },
+  take(d) {
+    if (!d || !Array.isArray(d.quests)) return;
+    Weekly.d = d; Weekly.at = Date.now();
+    try { NM.sig = ''; } catch (e) {}     // CAREER's tile shows the count
+  },
+  list() { return Weekly.d ? Weekly.d.quests : []; },
+  done() { return Weekly.list().filter(q => q.done).length; },
+  // how long this week's three have left, as the server's clock has it
+  left() {
+    if (!Weekly.d || !Weekly.d.ends) return '';
+    const ms = Date.parse(Weekly.d.ends + 'T00:00:00Z') - (fsServerNow() || Date.now());
+    if (!(ms > 0)) return 'NEW ONES ANY MOMENT';
+    const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
+    return 'NEW ONES IN ' + (d ? d + 'D ' + h + 'H' : h ? h + 'H ' + m + 'M' : Math.max(1, m) + 'M');
+  },
+  pending() { try { const a = JSON.parse(localStorage.getItem(WQ_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
+  keep(list) { try { if (list.length) localStorage.setItem(WQ_KEY, JSON.stringify(list.slice(-5))); else localStorage.removeItem(WQ_KEY); } catch (e) {} },
+  /* A run just ended: `mode` is 'run' (solo or co-op: this machine's own
+     record), 'daily' or 'rush'; `s` its lastStats. */
+  file(mode, s) {
+    if (BETA || !s || !QOL.runId || typeof location === 'undefined' || location.protocol === 'file:') return;
+    const run = { pid: myPid(), rid: QOL.runId, mode, score: Math.max(0, Math.round(Number(s.score) || 0)),
+                  wave: Math.max(0, s.wave | 0), kills: Math.max(0, s.kills | 0), time: Math.round(Number(s.time) || 0),
+                  down: mode === 'rush' ? Math.max(0, s.rushDown | 0) : 0 };
+    if (run.time < 15) return;             // not a run (src/weekly.js)
+    Weekly.keep([...Weekly.pending().filter(x => x && x.rid !== run.rid), run]);
+    Weekly.send(run, s);
+  },
+  async send(run, s) {
+    let r, d = null;
+    try {
+      r = await fetch(Weekly.url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify(Object.assign({ op: 'run' }, run)) });
+      try { d = await r.json(); } catch (e) {}
+    } catch (e) { return; }                // kept: the next load sends it
+    if (r.ok || (r.status >= 400 && r.status < 500)) Weekly.keep(Weekly.pending().filter(x => x && x.rid !== run.rid));   // there, or never will be
+    if (!r.ok || !d || run.pid !== myPid()) return;   // another profile's, kept from before: counted, not shown
+    Weekly.take(d); Weekly.status = 'ok';
+    const got = Array.isArray(d.questsDone) ? d.questsDone : [];
+    if (!got.length) return;
+    if (s) s.weeklyDone = got.map(q => q.n);   // the run's report says so (renderGameOver)
+    const t = 'WEEKLY QUEST DONE:  ' + got.map(q => q.n).join(',  ') + '   ·   A YEAR 1 OG PACK' + (got.length > 1 ? ' EACH' : '');
+    runNote(t); fsNote(t, '#86efac');
+    try { Packs.load(); } catch (e) {}
+  },
+  // what was kept, sent again, one at a time
+  async flush() {
+    if (Weekly.busy) return;
+    Weekly.busy = true;
+    try { for (const run of Weekly.pending()) if (run && run.rid && /^[0-9a-f]{16,64}$/.test(run.pid || '')) await Weekly.send(run, null); }
+    finally { Weekly.busy = false; }
+  }
+};
+
 /* ============================== the menu's part =============================
    EVENT MODE. While it snows the menu has two faces, and a switch at the foot
    of the screen goes between them: the game as it always is, and the event's
@@ -92112,7 +92223,7 @@ function fsEventKey(k) {
   if (Packs.on) return fsPacksKey(k);
   if (Quests.on) return fsQuestsKey(k);
   if (k === 'p') { fsPacksOpen(); return true; }
-  if (k === 'q') { fsQuestsOpen(); return true; }
+  if (k === 'q') { fsQuestsOpen('event'); return true; }
   if (k === 'e' || k === 'v' || k === 'escape') { fsSetMode('game'); return true; }
   if (k === '1') { fsPickPress('faithful'); return true; }
   if (k === '2') { fsPickPress('thaw'); return true; }
@@ -92128,7 +92239,7 @@ function fsEventClick() {
   if (Quests.on) { fsQuestsClick(); return; }
   const g = fsEventRects();
   if (inRect(mouse.x, mouse.y, g.packs)) { fsPacksOpen(); return; }
-  if (inRect(mouse.x, mouse.y, g.quests)) { fsQuestsOpen(); return; }
+  if (inRect(mouse.x, mouse.y, g.quests)) { fsQuestsOpen('event'); return; }
   if (inRect(mouse.x, mouse.y, g.toggle)) { fsToggle(); return; }
   if (inRect(mouse.x, mouse.y, g.film)) { fsFilmPlay(); return; }
   if (!Snow.side()) for (const s of FS_SIDE_IDS) if (inRect(mouse.x, mouse.y, g.cards[s])) { fsPickPress(s); return; }
@@ -92902,28 +93013,58 @@ function fsArtLookCard(it, r, t, k) {
 }
 
 /* ================================== quests ===================================
-   Event mode's third screen ([Q], or its button): THE FIRST SNOW's quests,
-   each a bar toward a target and a YEAR 1 CELEBRATION PACK when it fills.
-   The server counts and pays (src/quests.js): a run of THE TWELVE DAYS
-   reports what it felled, opened and held (FsRun.tally, snowFinish), and the
-   standings carry the quests back (Snow.d.quests). A quest not yet open says
-   when it opens. */
-const Quests = { on: false };
-function fsQuestsOpen() { Quests.on = true; Snow.load(); uiArm = 0.2; Audio_.select(); }
+   QUESTS, in two tabs (the user, 7 Dec 2026: the weekly quests go "to a
+   second tab under quests in the career tab"):
+     THE FIRST SNOW   the first while it snows, and event mode's third screen
+                      ([Q], or its button): its quests, each a bar toward a
+                      target and a YEAR 1 CELEBRATION PACK when it fills. The
+                      server counts and pays (src/quests.js): a run of THE
+                      TWELVE DAYS reports what it felled, opened and held
+                      (FsRun.tally, snowFinish), and the standings carry the
+                      quests back (Snow.d.quests). One not yet open says when.
+     WEEKLY           the ordinary game's three this week, each a YEAR 1 OG
+                      PACK (Weekly, above); the only tab once the event is over.
+   CAREER's QUESTS tile opens it ([Q] on CAREER), in either mode. ← → (A, D,
+   Tab) or a click goes between the tabs; Esc or Q shuts it. */
+const Quests = { on: false, tab: 'event' };
+const questTabs = () => (fsLive() ? ['event', 'weekly'] : ['weekly']);
+function fsQuestsOpen(tab) {
+  const T = questTabs();
+  Quests.on = true;
+  if (tab && T.includes(tab)) Quests.tab = tab;
+  else if (!T.includes(Quests.tab)) Quests.tab = T[0];
+  if (fsLive()) Snow.load();
+  Weekly.load();
+  uiArm = 0.2; Audio_.select();
+}
 function fsQuestsClose() { Quests.on = false; uiArm = 0.2; Audio_.select(); }
+function questsStep(d) {
+  const T = questTabs(), i = Math.max(0, T.indexOf(Quests.tab)), t = T[(i + d + T.length) % T.length];
+  if (t !== Quests.tab) { Quests.tab = t; Audio_.select(); }
+}
 const fsQuestList = () => (Snow.d && Array.isArray(Snow.d.quests) ? Snow.d.quests : []);
 const fsQuestsDone = () => fsQuestList().filter(q => q.done).length;
+const questsOf = t => (t === 'weekly' ? Weekly.list() : fsQuestList());
 function fsQuestsRects() {
-  const w = Math.min(760, W - 24), n = Math.max(1, fsQuestList().length);
-  const row = 52, h = Math.min(H - 24, 110 + n * row + 60), x = (W - w) / 2, y = (H - h) / 2;
-  return { x, y, w, h, row: Math.min(row, (h - 170) / n), top: y + 96, back: { x: x + w - 116, y: y + h - 46, w: 96, h: 32 } };
+  const T = questTabs();
+  if (!T.includes(Quests.tab)) Quests.tab = T[0];
+  // as tall as the longer tab, so going between them does not move the panel
+  const n = Math.max(3, ...T.map(t => questsOf(t).length || (t === 'weekly' ? 3 : 1)));
+  const w = Math.min(760, W - 24), row = 52, h = Math.min(H - 24, 136 + n * row + 64), x = (W - w) / 2, y = (H - h) / 2;
+  const tw = Math.min(230, (w - 56) / 2);
+  const tabs = T.map((id, i) => ({ id, r: { x: x + 24 + i * (tw + 8), y: y + 68, w: tw, h: 30 } }));
+  return { x, y, w, h, n, row: Math.min(row, (h - 200) / n), top: y + 134, tabs, back: { x: x + w - 116, y: y + h - 46, w: 96, h: 32 } };
 }
 function fsQuestsKey(k) {
   if (k === 'escape' || k === 'q') fsQuestsClose();
+  else if (k === 'arrowleft' || k === 'a') questsStep(-1);
+  else if (k === 'arrowright' || k === 'd' || k === 'tab') questsStep(1);
   return true;
 }
 function fsQuestsClick() {
   const g = fsQuestsRects();
+  const tab = g.tabs.find(t => inRect(mouse.x, mouse.y, t.r));
+  if (tab) { if (tab.id !== Quests.tab) { Quests.tab = tab.id; Audio_.select(); } return; }
   if (inRect(mouse.x, mouse.y, g.back) || mouse.x < g.x || mouse.x > g.x + g.w || mouse.y < g.y || mouse.y > g.y + g.h) fsQuestsClose();
 }
 function fsDayName(day) {
@@ -92931,30 +93072,124 @@ function fsDayName(day) {
   return Number(day.slice(8)) + ' ' + m[Number(day.slice(5, 7)) - 1];
 }
 function fsDrawQuests() {
-  const g = fsQuestsRects(), list = fsQuestList(), face = "Barlow, 'Segoe UI', system-ui, sans-serif", head = "'Chakra Petch', Barlow, system-ui, sans-serif";
+  const g = fsQuestsRects(), wk = Quests.tab === 'weekly', list = questsOf(Quests.tab);
+  const col = wk ? WQ_COL : FS_COL, face = "Barlow, 'Segoe UI', system-ui, sans-serif", head = "'Chakra Petch', Barlow, system-ui, sans-serif";
+  const mono = "'JetBrains Mono', ui-monospace, monospace";
   ctx.save();
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = 'rgba(3,5,10,0.82)'; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = 'rgba(8,11,20,0.97)'; roundRect(g.x, g.y, g.w, g.h, 14); ctx.fill();
-  ctx.strokeStyle = rgba(FS_COL, 0.42); ctx.lineWidth = 1.4; roundRect(g.x, g.y, g.w, g.h, 14); ctx.stroke();
-  ctx.fillStyle = FS_COL; roundRect(g.x + 18, g.y + 16, g.w - 36, 3, 2); ctx.fill();
+  ctx.strokeStyle = rgba(col, 0.42); ctx.lineWidth = 1.4; roundRect(g.x, g.y, g.w, g.h, 14); ctx.stroke();
+  ctx.fillStyle = col; roundRect(g.x + 18, g.y + 16, g.w - 36, 3, 2); ctx.fill();
   ctx.textAlign = 'left'; ctx.letterSpacing = '0.06em';
   ctx.font = '700 24px ' + head; ctx.fillStyle = '#f8fafc';
   ctx.fillText('QUESTS', g.x + 24, g.y + 52);
-  ctx.letterSpacing = '0.2em'; ctx.font = '700 9px ' + face; ctx.fillStyle = FS_COL;
-  ctx.fillText('EACH ONE A YEAR 1 CELEBRATION PACK   ·   FLY THE TWELVE DAYS TO FILL THEM', g.x + 24, g.y + 72);
   ctx.textAlign = 'right'; ctx.letterSpacing = '0';
-  ctx.font = "700 14px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = '#e2e8f0';
-  ctx.fillText(fsQuestsDone() + ' / ' + list.length + ' DONE', g.x + g.w - 24, g.y + 52);
+  ctx.font = '700 14px ' + mono; ctx.fillStyle = '#e2e8f0';
+  ctx.fillText(list.filter(q => q.done).length + ' / ' + list.length + ' DONE', g.x + g.w - 24, g.y + 52);
+  if (wk && Weekly.d) {
+    ctx.font = '700 10px ' + mono; ctx.fillStyle = WQ_COL;
+    ctx.fillText(Weekly.left(), g.x + g.w - 24, g.y + 88);
+  }
+  // the tabs
+  for (const t of g.tabs) {
+    const on = t.id === Quests.tab, tc = t.id === 'weekly' ? WQ_COL : FS_COL, r = t.r, hov = inRect(mouse.x, mouse.y, r);
+    const L = questsOf(t.id), name = t.id === 'weekly' ? 'WEEKLY' : FS_EVENT.n;
+    ctx.fillStyle = on ? rgba(tc, 0.16) : hov ? 'rgba(30,41,59,0.8)' : 'rgba(15,23,42,0.7)';
+    roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+    ctx.strokeStyle = on ? rgba(tc, 0.75) : 'rgba(148,163,184,0.18)'; ctx.lineWidth = 1.2;
+    roundRect(r.x, r.y, r.w, r.h, 6); ctx.stroke();
+    if (on) { ctx.fillStyle = tc; ctx.fillRect(r.x + 10, r.y + r.h - 3, r.w - 20, 2); }
+    ctx.textAlign = 'left'; ctx.letterSpacing = '0.12em';
+    fitFont(name, r.w - 70, '700', 11.5, head, 8);
+    ctx.fillStyle = on ? '#f8fafc' : '#94a3b8';
+    ctx.fillText(name, r.x + 12, r.y + 19.5);
+    ctx.textAlign = 'right'; ctx.letterSpacing = '0'; ctx.font = '700 10px ' + mono;
+    ctx.fillStyle = on ? tc : '#64748b';
+    ctx.fillText(L.length ? L.filter(q => q.done).length + '/' + L.length : '—', r.x + r.w - 12, r.y + 19.5);
+  }
+  const sub = wk ? 'EACH ONE A YEAR 1 OG PACK   ·   THE GAME’S RUNS FILL THEM   ·   THREE NEW ONES EVERY MONDAY'
+                 : 'EACH ONE A YEAR 1 CELEBRATION PACK   ·   FLY THE TWELVE DAYS TO FILL THEM';
+  ctx.textAlign = 'left'; ctx.letterSpacing = '0.2em'; ctx.fillStyle = col;
+  fitFont(sub, g.w - 48, '700', 9, face, 7);
+  ctx.fillText(sub, g.x + 24, g.y + 120);
+  ctx.letterSpacing = '0';
   if (!list.length) {
     ctx.textAlign = 'center'; ctx.font = '700 11px ' + face; ctx.fillStyle = '#64748b';
-    ctx.fillText(Snow.status === 'offline' ? 'OFFLINE: THE QUESTS CANNOT BE READ' : 'ONE MOMENT…', g.x + g.w / 2, g.y + g.h / 2);
+    ctx.fillText((wk ? Weekly.status : Snow.status) === 'offline' ? 'OFFLINE: THE QUESTS CANNOT BE READ' : 'ONE MOMENT…', g.x + g.w / 2, g.top + 40);
   }
   list.forEach((q, i) => {
     const y = g.top + i * g.row, x = g.x + 24, w = g.w - 48, rh = g.row - 8;
-    fsArtQuestRow(q, { x, y, w, h: rh }, uiTime);
+    if (wk) wqDrawRow(q, { x, y, w, h: rh }, uiTime);
+    else fsArtQuestRow(q, { x, y, w, h: rh }, uiTime);
   });
+  // what counts, under the week's three, where the event's longer list would be
+  if (wk && list.length && g.n - list.length >= 2) {
+    const y = g.top + list.length * g.row + 18, x = g.x + 24;
+    ctx.textAlign = 'left'; ctx.letterSpacing = '0.16em'; ctx.font = '700 9px ' + face; ctx.fillStyle = '#64748b';
+    ctx.fillText('WHAT COUNTS', x, y);
+    ctx.letterSpacing = '0'; ctx.font = '500 11px ' + face; ctx.fillStyle = '#94a3b8';
+    const lines = ['Every run of the game, solo or co-op, and the DAILY RUN and BOSS RUSH, from the moment it ends.',
+                   'Not THE FIRST SNOW’s runs (they fill its own quests), nor challenges, freeplay or outside pilots.',
+                   Account.me ? 'Packs wait in the HANGAR, to open there.' : 'Packs wait in the HANGAR: sign in to open them.'];
+    lines.forEach((t, i) => { fitFont(t, g.w - 48, '500', 11, face, 8); ctx.fillText(t, x, y + 18 + i * 17); });
+  }
   fsButton(g.back, isTouch && !Pad.active ? 'BACK' : 'BACK  [ESC]', '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
+  if (!isTouch || Pad.active) {
+    ctx.textAlign = 'left'; ctx.letterSpacing = '0.12em'; ctx.font = '600 9px ' + face; ctx.fillStyle = '#475569';
+    if (g.tabs.length > 1) ctx.fillText('← →   TABS', g.x + 24, g.y + g.h - 26);
+  }
+  ctx.restore();
+}
+// the OG pack, as the menu shows it, for the weekly rows: loaded the first time one is drawn
+let wqPackPic = null;
+function wqPack() {
+  if (!wqPackPic && typeof Image !== 'undefined') { wqPackPic = new Image(); wqPackPic.src = nmImg('og_pack.webp'); }
+  return wqPackPic && wqPackPic.complete && wqPackPic.naturalWidth ? wqPackPic : null;
+}
+// a weekly quest as a row: its name and words, its bar, and its OG pack (or the stamp, once given)
+function wqDrawRow(q, r, t) {
+  const face = "Barlow, 'Segoe UI', system-ui, sans-serif", mono = "'JetBrains Mono', ui-monospace, monospace";
+  const done = !!q.done, col = done ? '#86efac' : WQ_COL;
+  const u = q.target ? clamp(q.have / q.target, 0, 1) : 0;
+  ctx.save();
+  ctx.fillStyle = done ? 'rgba(10,32,20,0.85)' : 'rgba(14,12,10,0.9)'; roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+  ctx.strokeStyle = rgba(col, 0.3); ctx.lineWidth = 1; roundRect(r.x, r.y, r.w, r.h, 6); ctx.stroke();
+  ctx.fillStyle = col; ctx.fillRect(r.x, r.y + 6, 3, r.h - 12);
+  // name and words
+  const tx = r.x + 16, bw = Math.min(220, r.w * 0.3), bx = r.x + r.w - bw - 128;
+  ctx.textAlign = 'left'; ctx.letterSpacing = '0.08em';
+  fitFont(q.n, bx - tx - 16, '700', 13, "'Chakra Petch', Barlow, system-ui, sans-serif", 9);
+  ctx.fillStyle = '#f8fafc'; ctx.fillText(q.n, tx, r.y + r.h * 0.44);
+  ctx.letterSpacing = '0';
+  fitFont(q.d, bx - tx - 16, '500', 10.5, face, 8);
+  ctx.fillStyle = '#94a3b8'; ctx.fillText(q.d, tx, r.y + r.h * 0.44 + 15);
+  // the bar
+  const by = r.y + r.h / 2 - 4;
+  ctx.fillStyle = 'rgba(2,6,23,0.85)'; roundRect(bx, by, bw, 9, 4.5); ctx.fill();
+  ctx.strokeStyle = 'rgba(148,163,184,0.15)'; ctx.stroke();
+  if (u > 0) {
+    const fw = Math.max(9, bw * u), gr = ctx.createLinearGradient(bx, 0, bx + fw, 0);
+    gr.addColorStop(0, rgba(col, 0.5)); gr.addColorStop(1, col);
+    ctx.fillStyle = gr; roundRect(bx, by, fw, 9, 4.5); ctx.fill();
+    if (!done) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(bx + fw, by + 4.5, 12, col, 0.3 + 0.12 * Math.sin(t * 4)); ctx.restore(); }
+  }
+  ctx.textAlign = 'center'; ctx.font = '700 10px ' + mono; ctx.fillStyle = '#e2e8f0';
+  ctx.fillText(q.have.toLocaleString() + ' / ' + q.target.toLocaleString(), bx + bw / 2, by - 5);
+  // what it pays
+  const px = r.x + r.w - 108, py = r.y + r.h / 2;
+  if (done) {
+    ctx.save(); ctx.translate(px + 50, py); ctx.rotate(-0.12);
+    ctx.strokeStyle = '#86efac'; ctx.lineWidth = 1.6; roundRect(-42, -10, 84, 20, 3); ctx.stroke();
+    ctx.font = '800 9.5px ' + mono; ctx.fillStyle = '#86efac'; ctx.letterSpacing = '0.12em'; ctx.fillText('PACK GIVEN', 0, 3.5);
+    ctx.restore();
+  } else {
+    const pic = wqPack(), ph = Math.min(30, r.h - 10), pw = ph * 0.63;
+    if (pic) ctx.drawImage(pic, px, py - ph / 2, pw, ph);
+    else { ctx.fillStyle = rgba(WQ_COL, 0.5); roundRect(px, py - ph / 2, pw, ph, 2); ctx.fill(); }
+    ctx.textAlign = 'left'; ctx.font = '700 9px ' + mono; ctx.letterSpacing = '0.1em'; ctx.fillStyle = WQ_COL;
+    ctx.fillText('YEAR 1', px + pw + 8, py - 1); ctx.fillText('OG PACK', px + pw + 8, py + 10);
+  }
   ctx.restore();
 }
 // one quest as a row: its name and words, its bar, and its pack (done, filling, or not yet open)
