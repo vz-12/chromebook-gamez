@@ -29,7 +29,7 @@
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync, statSync, readFileSync, readdirSync } from 'node:fs';
-import { join, extname, normalize, dirname } from 'node:path';
+import { join, extname, normalize, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -248,7 +248,7 @@ server.close();
 const hash = createHash('sha256');
 for (const f of readdirSync(join(ROOT, 'ship-looks')).sort()) hash.update(readFileSync(join(ROOT, 'ship-looks', f)));
 const ver = hash.digest('hex').slice(0, 10);
-if (normalize(OUT) === normalize(join(ROOT, 'ship-looks'))) {
+if (resolve(OUT) === resolve(ROOT, 'ship-looks')) {
   const html = join(ROOT, 'index.html'), src = readFileSync(html, 'utf8');
   const next = src.replace(/const SHIP_SHOT_VER = '[0-9a-f]*';/, `const SHIP_SHOT_VER = '${ver}';`);
   if (next !== src) await writeFile(html, next);

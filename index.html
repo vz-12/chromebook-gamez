@@ -78662,7 +78662,9 @@ function drawShipHull(colStroke, colFill) {
    is lit by whatever charge is actually in it. Nothing crosses the outline,
    so the ship reads exactly the same at a glance. */
 function hullDetail(hullCol) {
-  const dark = 'rgba(9,15,28,0.8)';
+  const fin = ShipLook.trim();             // SHIP LOOKS: a skin's finish colours its panel lines and lit lines
+  const dark = fin ? fin.panel : 'rgba(9,15,28,0.8)';
+  if (fin && fin.line) hullCol = fin.line;
   if (P.charId === 'ember') {
     // the rail: a channel down the nose, ending at the emitter
     ctx.strokeStyle = dark; ctx.lineWidth = 3.4;
@@ -78740,7 +78742,7 @@ function hullDetail(hullCol) {
     ctx.restore();
     return;
   }
-  ctx.strokeStyle = 'rgba(11,18,32,0.75)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = fin ? dark : 'rgba(11,18,32,0.75)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(14, 0); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(-2, -6.4); ctx.lineTo(-2, 6.4); ctx.stroke();
   ctx.strokeStyle = rgba(hullCol, 0.85); ctx.lineWidth = 1.2;
@@ -79015,7 +79017,8 @@ function drawPlayer() {
     return;
   }
 
-  ctx.lineWidth = 2.4;
+  const fin = ShipLook.trim();             // SHIP LOOKS: a skin's finish sets the edge and the canopy
+  ctx.lineWidth = fin && fin.edge ? fin.edge : 2.4;
   ctx.strokeStyle = hullCol;
   // while phasing the hull is barely filled — you are not really there
   const hullFill = phasing ? 'rgba(167,139,250,0.10)'
@@ -79025,8 +79028,8 @@ function drawPlayer() {
   ShipLook.paint(phasing);               // SHIP LOOKS: a worn skin, under the detail
   if (FXO.mat) hullDetail(hullCol);
   ShipLook.over();                       // and the decals, over it
-  // canopy: a blister on the runner, a slit set back behind EMBER's rail
-  ctx.fillStyle = '#e0f2fe';
+  // canopy: a blister on the runner, a slit set back behind EMBER's rail (a skin's glass, if it has one)
+  ctx.fillStyle = fin && fin.glass ? fin.glass : '#e0f2fe';
   ctx.beginPath();
   if (P.charId === 'ember') ctx.ellipse(-1.4, 0, 2.5, 1.8, 0, 0, TAU);
   else if (P.charId === 'runner') ctx.ellipse(3, 0, 3.1, 1.9, 0, 0, TAU);
@@ -89727,8 +89730,8 @@ function drawMenuDaily() {
    the version of the pictures (ship-looks/*.webp), written by
    scripts/look-renders.mjs when it redraws them.
    ========================================================================= */
-const SHIP_ART_VER = '8d426c91da';
-const SHIP_SHOT_VER = '167266264d';
+const SHIP_ART_VER = 'f8f5c5b105';
+const SHIP_SHOT_VER = 'cd33d03bf2';
 const SHIP_KINDS = ['skin', 'wing', 'trail'];
 const SHIP_KIND_N = { skin: 'SKIN', wing: 'DECAL', trail: 'TRAIL' };
 const SHIP_SET_N = { 'og-y1': 'YEAR 1 OG PACK', 'celebration-y1': 'YEAR 1 CELEBRATION PACK' };
@@ -89916,6 +89919,14 @@ const ShipLook = {
     rgba = k.rgba; drawGlow = k.drawGlow;
     if (k.st) Object.assign(ST, k.st);
     if (k.sta) Object.assign(STA, k.sta);
+  },
+  /* a worn skin's finish, for the hull's own lines and canopy (SHIP_ART.trim): its panel
+     lines' colour, its lit lines', its canopy's and its edge's width; null when none is
+     worn, the art is not in, or the hull is flashing or phasing (then the stock look) */
+  trim() {
+    if (!ShipLook.ready() || !P || P.hurtFlash > 0 || (P.ghost > 0 && P.dashT > 0)) return null;
+    const id = ShipLook.worn(P.charId, 'skin');
+    try { return id && SHIP_ART.trim ? SHIP_ART.trim(id) : null; } catch (e) { return null; }
   },
   // a worn skin's paint: over the hull's fill, under its detail (`tint`: over THE VAGRANT's kit, as colour)
   paint(phasing, tint) {
@@ -91419,8 +91430,9 @@ const NM = {
   key(k) {
     if (NM.op) return NM.opKey(k);
     if (NM.cal) {
-      // ENTER or SPACE on the box: the first door that waits (a pad or a keyboard had no way to open one)
-      if ((k === 'enter' || k === ' ') && NM.cal.stage === 'box') {
+      // ENTER or SPACE on the box: the first door that waits (a pad or a keyboard had no way to open one);
+      // a guest's SPACE stays put, since it is the key that plays and the door would ask them to sign in
+      if ((k === 'enter' || (k === ' ' && Packs.d && Packs.d.signedIn)) && NM.cal.stage === 'box') {
         const x = Packs.d && Packs.d.calendar.doors.find(d => d.ready && !d.claimed);
         if (x) NM.calDoor(x.day);
         return true;
