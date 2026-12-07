@@ -44438,6 +44438,7 @@ function update(dt) {
     opoBootCheck();                      // a profile he holds goes straight into the lock, on any device
     if (state === 'opolock') return;
     updateMenu(dt);
+    if (uiArm > 0) uiArm -= dt;          // the guard runs down here too (event mode's screen waits on it)
     // updateMenu can move us elsewhere; the notes only belong on the menu
     if (state === 'menu') linksTick();   // a co-op room someone sent, first (LINKS)
     if (state === 'menu') logAutoTick(dt);
@@ -89735,6 +89736,14 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
   transform:rotate(-3.5deg);display:flex;flex-direction:column;gap:4px}
 #nm .hole b{font-family:'Chakra Petch',Barlow,sans-serif;font-size:15px;letter-spacing:.14em;color:#c4b5fd}
 #nm .hole span{font-size:12px;color:#94a3b8}
+#nm .sides{position:absolute;left:32px;top:118px;width:470px;padding:14px 16px;border:1px solid rgba(186,230,253,.35);border-radius:4px;background:rgba(5,9,18,.8);display:flex;flex-direction:column;gap:10px;z-index:3}
+#nm .side1{flex:1;display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:3px;border:1px solid var(--sc);background:rgba(5,7,12,.7);transition:background .2s,transform .15s}
+#nm .side1:hover{background:rgba(148,163,184,.14);transform:translateY(-2px)}
+#nm .side1.armed{background:rgba(148,163,184,.22);animation:nmArm .6s ease-in-out infinite alternate}
+#nm .side1 b{font-family:'Chakra Petch',Barlow,sans-serif;font-size:17px;letter-spacing:.12em;color:#f8fafc}
+#nm .side1 span{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--sc)}
+#nm.compact .sides{left:18px;top:96px;width:420px;padding:10px 12px}
+@keyframes nmArm{from{box-shadow:0 0 0 rgba(255,255,255,0)}to{box-shadow:0 0 22px var(--sc)}}
 #nm .sign{position:absolute;right:24px;top:20px;padding:10px 14px;border:1px solid rgba(248,113,113,.6);border-radius:3px;background:rgba(20,6,8,.75);display:flex;flex-direction:column;gap:3px}
 #nm .sign b{font-family:'Chakra Petch',Barlow,sans-serif;font-size:15px;letter-spacing:.14em;color:#fca5a5}
 #nm .sign span{font-size:12px;color:#cbd5e1}
@@ -90000,7 +90009,8 @@ const NM = {
       fsToggleUp(), fsEventMode(), hlHatchUp(), Wallet.balance, Wallet.status, Account.me ? Account.me.name : '', Account.admin,
       Save.profile.name, Save.profile.best, held, side, live, surv, !!QOL.install, Board.status, Board.top.length,
       Daily.day, NM.recent().length, Save.profile.outsiderIn ? 1 : 0, NM.compact, fsWolfShown(), CHARS.length,
-      Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : ''].join('|');
+      Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : '',
+      FS.arm && Date.now() - FS.armAt < FS_SIDE_ARM_MS ? FS.arm : '', Snow.busy, Snow.err].join('|');
   },
 
   /* ---------------------------------------------------------------- data */
@@ -90156,7 +90166,7 @@ const NM = {
     if (up) sw += `<div class="swd"></div><button class="seg ev${ev ? ' on' : ''}" data-a="toEvent" tabindex="-1">${tree}<span>${nmEsc(FS_EVENT.n)}</span></button>`;
     if (hl) sw += `<div class="swd"></div><button class="seg hl" data-a="vigil" tabindex="-1"><span>ALL HALLOWS</span></button>`;
     sw += `<button class="ar" data-a="flip" tabindex="-1" aria-label="Next mode"${up ? '' : ' disabled'}>›</button></div>`;
-    const cap = ev ? 'THE FROST LEGION HAS COME DOWN · ' + (Snow.side() ? 'YOU FLY FOR ' + FS_SIDES[Snow.side()].n : 'PICK A SIDE IN THE SIDES')
+    const cap = ev ? 'THE FROST LEGION HAS COME DOWN · ' + (Snow.side() ? 'YOU FLY FOR ' + FS_SIDES[Snow.side()].n : 'PICK YOUR SIDE BELOW')
               : up ? 'E FLIPS TO ' + FS_EVENT.n : 'SURVIVE THE ARENA';
     // PLAY, its ▾, the second button
     const modes = [];
@@ -90198,6 +90208,14 @@ const NM = {
     let extra = '';
     if (Save.profile.outsiderIn) extra += `<button class="hole" data-a="hole" tabindex="-1"><b>THE HOLE</b><span>he left it open · H</span></button>`;
     try { if (Live.what()) extra += `<button class="sign" data-a="sign" tabindex="-1"><b>● ON AIR</b><span>THE SIGN · U to watch</span></button>`; } catch (e) {}
+    if (ev && !Snow.side()) {
+      const armed = FS.arm && Date.now() - FS.armAt < FS_SIDE_ARM_MS ? FS.arm : null;
+      extra += `<div class="sides"><span class="lbl" style="color:#e0f2fe">PICK A SIDE · ONCE A SEASON</span><div style="display:flex;gap:10px">` +
+        FS_SIDE_IDS.map(id => { const S = FS_SIDES[id], on = armed === id;
+          return `<button class="side1${on ? ' armed' : ''}" data-a="side" data-v="${id}" tabindex="-1" style="--sc:${S.col}"${Snow.busy ? ' disabled' : ''}>` +
+            `<b>${on ? 'PRESS AGAIN TO JOIN' : nmEsc(S.act)}</b><span>${nmEsc(S.n)}</span></button>`; }).join('') +
+        `</div>${Snow.err ? `<span class="perr">${nmEsc(Snow.err)}</span>` : `<span style="font-size:13px;line-height:1.4;color:#cbd5e1">${nmEsc(FS_SIDES.faithful.say)} / ${nmEsc(FS_SIDES.thaw.say)}</span>`}</div>`;
+    }
     return sw + `<span class="lbl cap">${nmEsc(cap)}</span>` + extra + mlist +
       `<div class="pblock"><div class="prow">${play}</div>${second}</div>` + car + box;
   },
@@ -90617,6 +90635,7 @@ const NM = {
       case 'survey': try { Survey.open(); } catch (e) {} return;
       case 'event': if (fsToggleUp() && !fsEventMode()) fsToggle(); T.sig = ''; return;
       case 'install': qolOnLift(installApp); return;
+      case 'side': fsPickPress(v); T.sig = ''; setTimeout(() => { T.sig = ''; }, FS_SIDE_ARM_MS + 50); return;
       case 'sides': if (!fsLive()) return; if (!fsEventMode()) fsSetMode('event'); T.peek = 'event'; Audio_.select(); return;
       case 'calendar': if (fsEventMode()) fsPacksOpen(); return;
       case 'quests':
