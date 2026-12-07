@@ -29,7 +29,7 @@
      /api/survey        the menu's QUICK SURVEY: its questions, the answers, and
                         the results for an admin (survey.js, survey-bank.js)
      /api/wallet        the currency: what a profile or account holds, read only;
-                        only the Worker pays it (wallet.js)
+                        only the Worker pays it, a gift included (wallet.js)
      /api/snow          THE FIRST SNOW's two sides: join one, file a TWELVE DAYS
                         run, read the standings (snow.js)
      /api/packs         packs: held, bought with earned VOID CREDITS, opened (drawn
