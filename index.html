@@ -90069,6 +90069,77 @@ const Market = {
 };
 
 /* ---- THE MENU: begin (lifted from the art kit, menu-art/nm; edit there) ---- */
+/* nmMorph: the menu patched in place rather than rebuilt (VOIDRUNNER, 8 Dec 2026: "smoother
+   animations"). Its markup is built as a string, as ever; this lays the string over what is
+   there, keeping every element that is still the same element (its tag, and its data-k if it
+   has one) and changing only what differs: an attribute, a text, a child. So a hover holds, a
+   bar's width or a button's colour moves under its CSS transition, an image never reloads, and
+   nothing restarts its animation because some unrelated figure changed.
+     data-k      an element's identity among its siblings: a different key is a different element
+     data-keep   its children are its own (live code moves them): attributes only
+     data-out    on its way out it animates first: l / r (a screen leaving to that side), d, f (a fade)
+     data-cnt    a number counted to by NM.counts, so its text is left alone
+   A canvas keeps its size (setting it, even to the same, would clear it). */
+const nmTpl = typeof document !== 'undefined' ? document.createElement('template') : null;
+function nmKey(n) { return n.nodeType === 1 ? n.getAttribute('data-k') || '' : ''; }
+function nmSame(a, b) { return a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && nmKey(a) === nmKey(b))); }
+function nmMorph(root, html) { nmTpl.innerHTML = html; nmKids(root, nmTpl.content); }
+function nmKids(par, next) {
+  const olds = Array.from(par.childNodes).filter(o => !(o.nodeType === 1 && o.classList.contains('nm-out'))), news = Array.from(next.childNodes);
+  const byKey = new Map(), plain = [];
+  for (const o of olds) { const k = nmKey(o); if (k) byKey.set(k, o); else plain.push(o); }
+  const used = new Set(), out = [];
+  let pi = 0;
+  for (const n of news) {
+    const k = nmKey(n);
+    let o = null;
+    if (k) { const c = byKey.get(k); if (c && nmSame(c, n)) o = c; }
+    else { const c = plain[pi]; if (c) { pi++; if (nmSame(c, n)) o = c; } }
+    if (o) { used.add(o); nmPatch(o, n); out.push(o); } else out.push(n);
+  }
+  for (const o of olds) if (!used.has(o)) nmLeave(o);
+  out.forEach((n, i) => { const at = par.childNodes[i]; if (at !== n) par.insertBefore(n, at || null); });
+}
+function nmPatch(a, b) {
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  const canvas = a.tagName === 'CANVAS';
+  for (const at of Array.from(b.attributes)) {
+    if (canvas && (at.name === 'width' || at.name === 'height')) continue;
+    if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  }
+  for (const at of Array.from(a.attributes)) if (!b.hasAttribute(at.name) && at.name !== 'data-shown' && !(canvas && (at.name === 'width' || at.name === 'height'))) a.removeAttribute(at.name);
+  if (b.hasAttribute('data-keep') || (b.hasAttribute('data-cnt') && a.hasAttribute('data-shown'))) return;
+  nmKids(a, b);
+}
+// an element that is no longer in the menu: gone, or first out the way it was told
+function nmLeave(o) {
+  let how = o.nodeType === 1 ? o.getAttribute('data-out') : null;
+  if (!how || (NM && NM.reduced)) { o.remove(); return; }
+  if (nmKey(o).startsWith('scr:')) how = NM.outDir || how;   // a screen leaves the way this move goes, not the way it came
+  const x = o.offsetLeft, y = o.offsetTop, w = o.offsetWidth, h = o.offsetHeight, par = o.parentNode;
+  o.removeAttribute('data-k');
+  // out of the flow, where it stood, so what replaces it has the room at once
+  const pos = getComputedStyle(o).position;
+  if (pos !== 'absolute' && pos !== 'fixed') Object.assign(o.style, { position: 'absolute', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', margin: '0' });
+  par.appendChild(o);
+  o.classList.add('nm-out', 'nm-out-' + how);
+  setTimeout(() => o.remove(), 300);
+}
+// the backdrop's stars: one tile, drawn once, at three brightnesses
+function nmStarTile() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  let seed = 7;
+  const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 90; i++) {
+    const x = R() * 512, y = R() * 512, r = 0.4 + Math.pow(R(), 4) * 1.6, a = 0.25 + R() * 0.75;
+    const tint = R() < 0.15 ? '186,230,253' : R() < 0.1 ? '253,230,138' : '255,255,255';
+    g.fillStyle = `rgba(${tint},${a})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    if (r > 1.2) { const gl = g.createRadialGradient(x, y, 0, x, y, r * 4); gl.addColorStop(0, `rgba(${tint},${a * 0.35})`); gl.addColorStop(1, `rgba(${tint},0)`); g.fillStyle = gl; g.beginPath(); g.arc(x, y, r * 4, 0, Math.PI * 2); g.fill(); }
+  }
+  return c.toDataURL('image/png');
+}
+
 /* ================================= THE MENU =================================
    The main menu, rebuilt (user, 6 Dec 2026) as it was designed and approved on
    the canvas "VOIDRUNNER — the new menu". It is HTML over the canvas, as
@@ -90427,6 +90498,48 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 @keyframes nmLimit{to{background-position:-300% 0}}
 @keyframes nmLimitJolt{0%,86%,100%{transform:none}88%{transform:translateX(2px) skewX(-8deg)}92%{transform:translateX(-1px) skewX(4deg)}}
 @keyframes nmLimitGhost{0%,86%,100%{opacity:0;transform:none}88%{opacity:1;transform:translate(-4px,1px)}92%{opacity:.7;transform:translate(3px,-1px)}}
+/* the backdrop behind every screen: deep space lit in the tab's colour, stars drifting at two depths,
+   a floor of light far below, all of it transforms only (composited: nothing repaints as it moves) */
+#nm .bd{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;color:var(--bdc,#38bdf8);transition:color 1.4s ease}
+#nm .bd > i{position:absolute;display:block}
+#nm .bd .sky{inset:0;background:radial-gradient(ellipse 130% 85% at 50% 115%,#0c1626 0%,#060910 52%,#030408 100%)}
+#nm .bd .neb{width:90vmax;height:90vmax;border-radius:50%;background:radial-gradient(circle,currentColor 0%,transparent 60%);will-change:transform}
+#nm .bd .n1{left:-28vmax;top:-46vmax;opacity:.2;animation:nmNeb1 70s ease-in-out infinite alternate}
+#nm .bd .n2{right:-34vmax;bottom:-50vmax;opacity:.16;animation:nmNeb2 90s ease-in-out infinite alternate}
+#nm .bd .n3{left:34%;top:8%;width:60vmax;height:60vmax;opacity:.07;color:#a78bfa;animation:nmNeb1 110s ease-in-out infinite alternate-reverse}
+#nm .bd .hz{left:-10%;right:-10%;top:58%;height:22%;background:radial-gradient(ellipse 50% 50% at 50% 50%,currentColor 0%,transparent 70%);opacity:.12}
+#nm .bd .st{left:0;top:0;width:100%;height:200%;background-image:var(--stars);background-repeat:repeat;will-change:transform}
+#nm .bd .s1{background-size:520px 520px;opacity:.35;animation:nmStars 240s linear infinite}
+#nm .bd .s2{background-size:1100px 1100px;opacity:.6;animation:nmStars 150s linear infinite}
+#nm .bd .s3{background-size:700px 700px;opacity:0;animation:nmStars 190s linear infinite,nmTwinkle 6s ease-in-out infinite}
+#nm .bd .fl{left:-60%;right:-60%;bottom:-4%;height:44%;overflow:hidden;transform:perspective(520px) rotateX(62deg);transform-origin:50% 100%;opacity:.22;
+  -webkit-mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.6) 40%,transparent 92%);mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.6) 40%,transparent 92%)}
+#nm .bd .fl b{position:absolute;left:0;right:0;top:-90px;bottom:0;background-image:linear-gradient(currentColor 1.5px,transparent 1.5px),linear-gradient(90deg,currentColor 1.5px,transparent 1.5px);
+  background-size:90px 90px;will-change:transform;animation:nmFloor 6s linear infinite}
+#nm .bd .vg{inset:0;background:radial-gradient(ellipse 85% 75% at 50% 45%,transparent 50%,rgba(0,0,0,.7) 100%)}
+#nm .f{z-index:1}
+#nm .tile{box-shadow:0 12px 34px rgba(0,0,0,.32)}
+/* PLAY's picture leans with the pointer, and dust drifts across it */
+#nm .pbg{will-change:transform;transition:none}
+#nm .pbg .dust{position:absolute;left:0;top:0;width:100%;height:200%;background-image:var(--stars);background-size:640px 640px;opacity:.35;mix-blend-mode:screen;animation:nmStars 120s linear infinite;pointer-events:none}
+/* screens: in from the side you went toward, out the other way; anything that closes fades */
+#nm .scr.enter.fr > *,#nm .scr.enter.fr .grid > *{animation-name:nmInR}
+#nm .scr.enter.fl > *,#nm .scr.enter.fl .grid > *{animation-name:nmInL}
+#nm .nm-out{pointer-events:none !important;animation:nmOutF .2s ease-in both}
+#nm .nm-out-l{animation:nmOutL .26s cubic-bezier(.4,0,.9,.6) both}
+#nm .nm-out-r{animation:nmOutR .26s cubic-bezier(.4,0,.9,.6) both}
+#nm .nm-out-d{animation:nmOutD .18s ease-in both}
+@keyframes nmInR{from{opacity:0;transform:translateX(46px)}to{opacity:1;transform:none}}
+@keyframes nmInL{from{opacity:0;transform:translateX(-46px)}to{opacity:1;transform:none}}
+@keyframes nmOutL{to{opacity:0;transform:translateX(-46px)}}
+@keyframes nmOutR{to{opacity:0;transform:translateX(46px)}}
+@keyframes nmOutD{to{opacity:0;transform:translateY(-6px) scale(.98)}}
+@keyframes nmOutF{to{opacity:0}}
+@keyframes nmNeb1{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(8vmax,6vmax,0) scale(1.12)}}
+@keyframes nmNeb2{from{transform:translate3d(0,0,0) scale(1.05)}to{transform:translate3d(-9vmax,-5vmax,0) scale(.95)}}
+@keyframes nmStars{to{transform:translate3d(0,-50%,0)}}
+@keyframes nmTwinkle{0%,100%{opacity:0}50%{opacity:.9}}
+@keyframes nmFloor{to{transform:translate3d(0,90px,0)}}
 @media (prefers-reduced-motion: reduce){#nm *,#nm *::after{animation:none !important;transition:none !important}}
 @keyframes nmAppear{from{opacity:0}to{opacity:1}}
 @keyframes nmIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -90567,7 +90680,10 @@ const NM = {
     document.head.appendChild(st);
     const el = document.createElement('div');
     el.id = 'nm'; el.hidden = true;
-    el.innerHTML = '<div class="f"></div>';
+    el.innerHTML = '<div class="bd" aria-hidden="true"><i class="sky"></i><i class="neb n1"></i><i class="neb n2"></i><i class="neb n3"></i><i class="hz"></i>' +
+      '<i class="fl"><b></b></i><i class="st s1"></i><i class="st s2"></i><i class="st s3"></i><i class="vg"></i></div><div class="f"></div>';
+    try { el.style.setProperty('--stars', 'url(' + nmStarTile() + ')'); } catch (e) {}
+    try { NM.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { NM.reduced = false; }
     el.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // never focused: Space stays the game's
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-a]');
@@ -90590,7 +90706,7 @@ const NM = {
       if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2 && NM.tab !== 'hangar') NM.stepTab(dx < 0 ? 1 : -1);
     }, { passive: true });
     document.body.appendChild(el);
-    NM.el = el; NM.f = el.firstChild;
+    NM.el = el; NM.f = el.querySelector('.f'); NM.bd = el.querySelector('.bd');
     const back = document.createElement('button');
     back.id = 'nm-back'; back.hidden = true;
     back.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
@@ -90627,7 +90743,7 @@ const NM = {
     if (NM.tab === 'store') Market.tick(NM.store === 'market');   // THE AFTERMARKET: what is up, kept fresh while the store is
     const now = performance.now();
     const calMoving = NM.cal && (NM.cal.stage === 'swing' || NM.cal.stage === 'fly');   // the door and the pack move in the page: no redraw under them
-    if (now - NM.sigAt > 350 && !calMoving) {
+    if ((NM.sig === '' || now - NM.sigAt > 350) && !calMoving) {   // asked for (sig emptied): now; otherwise a few times a second
       NM.sigAt = now;
       const s = NM.signature();
       if (s !== NM.sig) { NM.sig = s; NM.render(); }
@@ -90712,6 +90828,20 @@ const NM = {
   },
   picOf(p) { return p.pic || NM.hullPic(p.id, p.col); },
   bgOf(p) { return NM_PIC[p.id] ? nmImg('bg_' + p.id + '.webp') : ''; },
+  // a balance that counts its way to a new figure rather than jumping (nmMorph leaves its text to NM.counts)
+  cntAttr() { return Wallet.balance === null ? '' : ` data-cnt="${Math.max(0, Wallet.balance | 0)}"`; },
+  counts() {
+    NM.f.querySelectorAll('[data-cnt]').forEach(el => {
+      const t = +el.getAttribute('data-cnt');
+      if (!Number.isFinite(t)) return;
+      let v = el.dataset.shown == null ? t : +el.dataset.shown;
+      if (v === t) return;
+      const step = (t - v) * 0.16;
+      v = Math.abs(t - v) < 1 ? t : v + (Math.abs(step) < 1 ? Math.sign(step) : step);
+      el.dataset.shown = String(v);
+      el.textContent = Math.round(v).toLocaleString();
+    });
+  },
   credits() { return Wallet.balance === null ? (Wallet.status === 'offline' ? '—' : '…') : Math.max(0, Wallet.balance | 0).toLocaleString(); },
   callsign() { return (Account.me && (Account.me.display || Account.me.name)) || Save.profile.name || 'CALLSIGN'; },
   // RECENT: the looks this machine has seen arrive, newest first (Save.profile.nmGot)
@@ -90768,17 +90898,39 @@ const NM = {
     NM.f.style.setProperty('--acc2', acc2);
     const scr = NM.tab === 'play' ? NM.playHTML() : NM.tab === 'hangar' ? NM.hangarHTML()
               : NM.tab === 'career' ? NM.careerHTML() : NM.storeHTML();
-    const view = NM.tab + '/' + NM.sub + '/' + NM.store, fresh = view !== NM.view;
-    NM.f.innerHTML = (NM.tab === 'play' ? NM.playBg() : '') + NM.barHTML() +
-      '<div class="scr' + (fresh || NM.entering ? ' enter' : '') + '">' + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.sides && fsLive() ? NM.sidesHTML() : '') + (NM.op ? NM.opHTML() : '') + (NM.cal ? NM.calHTML() : '');
+    const view = NM.tab + '/' + NM.sub + '/' + NM.store, fresh = view !== NM.view, now = performance.now();
+    if (fresh) { NM.dir = NM.view ? Math.sign(NM.viewRank(view) - NM.viewRank(NM.view)) : 0; NM.viewAt = now; NM.outDir = NM.dir > 0 ? 'l' : NM.dir < 0 ? 'r' : 'f'; }
+    // a screen keeps its way in for a moment, so a render a beat after it (data arriving) does not cut it short
+    const enter = fresh || NM.entering || now - (NM.viewAt || 0) < 700;
+    const d = NM.dir || 0, cls = 'scr' + (enter ? ' enter' + (d > 0 ? ' fr' : d < 0 ? ' fl' : '') : '');
+    const html = (NM.tab === 'play' ? NM.playBg() : '') + NM.barHTML() +
+      `<div class="${cls}" data-k="scr:${view}" data-out="${d > 0 ? 'l' : d < 0 ? 'r' : 'f'}">` + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.sides && fsLive() ? NM.sidesHTML() : '') + (NM.op ? NM.opHTML() : '') + (NM.cal ? NM.calHTML() : '');
+    if (NM.f.firstChild) nmMorph(NM.f, html); else NM.f.innerHTML = html;
     if (NM.entering) { NM.f.classList.remove('appear'); void NM.f.offsetWidth; NM.f.classList.add('appear'); }
     NM.view = view; NM.entering = false;
+    NM.backdrop();
     NM.slideTabBar();
     NM.lastPilot = -1;
     NM.live(performance.now());
     if (NM.op && NM.op.stage === 'focus') NM.ripPaint();
   },
 
+  // where a view sits, left to right (tabs, then a tab's own screens), for which way a new one comes in
+  viewRank(v) {
+    const [t, sb, st] = String(v).split('/'), T = ['play', 'hangar', 'career', 'store'].indexOf(t);
+    const S = t === 'hangar' ? ['home', 'packs', 'garage', 'custom', 'recent'].indexOf(sb) : t === 'store' ? ['home', 'market', 'exchange'].indexOf(st) : 0;
+    return T * 10 + Math.max(0, S);
+  },
+  // the backdrop takes the colour of where you are
+  backdrop() {
+    if (!NM.bd) return;
+    const c = NM.tab === 'play' ? (NM.pilots()[selectedChar] || {}).col || '#67e8f9'
+            : NM.tab === 'hangar' ? (NM.sub === 'packs' ? '#fb923c' : '#38bdf8')
+            : NM.tab === 'career' ? '#a78bfa'
+            : NM.store === 'market' ? '#c084fc' : '#f59e0b';
+    const col = fsEventMode() ? '#bae6fd' : c;
+    if (NM.bdc !== col) { NM.bdc = col; NM.bd.style.setProperty('--bdc', col); }
+  },
   slideTabBar() {
     const bar = NM.f.querySelector('[data-r="tabbar"]'), on = NM.f.querySelector('.tab.on');
     if (!bar || !on) return;
@@ -90801,8 +90953,8 @@ const NM = {
         `<span class="nm">${nmEsc(NM.callsign().toUpperCase())}</span><span class="lbl" style="font-size:9px;color:#fbbf24">${nmEsc(best)}</span></span></button>`
       : '';
     const sign = Account.me || Account.off() ? '' : `<button class="signin" data-a="signin" tabindex="-1">SIGN IN</button>`;
-    return `<div class="bar${NM.tab === 'play' ? '' : ' solid'}"><div class="word">VOIDRUNNER</div><nav class="tabs" aria-label="Menu tabs">${tabs}<span class="tabbar" data-r="tabbar"></span></nav>` +
-      `<div class="right"><button class="cr" data-a="tab" data-v="store" tabindex="-1" aria-label="${CUR.n}"><b>${CUR.sym}</b><span>${NM.credits()}</span></button>` +
+    return `<div class="bar${NM.tab === 'play' ? '' : ' solid'}" data-k="bar"><div class="word">VOIDRUNNER</div><nav class="tabs" aria-label="Menu tabs">${tabs}<span class="tabbar" data-r="tabbar"></span></nav>` +
+      `<div class="right"><button class="cr" data-a="tab" data-v="store" tabindex="-1" aria-label="${CUR.n}"><b>${CUR.sym}</b><span${NM.cntAttr()}>${NM.credits()}</span></button>` +
       who + sign +
       `<button class="gearb${NM.gear ? ' on' : ''}" data-a="gear" tabindex="-1" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>`;
   },
@@ -90814,7 +90966,7 @@ const NM = {
       : NM.tab === 'hangar' && NM.sub === 'packs' ? [['A / D', 'BROWSE'], ['ENTER', 'OPEN'], ['ESC', 'HANGAR']]
       : [['1–4', 'TABS'], ['ESC', 'BACK'], ['S', 'SETTINGS'], ['X', 'CODEX']];
     const note = NM.note && uiTime < NM.noteT ? `<span style="color:#67e8f9">${nmEsc(NM.note)}</span>` : '';
-    return `<div class="ft">${keys.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('')}${note}` +
+    return `<div class="ft" data-k="ft">${keys.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('')}${note}` +
       (BETA ? `<span class="beta">BETA · EVERYTHING UNLOCKED · NOTHING IS SAVED</span>` : '') +
       `<span class="ver">${nmEsc(location.hostname === 'voidrunner.online' ? 'BLOCKED AT SCHOOL?  ' + SCHOOL_HOST.toUpperCase() : '')}</span></div>`;
   },
@@ -90827,7 +90979,7 @@ const NM = {
     try { if (ostDoorUp()) g.push(['ost', 'THE SOUNDTRACK', 'M']); } catch (e) {}
     if (QOL.install) g.push(['install', 'INSTALL AS AN APP', '']);
     try { if (labDoorUp()) g.push(['lab', 'THE LAB (ADMIN)', '']); } catch (e) {}
-    return `<div class="gear" role="menu">${g.map(x => `<button class="gi" data-a="${x[0]}" tabindex="-1"><span>${x[1]}</span><i>${x[2]}</i></button>`).join('')}</div>`;
+    return `<div class="gear" role="menu" data-k="gear" data-out="d">${g.map(x => `<button class="gi" data-a="${x[0]}" tabindex="-1"><span>${x[1]}</span><i>${x[2]}</i></button>`).join('')}</div>`;
   },
 
   /* THE SIDES: the two sides' standings, per head, and the way to join one */
@@ -90849,7 +91001,7 @@ const NM = {
         (names ? `<span style="font-size:13px;line-height:1.5;color:#94a3b8">${names}</span>` : '') + join + `</div>`;
     };
     // centred by its wrapper, not a transform: nmDrop animates transform and would undo it
-    return `<div class="op" style="z-index:15"><div class="dim" data-a="sidesX"></div>` +
+    return `<div class="op" style="z-index:15" data-k="sides" data-out="f"><div class="dim" data-a="sidesX"></div>` +
       `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none">` +
       `<div style="pointer-events:auto;width:900px;max-width:94%;max-height:94%;overflow:auto;box-sizing:border-box;` +
       `padding:26px;border:1px solid #1e293b;border-radius:6px;background:rgba(7,10,18,.97);display:flex;flex-direction:column;gap:16px;animation:nmDrop .25s cubic-bezier(.2,.8,.2,1) both">` +
@@ -90864,9 +91016,9 @@ const NM = {
   /* --------------------------------------------------------------- PLAY */
   playBg() {
     const p = NM.pilots()[selectedChar] || NM.pilots()[0], ev = fsEventMode();
-    return `<div class="pbg" aria-hidden="true" data-r="pbg" style="background:radial-gradient(ellipse 60% 70% at 62% 42%, ${p.col}33, #05060a 70%)">` +
+    return `<div class="pbg" aria-hidden="true" data-r="pbg" data-k="pbg" data-keep data-out="f" style="background:radial-gradient(ellipse 60% 70% at 62% 42%, ${p.col}33, #05060a 70%)">` +
       `<img data-r="bgn" src="${nmEsc(NM.bgOf(p))}" alt="" style="opacity:${ev || !NM.bgOf(p) ? 0 : 1}">` +
-      `<img src="${nmImg('bg_event.webp')}" alt="" style="opacity:${ev ? 1 : 0}"><div class="sh1"></div><div class="sh2"></div></div>`;
+      `<img data-r="bge" src="${nmImg('bg_event.webp')}" alt="" style="opacity:${ev ? 1 : 0}"><i class="dust"></i><div class="sh1"></div><div class="sh2"></div></div>`;
   },
   playHTML() {
     const ev = fsEventMode(), up = fsToggleUp(), hl = hlHatchUp();
@@ -90971,6 +91123,16 @@ const NM = {
   /* Every frame: the carousel when the pilot changed, the box turning, the clock. */
   live(now) {
     try { ShipLook.tick(); } catch (e) {}
+    NM.counts();
+    if (NM.tab === 'play') {   // the picture leans a little toward the pointer, eased
+      const pbg = NM.f.querySelector('[data-r="pbg"]');
+      if (pbg && !NM.reduced) {
+        const tx = (0.5 - mouse.x / Math.max(1, W)) * 18, ty = (0.5 - mouse.y / Math.max(1, H)) * 12;
+        NM.lean = NM.lean || { x: 0, y: 0 };
+        NM.lean.x += (tx - NM.lean.x) * 0.06; NM.lean.y += (ty - NM.lean.y) * 0.06;
+        pbg.style.transform = `translate3d(${NM.lean.x.toFixed(2)}px,${NM.lean.y.toFixed(2)}px,0) scale(1.03)`;
+      }
+    }
     try { NM.calTick(); } catch (e) {}
     if (NM.tab === 'hangar' && NM.sub === 'custom' && NM.f) NM.customLive();
     if (NM.tab === 'play' && NM.f) {
@@ -91006,6 +91168,9 @@ const NM = {
           } else bg.style.opacity = fsEventMode() || !src ? 0 : 1;
         }
         if (pbg) pbg.style.background = `radial-gradient(ellipse 60% 70% at 62% 42%, ${cur.col}33, #05060a 70%)`;
+        const bge = NM.f.querySelector('[data-r="bge"]');
+        if (bge) bge.style.opacity = fsEventMode() ? 1 : 0;   // the event's picture (the background is kept: nmMorph does not touch it)
+        NM.backdrop();
       }
       const n = NM.slides.length;
       if (n) {
@@ -91303,7 +91468,7 @@ const NM = {
       `<div class="tile" style="grid-column:span 5;grid-row:span 2;background:#050403"><img class="bgi" src="${nmImg('credits_hero.webp')}" alt="A pile of ${CUR.n}" style="object-position:34% 70%">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,4,3,.94) 0%,rgba(5,4,3,.7) 34%,rgba(5,4,3,0) 60%,rgba(5,4,3,.55) 100%)"></div>` +
       `<div style="position:absolute;left:30px;right:30px;top:28px;display:flex;flex-direction:column;gap:8px"><span class="lbl" style="color:#fbbf24">${CUR.sym} ${CUR.n} · YOUR BALANCE</span>` +
-      `<span class="big" style="font-size:84px;color:#fde68a;text-shadow:0 4px 30px rgba(251,191,36,.35)">${NM.credits()}</span><span style="font-size:14px;color:#cbd5e1">Earned or bought, they are the same credits.</span></div>` +
+      `<span class="big" style="font-size:84px;color:#fde68a;text-shadow:0 4px 30px rgba(251,191,36,.35)"${NM.cntAttr()}>${NM.credits()}</span><span style="font-size:14px;color:#cbd5e1">Earned or bought, they are the same credits.</span></div>` +
       `<div style="position:absolute;left:30px;right:30px;bottom:26px;display:flex;flex-direction:column;gap:10px">` +
       `<div style="display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:4px;background:rgba(5,4,3,.72);border:1px solid rgba(251,191,36,.22);font-size:14px;color:#e2e8f0">` +
       `<span class="lbl" style="font-size:10px">HOW THEY ARE EARNED</span><span>a run of a minute or more in an event <span style="color:#fde68a">· ${FS_EVENT.pay.run}</span></span>` +
@@ -91733,7 +91898,7 @@ const NM = {
         `<div style="display:flex;gap:12px;margin-top:6px"><button class="pbtn" data-a="calPack" tabindex="-1" style="background:${art.col};color:#0b0f1a">OPEN IT NOW ›</button>` +
         `<button class="pbtn" data-a="calBack" tabindex="-1" style="border:1px solid #475569;color:#e2e8f0">LATER</button></div></div>`;
     }
-    return `<div class="op cal" style="z-index:16"><div class="dim" data-a="${c.stage === 'box' ? 'calX' : ''}"></div>` +
+    return `<div class="op cal" style="z-index:16" data-k="cal" data-out="f"><div class="dim" data-a="${c.stage === 'box' ? 'calX' : ''}"></div>` +
       `<div class="calhd"><span class="big" style="font-size:30px;letter-spacing:.12em">THE CALENDAR</span>` +
       `<span class="lbl">A DOOR A DAY, 7 TO 31 DECEMBER · A PACK BEHIND EACH · THE STARRED ONES HOLD A YEAR 1 CELEBRATION PACK</span>${say}</div>` +
       `<button class="calx" data-a="${c.stage === 'box' || c.stage === 'got' ? 'calX' : ''}" tabindex="-1">ESC ✕</button>` +
@@ -91852,7 +92017,7 @@ const NM = {
           `<div class="fr" style="box-shadow:0 0 50px ${rc}80;border:2px solid ${rc}">${NM.cardFace(it)}</div></div></button>`;
       }).join('');
       const refund = o.refund ? `<span class="lbl" style="color:#fde68a">A FULL SET: ${CUR.sym} ${o.refund} BACK</span>` : '';
-      return `<div class="op cs"><div class="dim"></div><div class="cards"><span class="lbl" style="color:#cbd5e1">${nmEsc(o.n)} · ${isTouch && !Pad.active ? 'TAP' : 'CLICK'} A CARD TO TURN IT</span>` +
+      return `<div class="op cs" data-k="op" data-out="f"><div class="dim"></div><div class="cards"><span class="lbl" style="color:#cbd5e1">${nmEsc(o.n)} · ${isTouch && !Pad.active ? 'TAP' : 'CLICK'} A CARD TO TURN IT</span>` +
         `<div class="crow">${cards}</div>${refund}<button class="done" style="border:1px solid ${o.art.col};color:#f8fafc" data-a="opDone" tabindex="-1">${o.flips.every(Boolean) ? 'DONE' : 'SKIP'}</button></div></div>`;
     }
     const burst = o.stage === 'burst';
@@ -91870,7 +92035,7 @@ const NM = {
       Array.from({ length: 18 }, (_, i) => `<span style="position:absolute;left:${((nmH(i + 21) - 0.5) * 120).toFixed(0)}px;bottom:0;width:${(3 + nmH(i + 31) * 4).toFixed(1)}px;height:${(3 + nmH(i + 31) * 4).toFixed(1)}px;border-radius:50%;background:#fff;box-shadow:0 0 8px 2px ${bc};--mx:${((nmH(i + 41) - 0.5) * 70).toFixed(0)}px;animation:nmMote ${(0.9 + nmH(i + 51)).toFixed(2)}s ${(0.15 + i * 0.08).toFixed(2)}s ease-out infinite"></span>`).join('') +
       `<div style="position:absolute;left:-120px;bottom:-42px;width:240px;height:84px;border-radius:50%;background:radial-gradient(ellipse 50% 50% at 50% 50%,#fff 0%,${bc} 38%,${bc}00 72%);animation:nmFlare .55s ease-in-out infinite"></div>` +
       `<div style="position:absolute;left:-130px;bottom:-60px;width:260px;height:120px;border-radius:50%;border:3px solid ${bc};box-shadow:0 0 24px ${bc};animation:nmRing 1s ease-out both"></div></div>` : '';
-    return `<div class="op"><div class="dim"></div><div class="glow" data-r="glow"></div>${burst ? '<div class="flash"></div>' : ''}` +
+    return `<div class="op" data-k="op" data-out="f"><div class="dim"></div><div class="glow" data-r="glow"></div>${burst ? '<div class="flash"></div>' : ''}` +
       `<div class="ripw"><div data-r="shadow" style="position:absolute;left:8%;right:8%;bottom:-34%;height:70px;border-radius:50%;background:rgba(0,0,0,.75);filter:blur(18px)"></div>` +
       `<div data-r="tilt" style="position:absolute;inset:0;transform-style:preserve-3d;transition:transform .18s ease-out;touch-action:none;cursor:grab">` +
       `<div data-r="shake" style="position:absolute;inset:0;transform-style:preserve-3d;${burst ? 'animation:nmShake .45s ease both,nmSink 1.6s .45s ease-out forwards;' : ''}">` +
