@@ -142,7 +142,8 @@ g.run(`(() => {
     Save.profile.altPath = !!open; Save.profile.clears = open ? 2 : 0; Save.profile.deepFracture = !!open;
     infiniteNext = !!inf;
     for (const k of Object.keys(keys)) keys[k] = false;
-    applyChar(CHARS.findIndex(c => c.id === pilot));
+    // handed in, so a pilot this fresh save has not unlocked still flies (applyChar alone falls back to VOIDRUNNER)
+    runCharNext = CHARS.findIndex(c => c.id === pilot);
     runSeedNext = seed; runViewNext = { w: 1366, h: 768 }; resetGame(); state = 'play';
     inputSource = balBot;
     const rows = [], dpsOf = () => Math.round(P.dmg * P.fireRate * Math.max(1, (P.count || 1) + (P.parallel || 0)) * (1 + (P.crit || 0) * ((P.critMult || 2) - 1)));
