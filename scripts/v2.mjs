@@ -187,7 +187,9 @@ g.run(`(() => {
 ok(J(g, `enemies.filter(e => !e.dead && e.type === 'phaser').length`) <= 4, 'four decoys at most, however long the fight', J(g, `enemies.filter(e => !e.dead && e.type === 'phaser').length`));
 
 section('THE BETA');
-g.run(`state = 'menu'; delete Save.profile.v2beta; fsSee('film'); Save.profile.logSeen = LOG_VER; Packs.on = false; Quests.on = false;`);
+g.run(`state = 'menu'; delete Save.profile.v2beta; fsSee('film'); Save.profile.logSeen = LOG_VER; Packs.on = false; Quests.on = false; Save.profile.runs = 0;`);
+ok(!J(g, `v2CardDue()`), 'a new pilot flies the game first: not asked before a first run');
+g.run(`Save.profile.runs = 3;`);
 ok(J(g, `v2CardDue()`), 'a save never asked is asked, on the menu');
 g.run(`uiArm = 0; v2CardKey('escape')`);
 ok(J(g, `Save.profile.v2beta`) === 'out' && !J(g, `v2CardDue()`), 'ESC: the normal game, and not asked again');

@@ -1,7 +1,12 @@
 # VOIDRUNNER 2.0 — the main loop, rebuilt
 
-**Status:** proposal for review, 8 Dec 2026. Nothing below is built yet except
-the measuring tool (`scripts/balance.mjs`). The user: "it's time to rework the
+**Status:** built, as an opt-in beta (8 Dec 2026). What was built, the
+numbers it was tuned to, how to test it and the menu edits to port are in
+**As built**, at the end; sections 1-13 are the proposal it started from, and
+the user's own structure replaced parts of it (runs end at wave 25, the
+fracture as the second way, ROOT's ending, INFINITE). Before:
+proposal for review, with nothing built except the measuring tool
+(`scripts/balance.mjs`). The user: "it's time to rework the
 whole main game loop ... introduce the true VOIDRUNNER 2.0, the whole gameplay
 desperately needs a rebalance." Already decided: score rewards **depth and
 speed**, the pass covers **the whole curve**, and the boards reopen **fresh**
@@ -282,3 +287,103 @@ plays half a rework.
    longer?
 5. **The fracture as a route** that replaces a sector (recommended), or kept
    as an extra stretch after sector 5?
+
+---
+
+## As built (8 Dec 2026)
+
+The user's brief replaced the proposal's structure: "end at wave 25, after 2
+25s the fracture unlocks, and the end is now either beat wave 25 and touch the
+exit portal or go to fracture; when deep fracture unlocks and the player beats
+root there's a separate ending; after defeating any final boss you can choose
+VOIDRUNNER INFINITE in the menu ... edit planetarium, upgrades and also tone
+down things like vaults bullet hell and make amalgam a real boss you can
+actually reasonably fight and one where you aren't immortal". Then: "gate 2.0
+to people that agree to play it for now since it's in beta ... 500 tokens as a
+gift for testing ... only gate the 2.0, not the voice acting".
+
+### The gate
+
+Everything below plays only on a run whose save opted in (`v2On()`; README,
+VOIDRUNNER 2.0). The menu asks once; the chip under PLAY asks again. Saying
+yes pays 500 VOID CREDITS once an account (signed in). Dailies stay on the
+normal rules while 2.0 is a beta. A save that says no plays the game exactly
+as it was.
+
+### The run
+
+| | |
+|---|---|
+| Sectors 1-5 | in order; nothing to choose between them while THE FRACTURE is shut |
+| Wave 25 (NULL down) | a clear; the end room: THE WAY OUT (won), and THE FRACTURE's gate once two clears have opened it |
+| THE FRACTURE | a sector at a time, each ending in a room: out (won, `fracture`) or deeper; THE MIRROR is as far as it goes without the deep floor |
+| ROOT | at the bottom of the deep floor; beaten, the room's one gate is ROOT's ending (`root`) |
+| THE AMALGAM | after THE UNWRITTEN (the library past NULL); beaten, his own ending (`amalgam`), and the page goes down with him |
+| INFINITE | opened by ONE POINT OH, THE AMALGAM, ROOT or THE FOUNDER; the old endless loop on the 2.0 curve, its own background |
+
+Score: a wave pays 600 × depth (half again untouched), a boss 6,000 × depth
+(up to half again under its 75 s par), a kill its xp × 4. A win pays 60,000
+(`clear`, `fracture`) or 250,000 (`root`, `amalgam`), plus 25,000 a fracture
+sector past five, up to 60% more for speed. The curve keeps waves 1-25 as they
+were, then climbs 13% a wave (bosses 11%, damage 6%) instead of jumping ×151.
+
+### What changed, and the figure
+
+- **THE AMALGAM.** Mortal. Sized to the run (`AMAL_SIZE` 0.62 × 9.1 stage
+  bosses of the wave; 66,832 at wave 25, was 3,640,000). Every blow a share of
+  the hull (`AMAL_HIT`: a shot 5%, the slam 24%, the beam 9% a beat). The nine
+  pieces take turns (`AMAL_TURN` 4.2 / 3.6 / 3.0 s), the leader flares in its
+  old colour and is named, and a piece torn off takes its pattern with it.
+  Throttle 75 s (was 100). DR 40/25/25% (was 95/50/60). The beam: 7 s, narrower,
+  nothing else fires under it; the quake waits for the second phase. Losing
+  re-asks him in a later run, from the end of sector five. Measured
+  (`node scripts/balance.mjs --amalgam 25`, skill 0.75, six runs): beaten in
+  79-118 s, the pilots taking 2-16 hits.
+- **FUSIONS.** Twelve: two related cards maxed deal a one-off white-gold card
+  (GATLING, RAILGUN, THE STORM, THE HIVE, THE FEAST, CLUSTER, FORTRESS,
+  DEADEYE, WARP DRIVE, DEMOLISHER, BULWARK OF ONE, TEMPEST). Outside UPGRADES,
+  so a full codex stays full.
+- **THE PLANETARIUM.** THE HOARD pays to +60/100/150% by magnitude (it had no
+  ceiling); THE CLIMB adds +6% a step instead of compounding 8%, fire rate to
+  +60%, speed to +30%.
+- **The shop.** Coolant Flush 3 a run, Hull Plating 3, Data Injection 4.
+- **The blade's levels** taper past 60 (×1.008, was ×1.055 forever).
+- **Bullet hell.** Enemy rounds past 150 on screen: ordinary shooters hold
+  fire. Hostile turrets fire fewer, slower rings. THE VAULT sends fewer
+  turrets. THE ARCHIVIST: four decoys at most, thinner blooms and box.
+- **Healers** never mend each other (a heal-locked wave stalled a balance run
+  on wave 21 for twenty minutes).
+- **The deep floor** stops paying past 240 kills a sector until its nodes are
+  broken (it was a forty-hour farm).
+
+### Testing it (for you)
+
+1. Open the game: the card asks. PLAY 2.0 (signed in: +500 VOID CREDITS in
+   the corner, once). The chip under PLAY says 2.0 BETA ON; click it to switch.
+2. A standard run: sectors in order with no gates; after NULL (wave 25) THE
+   WAY OUT stands in the room. Take it: RUN COMPLETE, the bonus on the score.
+3. A save with two clears: the end room has THE FRACTURE's gate beside the
+   way out; each fracture sector ends in a room, out or deeper.
+4. THE AMALGAM: the library after NULL, THE KEEPER, THE UNWRITTEN, then the
+   dev's question. Watch one piece flare and fire at a time; tear off the
+   spiral shoulder and the spiral stops. Die to him: the run ends, and he asks
+   again next run, at the end of sector five.
+5. Max Overclock and Split Barrel: the next level deals GATLING.
+6. Beat any final boss: ∞ INFINITE appears on the menu, with its own picture.
+7. Say no on the card (or switch the chip off): the old game, wave 26's loop,
+   the immortal AMALGAM.
+
+`npm run test:v2` checks all of this headless, both sides of the gate.
+
+### Ported back (THE MENU, edited here)
+
+THE MENU is lifted from `menu-art/nm` (Edit here, list for porting). These
+2.0 edits in `index.html` go back into that source:
+- `#nm .b2` (the 2.0 BETA chip) and `#nm .seg.inf`, `.infg`, `.play.inf`,
+  `canvas[data-r="infbg"]` CSS
+- the play screen: the INFINITE segment in the switch, the caption by mode,
+  the chip (`data-a="v2beta"`), the INFINITE play button and `pbg:inf`
+- `NM.infBg` (INFINITE's tunnel), the backdrop colour for INFINITE, the
+  footer keys (I), the signature's `infMode()`, `infiniteOpen()` and
+  `Save.profile.v2beta`, the `i` key and the `flip` / `toInfinite` / `v2beta`
+  actions

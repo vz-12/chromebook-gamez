@@ -6259,6 +6259,7 @@ function v2CardDue() {
   try {
     if (state !== 'menu' || PVP || !Save.profile) return false;
     if (Save.profile.v2beta !== undefined && !v2Ask) return false;
+    if (!v2Ask && !((Save.profile.runs || 0) >= 1)) return false;   // a new pilot flies the game first, then is asked
     return !hlProOn() && !arrival && !outsiderArrivalDue() && (Save.profile.logSeen || 0) >= LOG_VER &&
            !tutHoldsMenu() && !runCardUp() && !tutCardUp() && !stCallUp() && !fsCardDue() && !FS.film &&
            !Packs.on && !Quests.on;
