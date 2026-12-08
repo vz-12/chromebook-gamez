@@ -8,6 +8,9 @@ BATCHES.json is what make.mjs wrote. Each STATUS file is a saved
 creative_get_flow_run_status result; its `media` entries are matched to the
 batches by prompt. The first take of each batch is used unless picks.json
 names another ({"b07": 1}), or the first has no word timings and another has.
+--at b68:1=10.9 puts cut 1 of b68 (the one after its second line) at 10.9 s
+in the take used, for where neither the aligner nor the pauses find the
+line's end (measured by ear or from the take's energy).
 
 A take is cut between the last word of one line and the first of the next,
 at the quietest 20 ms, then moved into the nearest real pause. Where the
@@ -318,8 +321,13 @@ def main():
     ap.add_argument('batches'); ap.add_argument('status', nargs='+')
     ap.add_argument('--raw', default='raw'); ap.add_argument('--out', default='voice')
     ap.add_argument('--picks'); ap.add_argument('--only'); ap.add_argument('--words')
+    ap.add_argument('--at', default='', help='bid:cut=seconds,... set by hand in the take used')
     ap.add_argument('--lines', default=os.path.join(os.path.dirname(__file__), 'lines.json'))
     a = ap.parse_args()
+    hold = {}
+    for kv in filter(None, a.at.split(',')):
+        b, rest = kv.split(':'); i, t = rest.split('=')
+        hold.setdefault(b, {})[int(i)] = float(t)
     batches = json.load(open(a.batches))
     picks = json.load(open(a.picks)) if a.picks and os.path.exists(a.picks) else {}
     subs = json.load(open(a.lines)) if os.path.exists(a.lines) else {}
@@ -358,6 +366,8 @@ def main():
         x = decode(mp3)
         e = energy(x)
         cuts = snap(e, cuts_from_words(e, spans))
+        for i, t in hold.get(B['bid'], {}).items():
+            cuts[i] = t
         if how == 'align' and tts:
             off = [abs(p - q) for p, q in zip(cuts, snap(e, cuts_from_words(e, tts)))]
             if off and max(off) > 0.25:

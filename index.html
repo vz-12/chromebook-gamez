@@ -1605,7 +1605,7 @@ const Vox = {
   rect: null, drag: false,   // VOICES's slider in settings
   follow: null,              // a timed line for when the one sounding ends: { id, pri, until }
   chain: null,               // the rest of an exchange (seq): { list, pri, until }
-  bossAt: -99, hitAt: -99, lowAt: -99, plowAt: -99, killAt: -99, killN: 0,   // when each kind of line was last said (uiTime)
+  bossAt: -99, hitAt: -99, lowAt: -99, plowAt: -99, killAt: -99, killN: 0, pairAt: -99,   // when each kind of line was last said (uiTime)
   seen: Object.create(null), frame: 0,   // cue(): what each channel showed, and on which frame
   amalHeard: 0,              // which of the voice inside THE AMALGAM's lines have been heard this fight
   curve: null, noise: null,  // the radio's soft clip, and its static (radio)
@@ -1773,8 +1773,9 @@ const Vox = {
   },
   /* The pilots' radio (banter): the voice squeezed into a handset's band and
      driven a little, a burst of static as the key goes down and again as it
-     comes up, and a faint hiss under the words. Wires src into out; returns
-     the static's source, to stop with the line. */
+     comes up, and under the words a hiss that wavers like a weak signal and
+     a crackle of pops. Wires src into out; returns a handle to stop the
+     static with the line. */
   radio(src, out, t, dur) {
     const ac = Audio_.ac;
     const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), pk = ac.createBiquadFilter(), ws = ac.createWaveShaper();
@@ -1795,19 +1796,43 @@ const Vox = {
       for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
       this.noise = b;
     }
+    if (!this.crackle) {                   // two seconds of crackle: sparse pops, a few of them loud
+      const sr = ac.sampleRate, b = ac.createBuffer(1, sr * 2, sr), d = b.getChannelData(0);
+      for (let k = 0; k < 46; k++) {
+        const at = Math.floor(rnd() * (d.length - 400)), a = (rnd() < 0.15 ? 0.9 : 0.35) * (0.5 + rnd() * 0.5);
+        const len = 20 + Math.floor(rnd() * 260);
+        for (let i = 0; i < len; i++) d[at + i] += (rnd() * 2 - 1) * a * Math.exp(-i / (len * 0.3));
+      }
+      this.crackle = b;
+    }
+    const end = t + dur;
+    // the hiss: the key going down and up, and under the words a signal that comes and goes a little
     const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), ng = ac.createGain();
     n.buffer = this.noise; n.loop = true;
     bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 0.6;
-    const G = ng.gain, end = t + dur;
+    const G = ng.gain;
     G.setValueAtTime(0.0001, t);
-    G.linearRampToValueAtTime(0.16, t + 0.012);          // the key goes down
-    G.exponentialRampToValueAtTime(0.014, t + 0.11);     // and the hiss under the words
-    G.setValueAtTime(0.014, end);
-    G.linearRampToValueAtTime(0.13, end + 0.02);         // and comes up
-    G.exponentialRampToValueAtTime(0.0001, end + 0.16);
+    G.linearRampToValueAtTime(0.24, t + 0.012);          // the key goes down
+    G.exponentialRampToValueAtTime(0.032, t + 0.12);     // and the hiss under the words
+    G.setValueAtTime(0.032, end);
+    G.linearRampToValueAtTime(0.2, end + 0.02);          // and comes up
+    G.exponentialRampToValueAtTime(0.0001, end + 0.18);
+    const lfo = ac.createOscillator(), lg = ac.createGain();
+    lfo.frequency.value = 0.7 + rnd() * 0.9; lg.gain.value = 0.012;
+    lfo.connect(lg); lg.connect(G);
     n.connect(bp); bp.connect(ng); ng.connect(out);
-    n.start(t); n.stop(end + 0.18);
-    return n;
+    // the crackle, from somewhere new in it each time
+    const k = ac.createBufferSource(), kh = ac.createBiquadFilter(), kg = ac.createGain();
+    k.buffer = this.crackle; k.loop = true;
+    kh.type = 'highpass'; kh.frequency.value = 900;
+    kg.gain.setValueAtTime(0.0001, t);
+    kg.gain.linearRampToValueAtTime(0.16, t + 0.05);
+    kg.gain.setValueAtTime(0.16, end);
+    kg.gain.exponentialRampToValueAtTime(0.0001, end + 0.16);
+    k.connect(kh); kh.connect(kg); kg.connect(out);
+    n.start(t, rnd()); k.start(t, rnd() * 2); lfo.start(t);
+    n.stop(end + 0.2); k.stop(end + 0.2); lfo.stop(end + 0.2);
+    return { stop: (w) => { for (const x of [n, k, lfo]) { try { x.stop(w); } catch (e) {} } } };
   },
   fetch(id) {
     const c = this.man.clips[id];
@@ -1942,7 +1967,8 @@ const VOX_BANTER = {
   'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5']],
   'ember+stitches':  [['ember.b.s1', 'stitches.b.e', 'ember.b.s2']],
   'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4']],
-  'hacker+stitches': [['hacker.b.s1', 'stitches.b.h', 'hacker.b.s2']],
+  'hacker+stitches': [['hacker.b.s1', 'stitches.b.h', 'hacker.b.s2'], ['hacker.b.s3', 'stitches.b.h2', 'hacker.b.s4'],
+                      ['stitches.b.h3', 'hacker.b.s5'], ['hacker.b.s6', 'stitches.b.h4']],
   'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4']],
   'runner+runner':   [['vr.b.same1', 'vr.b.same2']],
   'ember+ember':     [['ember.b.same1', 'ember.b.same2']],
@@ -1950,16 +1976,47 @@ const VOX_BANTER = {
   'stitches+stitches': [['stitches.b.same1', 'stitches.b.same2']]
 };
 /* The long exchanges (lines.mjs, BANTER_LONG): start, a co-op run's first
-   words for the pair, two runs in three; imago, VOIDRUNNER growing his
-   wings while EMBER's vent is open. */
+   words for the pair, two runs in three (one exchange, or a list of them to
+   choose from); imago, VOIDRUNNER growing his wings while EMBER's vent is
+   open; shape and boss, THE HACKER and STITCHES at a moment (voxPairMoment):
+   she treats him like a handbag dog, and he wants to be hit. */
 const VOX_BANTER_LONG = {
   start: {
     'runner+ember':   ['ember.lb.open', 'vr.lb.e1', 'ember.lb.r1'],
     'ember+stitches': ['ember.lb.open', 'stitches.lb.e', 'ember.lb.s'],
-    'runner+hacker':  ['vr.lb.h1', 'hacker.lb.r1', 'vr.lb.h2', 'hacker.lb.r2']
+    'runner+hacker':  ['vr.lb.h1', 'hacker.lb.r1', 'vr.lb.h2', 'hacker.lb.r2'],
+    'hacker+stitches': [['hacker.lb.s1', 'stitches.lb.h1', 'hacker.lb.s2', 'stitches.lb.h2'],
+                        ['hacker.lb.s3', 'stitches.lb.h3', 'hacker.lb.s4'],
+                        ['stitches.lb.h4', 'hacker.lb.s5', 'stitches.lb.h5', 'hacker.lb.s6']]
   },
-  imago: { 'runner+ember': ['vr.lb.e2', 'ember.lb.r2'] }
+  imago: { 'runner+ember': ['vr.lb.e2', 'ember.lb.r2'] },
+  shape: { 'hacker+stitches': [['hacker.hs.shape1', 'stitches.hs.shape1'], ['hacker.hs.shape2', 'stitches.hs.shape2'],
+                               ['hacker.hs.shape3', 'stitches.hs.shape3']] },
+  boss:  { 'hacker+stitches': [['hacker.hs.boss1', 'stitches.hs.boss1'], ['stitches.hs.boss2', 'hacker.hs.boss2', 'stitches.hs.treat']] }
 };
+// one exchange of a table's entry: the entry itself, or one of its list, never the same one twice running
+function voxOneOf(e, key) {
+  if (!e || !Array.isArray(e[0])) return e || null;
+  let i = (rnd() * e.length) | 0;
+  if (e.length > 1 && i === Vox.last[key]) i = (i + 1) % e.length;
+  Vox.last[key] = i;
+  return e[i];
+}
+/* The pair's exchange for a moment (VOX_BANTER_LONG[kind]), over the radio,
+   now and then (chance) and not twice inside half a minute; false if there
+   is none, or not this time. */
+function voxPairMoment(kind, chance) {
+  const k = voxPair(), T = VOX_BANTER_LONG[kind], e = k && T && T[k];
+  if (!e || !Vox.man || uiTime - Vox.pairAt < 30 || rnd() > chance) return false;
+  const ok = Vox.seq(voxOneOf(e, kind + ':' + k), VOX_PRI.coop, 'radio');
+  if (ok) Vox.pairAt = uiTime;
+  return ok;
+}
+// a line about the partner in my pilot's voice: theirs by name if it has one ('pup.stitches'), or the plain one
+function voxMyAbout(evt, charId, pri, mode) {
+  const w = voxMe(), g = w && w + '.' + evt + '.' + voxCallKey(charId);
+  return g && (Vox.groups.has(g) || Vox.man.clips[g]) ? Vox.bark(g, pri, mode) : voxMy(evt, pri, mode);
+}
 // the two pilots' pair key ('runner+ember'), or null alone
 function voxPair() {
   if (PILOTS.length < 2) return null;
@@ -1972,7 +2029,7 @@ function voxBanter(start) {
   const k = voxPair();
   if (!k) return null;
   const pool = VOX_BANTER[k], long = start && VOX_BANTER_LONG.start[k];
-  if (long && (!pool || rnd() < 0.67)) return long;
+  if (long && (!pool || rnd() < 0.67)) return voxOneOf(long, 'long:' + k);
   if (!pool) return null;
   let i = (rnd() * pool.length) | 0;
   if (pool.length > 1 && i === Vox.last['banter:' + k]) i = (i + 1) % pool.length;
@@ -2048,7 +2105,7 @@ function voxTale(ev, a, b) {
       if (!B && !(a && HL_BOSSES[a.boss])) return;
       if (B && B.who) voxBoss(a, B.fell || 'fell', true);
       const me = voxMe();
-      if (PILOTS.length > 1) Vox.later(me && me + '.coboss', VOX_PRI.coop, 0.3, 6);
+      if (PILOTS.length > 1) Vox.later(() => voxPairMoment('boss', 0.5) || (me && Vox.bark(me + '.coboss', VOX_PRI.coop)), VOX_PRI.coop, 0.3, 6);
       else Vox.later(rnd() < 0.6 ? me && me + '.bossdown' : 'keeper.rec.filed', VOX_PRI.bark, 0.3, 6);
       break;
     }
@@ -2064,7 +2121,10 @@ function voxTale(ev, a, b) {
       break;
     }
     case 'act': {                          // a move of the kit, Z X C V
-      if (!voxMine()) return;
+      if (!voxMine()) {                    // THE HACKER calls her dad up: STITCHES has questions
+        if (a === 'hacker' && b === 3 && voxMe() === 'stitches' && rnd() < 0.6) Vox.later('stitches.hs.dad', VOX_PRI.coop, 1.6, 5);
+        return;
+      }
       const key = SU_KEYS[b], kit = { runner: 'vr.im.', ember: 'ember.od.', hacker: 'hacker.su.', melee: 'vagrant.ro.' }[a];
       if (!kit || !key || (b < 3 && rnd() > 0.7)) return;
       if (a === 'hacker' && b === 3) Vox.seq(['hacker.su.v', 'root.su'], VOX_PRI.coop);   // and his dad answers
@@ -2075,7 +2135,7 @@ function voxTale(ev, a, b) {
       if (P.hp <= 0 || P.down || P.hp >= P.maxHp * 0.25) return;
       const t = uiTime;
       if (voxMine()) { if (t - Vox.lowAt > 60 && voxMy('low')) Vox.lowAt = t; }
-      else if (PILOTS.length > 1 && t - Vox.plowAt > 60 && voxMy('plow', VOX_PRI.coop)) Vox.plowAt = t;
+      else if (PILOTS.length > 1 && t - Vox.plowAt > 60 && voxMyAbout('plow', P.charId, VOX_PRI.coop)) Vox.plowAt = t;
       break;
     }
     case 'kill': {                         // five in a second
@@ -108478,7 +108538,8 @@ function hostRevive() {
   ringFx(P.x, P.y, 10, 200, COL.player, 0.7, 5);
   burst(P.x, P.y, 40, COL.player, 300, 3.4, 0.8);
   Audio_.heal();
-  voxMy(voxMine() ? 'up' : 'pup', VOX_PRI.coop, 'queued');
+  if (voxMine()) voxMy('up', VOX_PRI.coop, 'queued');
+  else voxMyAbout('pup', P.charId, VOX_PRI.coop, 'queued');
 }
 
 /* Clearing a wave is what stands people back up — the only thing that does.
@@ -111343,6 +111404,7 @@ function stLearn(e) {
   floatText(e.x, e.y - e.r - 16, 'LEARNED  ' + stName(k), ST.PIN, 13);
   stFx('learned', { x: e.x, y: e.y, r: e.r, k });
   Audio_.tone(660, 0.16, 'triangle', 0.06, 990);
+  if (rnd() < 0.5) Vox.pilot('learn');
   if (P.stForms.length === 1 && !P.stTold) {
     P.stTold = 1;
     banner('A SHAPE LEARNED', ST.COL, 2.4);
@@ -111398,7 +111460,7 @@ function stDoff(p) {
 function stTurn(d) {
   if (P.weapon !== 'body' || P.fsWolf || !P.stForms.length || P.hp <= 0) return;
   stWear(P.stAt + d);
-  if (rnd() < 0.5) Vox.pilot('shape');
+  if (!voxPairMoment('shape', 0.35) && rnd() < 0.5) Vox.pilot('shape');
 }
 
 /* Pins: its own rounds, thrown when a shape cannot fight as itself (n in a

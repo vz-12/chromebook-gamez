@@ -22,9 +22,9 @@ nothing here touches them.
 
 ## As built (8 Dec 2026)
 
-**Recorded:** 784 clips in `voice/` (Opus, mono, 32 kbps, 7.9 MB), from 64
-generations on `eleven_v4`. 50,789 of the 60,666 credits are spent; 9,877
-are left. One paid transcription was tried and refused for want of credits
+**Recorded:** 842 clips in `voice/` (Opus, mono, 32 kbps, 8.7 MB), from 69
+generations on `eleven_v4`. 55,989 of the 60,666 credits are spent; about
+4,680 are left (a generation costs 2 credits a character: two takes). One paid transcription was tried and refused for want of credits
 (it priced at 13,441, not the 747 estimated); don't run paid transcription.
 
 **The cast, as you chose it** (the table in section 2 is the plan's first
@@ -42,7 +42,12 @@ guess; `scripts/voice/lines.mjs`, `VOICES`, holds the real voice ids):
 game's old text) → `make.mjs` (the generation batches) → ElevenLabs →
 `cut.py` (forced alignment with pocketsphinx, cuts moved into real pauses,
 trimmed, levelled, `voice/<who>/<name>-<hash>.opus` and
-`voice/manifest.json`). `retext.mjs` changed 207 dialogue strings in
+`voice/manifest.json`). Check a batch by running each new clip through
+pocketsphinx's own recogniser (free, local) and reading it against its line:
+a take can repeat a line or run two lines together. `--picks` takes the
+other take; `--at b68:1=10.9` sets a cut by hand where the aligner can't.
+An id that is a clip and the name of a group plays only itself, so a line
+that gains variants is renamed to end in `1`. `retext.mjs` changed 207 dialogue strings in
 `index.html` to the words as recorded, so the game finds a story line's
 clip by the words it already shows.
 
@@ -63,7 +68,8 @@ clip by the words it already shows.
   `npm test` (determinism) and `test:lockstep` pass.
 - **The pilots' radio:** co-op banter plays over their comms (the voice
   squeezed to a handset's band and driven a little, a burst of static as the
-  key goes down and up, a faint hiss under it).
+  key goes down and up, and under the words a hiss that wavers like a weak
+  signal and a crackle of pops, louder since 8 Dec, at your ask).
 
 **Your long banter (8 Dec), recorded and in:**
 
@@ -77,6 +83,26 @@ clip by the words it already shows.
   two short ones each already had, so five per move, picked at random. Said
   "300 kelvin" and "50/50" are spoken as "three hundred kelvin" and
   "fifty-fifty" and subtitled as you wrote them.
+
+**THE HACKER and STITCHES (8 Dec, second round):** she finds him unbearably
+cute and treats him like a handbag dog (baby talk, "who's a good boy", a
+sweater with a pocket, the velvet-lined bag, "Mommy deletes anyone who
+touches you", calling him "malysh", Russian for little one, and "Pillow");
+he stays himself, thrilled to be hit and keeping somebody's teeth in the
+pocket. Written to the rules in section 1, which were re-read for it.
+
+- Three openings for a co-op run, one picked at random, and three more
+  short exchanges between sectors (with "Is it recording me?" / "Always.").
+- At moments, over the radio, now and then and not inside half a minute of
+  the last (`voxPairMoment`): STITCHES takes a shape and she rates the
+  outfit; a boss falls and she praises her good boy (he asks if the treat is
+  getting hit).
+- Her lines about him by name: he goes down (her old deadpan line, plus
+  panic), he's back up, he's leaking. His: she goes down, she's back, and
+  when she calls ROOT up he asks if her dad can hit him.
+- STITCHES' own: three more for taking a shape, four for learning one (new:
+  a first kill of a kind, half the time), and WOLF IN STITCHES' HOWL, THE
+  PACK, BLIZZARD and NORTH WIND four each, picked at random.
 
 **Recorded but silent:** PvP's match lines and the "Them" lines an opponent
 was to hear. PvP is its own Worker and does not serve `voice/`; serving it
