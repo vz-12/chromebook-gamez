@@ -3337,12 +3337,84 @@ function offerUpgrades() {
   return out;
 }
 function applyUpgrade(u) {
+  if (u.fusion) { applyFusion(u); return; }   // VOIDRUNNER 2.0: FUSIONS, below
   Codex.seeUpgrade(u.id);
   P.up[u.id] = (P.up[u.id] || 0) + 1;
   u.f(P);
   Audio_.levelup();
   ringFx(P.x, P.y, 10, 150, RARITY[u.rar], 0.6, 4);
   burst(P.x, P.y, 34, RARITY[u.rar], 260, 3.4, 0.8);
+}
+
+/* ================================ FUSIONS =================================
+   VOIDRUNNER 2.0. A run used to end its card game around level thirty: every
+   line maxed, every offer a card you already had all of, and the levels after
+   that were nothing but the flat growth underneath. Now two cards that belong
+   together, both maxed, fuse: the next level deals the fusion alongside the
+   ordinary offer (in the last seat, never in place of a choice you needed),
+   in white-gold, once a run each.
+
+   Each one is the pair's idea pushed past where either card could take it,
+   and every figure is bounded — a fusion is a one-off, so nothing here
+   compounds. They live outside UPGRADES on purpose: the codex counts that
+   list, and a full codex must not come undone because the game grew. */
+const FUSION_COL = '#fef3c7';
+RARITY.fusion = FUSION_COL;
+const FUSIONS = [
+  { id: 'fz_gatling', n: 'GATLING',    a: 'rate',   b: 'multi',
+    d: '+1 projectile and +25% fire rate, with no damage cost',
+    f: p => { p.count++; p.fireRate *= 1.25; p.spread += 0.02; } },
+  { id: 'fz_rail',    n: 'RAILGUN',    a: 'pierce', b: 'vel',
+    d: 'Rounds pierce 3 more, fly 40% faster and hit 30% harder',
+    f: p => { p.pierce += 3; p.bspeed *= 1.4; p.dmg *= 1.3; } },
+  { id: 'fz_storm',   n: 'THE STORM',  a: 'chain',  b: 'stat',
+    d: 'Every hit arcs twice more, and the field reaches further and bites harder',
+    f: p => { p.chain += 2; p.staticF += 2; } },
+  { id: 'fz_hive',    n: 'THE HIVE',   a: 'drone',  b: 'sentry',
+    d: '+2 drones, and one more turret stands at a time',
+    f: p => { p.drones += 2; p.sentryUp++; } },
+  { id: 'fz_feast',   n: 'THE FEAST',  a: 'vamp',   b: 'blood',
+    d: 'Kills heal far more often and for more, and Bloodlust runs deeper and lasts half as long again',
+    f: p => { p.lifesteal += 0.3; p.bloodlust += 1; } },
+  { id: 'fz_cluster', n: 'CLUSTER',    a: 'frag',   b: 'vol',
+    d: 'Rounds split once more on impact, and the dead go off twice as hard',
+    f: p => { p.frag++; p.volatile += 2; } },
+  { id: 'fz_fort',    n: 'FORTRESS',   a: 'shld',   b: 'armor',
+    d: '+2 shields, −4 damage from every hit, and +25% max HP',
+    f: p => { p.shieldMax += 2; p.shield += 2; p.armor += 4; const g = p.maxHp * 0.25; p.maxHp += g; p.hp += g; } },
+  { id: 'fz_deadeye', n: 'DEADEYE',    a: 'crit',   b: 'critm',
+    d: '+15% critical chance and +100% critical damage',
+    f: p => { p.crit += 0.15; p.critMult += 1.0; } },
+  { id: 'fz_warp',    n: 'WARP DRIVE', a: 'dashn',  b: 'dashcd',
+    d: '+1 dash charge, −40% dash cooldown, and every dash goes off',
+    f: p => { p.dashMax++; p.dashCh++; p.dashCd *= 0.6; p.shockwave++; } },
+  { id: 'fz_demo',    n: 'DEMOLISHER', a: 'dmg',    b: 'heavy',
+    d: '+50% damage, and Heavy Rounds stop costing fire rate',
+    f: p => { p.dmg *= 1.5; p.fireRate /= Math.pow(0.86, (p.up && p.up.heavy) || 0); } },
+  { id: 'fz_bastion', n: 'BULWARK OF ONE', a: 'hp', b: 'hard',
+    d: '+40% max HP, healed to full, and +1.5 health a second',
+    f: p => { const g = p.maxHp * 0.4; p.maxHp += g; p.hp = p.maxHp; p.regen += 1.5; } },
+  { id: 'fz_tempest', n: 'TEMPEST',    a: 'spd',    b: 'tempo',
+    d: '+15% speed, and the burst of it every kill gives lasts twice as long',
+    f: p => { p.speed *= 1.15; } }
+].map(u => Object.assign(u, { fusion: true, rar: 'fusion', max: 1 }));
+const fusionOf = id => FUSIONS.find(u => u.id === id);
+const isMaxed = (p, id) => { const u = UPGRADES.find(z => z.id === id); return !!u && (p.up[id] || 0) >= u.max; };
+// the fusions this pilot has earned and not yet taken, in the order written
+function fusionsDue() {
+  if (PVP || P.weapon === 'blade' || P.weapon === 'body') return [];
+  return FUSIONS.filter(u => !(P.fused && P.fused[u.id]) && isMaxed(P, u.a) && isMaxed(P, u.b));
+}
+function applyFusion(u) {
+  if (!P.fused) P.fused = {};
+  if (P.fused[u.id]) return;
+  P.fused[u.id] = 1;
+  u.f(P);
+  banner('FUSION  ·  ' + u.n, FUSION_COL, 3.2);
+  Audio_.levelup(); Audio_.crit();
+  ringFx(P.x, P.y, 12, 260, FUSION_COL, 0.9, 6);
+  ringFx(P.x, P.y, 8, 160, '#fbbf24', 0.6, 4);
+  burst(P.x, P.y, 60, FUSION_COL, 340, 3.8, 1.0);
 }
 
 /* -------------------------------- enemies -------------------------------- */
@@ -3703,7 +3775,7 @@ const CODEX_B = {
   onepointoh: { d: 'Wants the game back the way it was the day he arrived, and holds it there until you break out. He is not hostile. He is loyal, and he will not let it change. His bar is the record: every date you take back, he quotes, and tries to undo.' },
   founder:    { d: 'He has never been outside this room and does not believe there is one. What he has is people, and they are not a bodyguard, they are the whole of him — turn them and he is smaller, and you turn them by bleeding in front of them instead of taking the door he keeps open for you. Empty the stands and he does not die. He reaches behind the seat for something he has never needed, and it turns out he is very good with it.' },
   root:       { d: 'Nobody wrote it. It is what settles at the bottom of a game this easy to edit: an idea the room has of a player who will not lose, holding every power you would hand yourself from a console. It cannot be touched while it is idle, and it knows it — the only moment it is open is the moment it is entering something. The line arrives as loose characters on the floor, and breaking them before it finishes is the whole of the fight. It will tell you that this does not count. It is, in fairness, a child about it.' },
-  amalgam:    { d: 'He did not build anything new. He took the ones he already had, cut them up and bolted them into the shape of a person — two wardens for arms, two broodmothers for legs, the thing that held no ink for a spine — and he talked the whole time he was doing it. It shakes the floor when it walks. You are not permitted to die to it; every killing blow just moves your decimal point one place to the right.' },
+  amalgam:    { d: 'He did not build anything new. He took the ones he already had, cut them up and bolted them into the shape of a person — two wardens for arms, two broodmothers for legs, the thing that held no ink for a spine — and he talked the whole time he was doing it. It shakes the floor when it walks. The pieces take turns now, and the one about to fire burns in the colour it used to be; tear a piece off and its pattern goes with it. It can kill you. He made sure of that the second time.' },
   unwritten:  { d: 'Two halves of one thing, standing either side of you. Cut one open and the other closes it, so both have to be open at once, and every time they are, a line of it is written. It tears the page out from under you, and writes you back at yourself a card at a time. There was never an entry for it. There is one now.' }
 };
 
@@ -5512,7 +5584,7 @@ const V2 = {
   bossDown: 6000,          // a boss down, × how deep
   bossPar: 75, bossFast: 0.5,   // seconds; up to half again for beating it
   killPer: 4,              // a kill: its xp × this, flat
-  win: { clear: 60000, fracture: 60000, root: 250000 },
+  win: { clear: 60000, fracture: 60000, root: 250000, amalgam: 250000 },
   winPerDeep: 25000,       // and each fracture sector cleared on top
   winPar: { clear: 30 * 60, fracture: 45 * 60, root: 60 * 60 }, winFast: 0.6,
   flushMax: 3, plateMax: 3, injectMax: 4    // the shop's boosts, a run (SHOP_SVC)
@@ -5575,7 +5647,8 @@ let runVictoryBonus = 0;
 const VICTORY_SAY = {
   clear:    { t: 'RUN COMPLETE',       s: 'THE VOID IS CLEARED',   col: '#fde68a', glow: '#fbbf24' },
   fracture: { t: 'OUT OF THE FRACTURE', s: 'YOU KNEW WHEN TO LEAVE', col: '#e2e8f0', glow: '#a78bfa' },
-  root:     { t: 'THE ROOM IS YOURS',  s: 'ROOT IS BEATEN',         col: '#f5d0fe', glow: '#f0abfc' }
+  root:     { t: 'THE ROOM IS YOURS',  s: 'ROOT IS BEATEN',         col: '#f5d0fe', glow: '#f0abfc' },
+  amalgam:  { t: 'THAT WAS EVERYTHING', s: 'THE AMALGAM IS BEATEN',  col: '#fecaca', glow: '#fca5a5' }
 };
 // a run won goes out bright, not in pieces
 function victoryFx() {
@@ -7114,11 +7187,12 @@ function killBody(e, ang) {
   }
   if (e.spec) specPay(e);                // LONG RUNS: a specialist pays like one
   if (P.lifesteal && simRand() < P.lifesteal) {
-    P.hp = Math.min(P.maxHp, P.hp + 3);
-    floatText(P.x, P.y - 22, '+3', COL.hp, 13);
+    const fed = Math.round(3 + (P.fused && P.fused.fz_feast ? P.maxHp * 0.015 : 0));   // THE FEAST (FUSIONS)
+    P.hp = Math.min(P.maxHp, P.hp + fed);
+    floatText(P.x, P.y - 22, '+' + fed, COL.hp, 13);
   }
-  if (P.bloodlust) { P.blStacks = Math.min(10, P.blStacks + 1); P.blT = 6; }
-  if (P.tempo) P.tempoT = 2.2;
+  if (P.bloodlust) { P.blStacks = Math.min(10, P.blStacks + 1); P.blT = P.fused && P.fused.fz_feast ? 9 : 6; }
+  if (P.tempo) P.tempoT = P.fused && P.fused.fz_tempest ? 4.4 : 2.2;   // TEMPEST (FUSIONS)
   if (P.vortex) {
     // yank the pack toward the corpse — sets up the next chain of kills
     for (const o of enemies) {
@@ -7305,21 +7379,11 @@ function hurtPlayer(dmg, opts) {
 }
 
 function reviveOrDie() {
-    /* THE AMALGAM: you are not allowed to die, you are only allowed to become
-       a smaller number. Each lethal hit shifts the decimal one place — 1, then
-       0.1, then 0.01 — so the bar keeps reading something and never empties.
-       He took dying away from you and it still was not enough. */
-    if (amalgam) {
-      amalDec++;
-      P.hp = Math.pow(10, 1 - amalDec);
-      P.iframe = Math.max(P.iframe, 1.1);
-      P.hurtFlash = 1;
-      drawFlashT = 0.3; shake(0.9);
-      Audio_.hurt(); Audio_.tone(140, 0.3, 'square', 0.1, 60);
-      ringFx(P.x, P.y, 8, 220, AMAL_COL, 0.6, 4);
-      floatText(P.x, P.y - 44, fmtHp(P.hp), AMAL_COL, 17);
-      return;
-    }
+    /* THE AMALGAM used to take dying away from you: each lethal hit moved the
+       decimal point instead. VOIDRUNNER 2.0 gives it back. He is a boss now,
+       and a boss can win — the saves below (the brake, Second Wind) still
+       answer him, and losing re-arms his question (amalLost) so the next run
+       that earns it is asked again. */
     /* THE UNWRITTEN does not let you lose the run. It rewinds instead, and
        Second Wind is not spent doing it — the attempt simply did not happen.
        This must catch every call while the fight is live, not just the first:
@@ -7369,6 +7433,7 @@ function reviveOrDie() {
     if (hlStillHere()) return;           // ALL HALLOWS: STILL HERE, once a run
     if (coopCanDown()) { hostDown(); return; }
     if (PILOTS.length > 1) banner('BOTH DOWN', '#f87171', 2.6);
+    if (amalgam) amalLost();             // VOIDRUNNER 2.0: he asks again another run
     P.hp = 0; gameOver();
 }
 
@@ -39177,7 +39242,7 @@ const SIGNS = [
 
   { id: 'taurus', n: 'TAURUS', t: 'The Bull', el: 'earth', good: true, seed: 97,
     flavour: 'Venus counts what you kept, and lends you its weight.',
-    mags: ['THE HOARD — every 100 credits you carry is +10% damage and +1 armour (to 15). Kills drop double credits, and shops charge you 40% less',
+    mags: ['THE HOARD — every 100 credits you carry is +10% damage (to +60%; +100% at II, +150% at III) and +1 armour (to 15). Kills drop double credits, and shops charge you 40% less',
            'THE GOLDEN CALF — every wave you clear pays 10% interest on what you carry (to 300), and every shop stocks a fifth item, always legendary',
            'THE GOLDEN BULL — a blow that would kill you is paid in credits instead: you are healed to full and a gold shockwave goes out. Each time costs twice the last, until the sky turns'],
     shadow: 'EARTHBOUND — no dash, half speed, and every six seconds the ground holds you still for one' },
@@ -39233,9 +39298,9 @@ const SIGNS = [
 
   { id: 'capricorn', n: 'CAPRICORN', t: 'The Goat', el: 'earth', good: true, seed: 83,
     flavour: 'Saturn pays nothing up front. Every step after this one, it pays.',
-    mags: ['THE CLIMB — every wave you clear is +8% damage (compounding) and +5 max health. It starts half way up the waves already cleared',
-           'SATURN — a boss counts as five waves, and every step adds half as much fire rate',
-           'THE SUMMIT — a wave cleared without being hit counts three times, and every step adds speed'],
+    mags: ['THE CLIMB — every wave you clear is a step: +6% damage and +5 max health, for good. It starts half way up the waves already cleared',
+           'SATURN — a boss counts as five steps, and every step adds 2% fire rate (to +60%)',
+           'THE SUMMIT — a wave cleared without being hit counts three times, and every step adds 1% speed (to +30%)'],
     shadow: 'THE LONG CLIMB — your damage falls to a third, and climbs back 15% a wave' },
 
   { id: 'aquarius', n: 'AQUARIUS', t: 'The Water Bearer', el: 'air', good: true, seed: 53,
@@ -39485,7 +39550,10 @@ const zVenomCap = () => (P.venom ? 25 : 12);
 function zDmgMul(e) {
   let m = 1;
   const t = zm('taurus');
-  if (t) m *= 1 + 0.10 * Math.floor(Math.max(0, credits) / 100);
+  /* VOIDRUNNER 2.0: the hoard pays to a ceiling (Z_HOARD_CAP, by magnitude).
+     It had none, and THE GOLDEN CALF's interest on top of doubled credits
+     turned a long run's purse into thirty times the damage. */
+  if (t) m *= 1 + Math.min(Z_HOARD_CAP[t] || 1.5, 0.10 * Math.floor(Math.max(0, credits) / 100));
   if (zm('cancer') && P.shield > 0 && !P.molt) m *= 1.25;
   if (zm('leo') >= 2 && zNear(e, zCentres(), zLeoR())) m *= 1.35;
   if (zm('scorpio') >= 2 && e.psn > 0) m *= 1.3;
@@ -39517,16 +39585,32 @@ const zDashMul = () => (zm('aries') ? 1.5 : 1) * (zsh('pisces') ? 0.5 : 1);
 const zShopMul = () => (zm('taurus') ? 0.6 : 1);
 const zCredMul = () => (zm('taurus') ? 2 : 1);
 
-/* --- THE CLIMB: n steps up. A boss is five at II, an untouched wave three at III. --- */
+/* --- THE CLIMB: n steps up. A boss is five at II, an untouched wave three at III. ---
+   VOIDRUNNER 2.0: the steps add up instead of compounding. +8% a step,
+   multiplied, was x30 by wave 25 and x2000 for a pilot who kept the summit
+   clean, and INFINITE has no wave 25 to stop at. Now each step is +6% of the
+   damage the climb started from (Z_CLIMB), the fire rate and the speed it
+   adds have ceilings, and what the climb has paid is applied as a ratio, so
+   anything else that moves P.dmg in between is left as it was. */
+const Z_HOARD_CAP = [0, 0.6, 1.0, 1.5];   // TAURUS: the most the hoard adds to damage, by magnitude
+const Z_CLIMB = { dmg: 0.06, rate: 0.02, rateMax: 0.6, spd: 0.01, spdMax: 0.3 };
+function zClimbMul(n, m) {
+  return { dmg: 1 + Z_CLIMB.dmg * n,
+           rate: m >= 2 ? 1 + Math.min(Z_CLIMB.rateMax, Z_CLIMB.rate * n) : 1,
+           spd: m >= 3 ? 1 + Math.min(Z_CLIMB.spdMax, Z_CLIMB.spd * n) : 1 };
+}
 function zClimb(n, quiet) {
   if (n <= 0) return;
   const m = zm('capricorn');
-  for (let k = 0; k < n; k++) {
-    P.dmg *= 1.08;
-    P.maxHp += 5; P.hp += 5;
-    if (m >= 2) P.fireRate *= 1.04;
-    if (m >= 3) P.speed *= 1.02;
-  }
+  if (!P.zx) P.zx = {};
+  const steps = P.zx.climbN || 0;
+  const was = P.zx.climbAt || zClimbMul(0, 0);
+  const now = zClimbMul(steps + n, m);
+  P.dmg *= now.dmg / was.dmg;
+  P.fireRate *= now.rate / was.rate;
+  P.speed *= now.spd / was.spd;
+  P.zx.climbN = steps + n; P.zx.climbAt = now;
+  P.maxHp += 5 * n; P.hp += 5 * n;
   if (!quiet) floatText(P.x, P.y - 44, 'THE CLIMB  +' + n, Z_GOLD, 15);
 }
 
@@ -44515,6 +44599,10 @@ function checkLevel() {
     P.level++;
     P.xpNext = Math.round(8 + P.level * 5 + Math.pow(P.level, 1.65) * 1.6);
     offers = offerUpgrades();
+    /* VOIDRUNNER 2.0: a fusion earned is dealt in the last seat, or added as
+       a card of its own while there is room (FUSIONS) */
+    const fz = fusionsDue()[0];
+    if (fz) { if (offers.length < 5) offers.push(fz); else offers[offers.length - 1] = fz; }
     outsideEv('level', P.level);         // an outside pilot's kit hears the level (OUTSIDE PILOTS)
     // Blood Price is charged when the extra card is dealt, not when it is taken
     if (P.bloodP && offers.length > 3) {
@@ -44872,7 +44960,12 @@ function update(dt) {
      twice. Without this the key was unreachable content on every save: beating
      the amalgam sets amalgamDone, amalgamDone stops him ever asking again, and
      the key only works once amalgamDone is set. */
+  /* VOIDRUNNER 2.0: and only once the run has come as far as the run that
+     first earned him (the end of the fifth sector). He is a real fight now,
+     sized to the run he meets; a question carried over from a loss or a "no"
+     used to land on wave one, against a starting hull. */
   if (RUN.devTalkDue && (!RUN.amalgamDone || P.key > 0) && !devTalkSaidNo &&
+      (wave >= LOOP_WAVES || freeRun) &&
       !unwritten && !amalgam && !amalCut && !root && !bossAlive && unwDeadT <= 0) {
     devTalkT -= dt;
     if (devTalkT <= 0) startDevTalk();
@@ -45700,6 +45793,12 @@ function updateEnemies(dt) {
           for (const o of enemies) {
             // each side mends its own: yours patch yours, theirs never touch them
             if (o.dead || o === e || o.type === 'boss' || o.hp >= o.maxHp) continue;
+            /* VOIDRUNNER 2.0: and never each other. A wave with a few of them
+               in it mended itself faster than a modest build could cut it, and
+               the room just stopped: twenty minutes on wave 21 in the
+               balance runs. A healer is the priority kill, so it has to stay
+               killable. */
+            if (o.type === 'healer') continue;
             if (!!o.hacked !== !!e.hacked) continue;
             if (len(o.x - e.x, o.y - e.y) > 270) continue;
             o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.13);
@@ -46173,8 +46272,9 @@ function bossArchivist(e, dt, ux, uy, d, ph) {
       e.x = clamp(T.x + Math.cos(ang) * dist, 80, WORLD.w - 80);
       e.y = clamp(T.y + Math.sin(ang) * dist, 80, WORLD.h - 80);
       ringFx(e.x, e.y, 6, e.r + 60, e.col, 0.45, 4);
-      const n = 14 + ph * 6, off = simRnd(TAU);
-      for (let k = 0; k < n; k++) eshoot(e, off + k * TAU / n, 230, e.dmg * 0.42, 7);
+      // VOIDRUNNER 2.0: a looser bloom, and none at all past the soft cap (THE VAULT's bullet hell)
+      const n = 12 + ph * 4, off = simRnd(TAU);
+      if (!ebFull()) for (let k = 0; k < n; k++) eshoot(e, off + k * TAU / n, 230, e.dmg * 0.42, 7);
       Audio_.tone(740, 0.2, 'sine', 0.11, 220);
       e.atkT = 1.5 - ph * 0.15; break;
     }
@@ -46188,7 +46288,11 @@ function bossArchivist(e, dt, ux, uy, d, ph) {
       e.atkT = 2.2; break;
     }
     case 2: {                            // decoys that shoot back
-      for (let k = 0; k < 2; k++) {
+      /* VOIDRUNNER 2.0: four at most. They were cast two at a time every
+         second and a half and never cleaned up after themselves, so a long
+         fight became a room of phasers with a boss somewhere in it. */
+      const decoys = enemies.filter(o => !o.dead && o.type === 'phaser' && !o.hacked).length;
+      for (let k = 0; k < Math.min(2, 4 - decoys); k++) {
         const ang = simRnd(TAU);
         const s = spawnEnemy('phaser', e.x + Math.cos(ang) * 90, e.y + Math.sin(ang) * 90, { elite: false });
         s.col = e.col;
@@ -46198,8 +46302,9 @@ function bossArchivist(e, dt, ux, uy, d, ph) {
       e.atkT = 1.4; break;
     }
     case 3: {                            // converging box of bullets
-      for (let k = 0; k < 22; k++) {
-        const ang = k * TAU / 22;
+      const nb = ebFull() ? 0 : 16 + ph * 2;   // VOIDRUNNER 2.0: was 22, every time
+      for (let k = 0; k < nb; k++) {
+        const ang = k * TAU / nb;
         eshoot(e, ang, 150 + ph * 40, e.dmg * 0.36, 6);
       }
       const base = Math.atan2(T.y - e.y, T.x - e.x);
@@ -47580,10 +47685,14 @@ function unwWin() {
    does it. Two wardens for arms, two broodmothers for legs, the thing that
    held no ink for a spine.
 
-   You cannot die here. Every lethal hit moves the decimal point instead —
-   1, then 0.1, then 0.01 — so the health bar becomes an increasingly absurd
-   number and the fight becomes something you are shown rather than something
-   you survive. That is the entire point of it.
+   VOIDRUNNER 2.0: he is a boss you fight, not a scene you are shown. You can
+   die here — he used to move your decimal point instead, and a fight you
+   cannot lose was never one you were playing. He is sized to the run that
+   meets him (AMAL_SIZE), every blow is a share of the hull it lands on
+   (AMAL_HIT), and the nine pieces take turns instead of all firing at once
+   (AMAL_TURN): one leads, it is named as it starts, and a piece torn off
+   takes its pattern out of the rotation. Break the shoulder with the spiral
+   and the spiral stops.
 ========================================================================== */
 const AMAL_COL = '#fca5a5';
 let amalgam = null, amalCut = null, amalDec = 0, amalSaid = {};
@@ -47706,7 +47815,14 @@ const AMAL_ROLE = {
   armL: 'gauntlet', armR: 'gauntlet',
   legL: 'greave',  legR: 'greave'
 };
-const AMAL_PART_HP = 400000;
+/* VOIDRUNNER 2.0: his body is weighed against the bosses of the run that
+   meets him, not a fixed four hundred thousand a piece. The old figure was
+   written for builds that had looped twice and hit for six figures; against
+   the 2.0 curve it was a fight measured in hours. All nine pieces together
+   (weights summing to 9.1) come to about AMAL_SIZE x 9.1 stage bosses of the
+   current wave, with none of a stage boss's armour. */
+const AMAL_SIZE = 0.62;
+const amalPartHp = w => ETYPE.boss.hp * bossHpCurve(w) * hardHp() * AMAL_SIZE * (PILOTS.length > 1 ? 1.6 : 1);   // two guns on him in co-op
 
 /* How long the two endgame fights are allowed to take, at minimum.
 
@@ -47723,7 +47839,7 @@ const AMAL_PART_HP = 400000;
    never throttled — it simply takes as long as it takes. This is also what
    the fights are for: the amalgam has twelve lines gated on remaining health,
    and a build that deletes it in half a second throws the ending away. */
-const AMAL_TARGET_SEC = 100;    // he has twelve things to say
+const AMAL_TARGET_SEC = 75;     // he has twelve things to say, and you have a hull to keep
 const ENDGAME_BURST   = 2.5;    // seconds of damage bankable, so bursts land
 
 /* Shared by the endgame fights: returns the damage actually allowed through. */
@@ -47743,8 +47859,72 @@ function refillThrottle(bucket, target, dt) {
 /* A per-hull reduction (THE UNWRITTEN's first cut had one too), and for a
    sharp reason: nine bodies standing in a cluster is the ideal target for
    chain, splash and drones, so a maxed VOIDRUNNER puts roughly a million DPS into it and folded
-   the whole encounter in two seconds. He is not going to allow that twice. */
-const AMAL_DR = { bullet: 0.95, laser: 0.5, blade: 0.6 };
+   the whole encounter in two seconds. He is not going to allow that twice.
+   VOIDRUNNER 2.0: the throttle above already caps how fast he comes apart, so
+   this only has to take the edge off splash into a cluster — at 95% it made
+   a bullet build's fight forty times longer than a lance's. */
+const AMAL_DR = { bullet: 0.4, laser: 0.25, blade: 0.25 };
+
+/* VOIDRUNNER 2.0: what each of his blows takes, as a share of the hull it
+   lands on. Flat figures were written for a pilot who could not die: twelve
+   a shot is nothing to a stacked hull and everything to a thin one, and a
+   hundred of them a second is a wall, not a pattern. A share is the same
+   fight for every build, and the phase leans on it a little (+15% a phase).
+   Armour still comes off the top, so a hull built to take hits does. */
+const AMAL_HIT = { shot: 0.05, slam: 0.24, shrap: 0.045, quake: 0.045, beam: 0.09, touch: 0.1 };
+function amalDmg(k) {
+  const ph = typeof amalgam !== 'undefined' && amalgam ? amalgam.phase : 0;
+  return Math.max(5, P.maxHp * AMAL_HIT[k] * (1 + ph * 0.15));
+}
+
+/* Whose turn it is. Nine donors firing on their own clocks came to well over
+   a hundred rounds a second; he was a screen to stand in, not a body to
+   read. Now one piece leads for AMAL_TURN seconds — it flares in its old
+   boss's colour and its name goes up as it starts — and only the leader
+   fires its pattern. The order is a shuffled pass over the pieces still on
+   him, so tearing one off really does take its pattern away. */
+const AMAL_TURN = [4.2, 3.6, 3.0];      // seconds a piece leads, by phase
+const AMAL_WIND = 0.7;                   // the flare before its first volley
+const AMAL_SAYS = {
+  warden: 'RINGS', forgeheart: 'ARCS', broodmother: 'BROOD', nullcore: 'LANCES',
+  archivist: 'SPIRAL', curator: 'WALL', theother: 'MIRROR'
+};
+function amalNextLead(a) {
+  const live = a.parts.filter(p => p.e && !p.e.dead);
+  if (!live.length) return;
+  if (!a.order.length) {
+    const ids = live.map(p => p.id);
+    for (let i = ids.length - 1; i > 0; i--) {         // a fresh shuffle each pass
+      const j = Math.floor(simRand() * (i + 1));
+      const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+    }
+    // never the same piece twice running across the seam of two passes
+    if (ids.length > 1 && a.lead && ids[0] === a.lead) ids.push(ids.shift());
+    a.order = ids;
+  }
+  let p = null;
+  while (a.order.length && !p) {
+    const id = a.order.shift();
+    p = live.find(z => z.id === id) || null;
+  }
+  if (!p) { a.lead = null; a.leadT = 0.5; return; }
+  a.lead = p.id;
+  a.leadT = AMAL_TURN[a.phase] || 3;
+  p.cd = AMAL_WIND;
+  const pos = amalPartPos(a, p), col = BOSSES[p.key].col;
+  ringFx(pos.x, pos.y, p.r, p.r * 2.6, col, 0.7, 5);
+  floatText(pos.x, pos.y - p.r - 18, BOSSES[p.key].name.replace(/^THE /, '') + ' · ' + (AMAL_SAYS[p.key] || ''), col, 14);
+  Audio_.tone(220 + (p.r | 0), 0.18, 'triangle', 0.05, 440);
+}
+
+/* Lost to him: the run ends like any other, and he asks again the next time
+   a run earns the question (devTalkDue), rather than the ending being spent
+   on a loss. */
+function amalLost() {
+  if (amalRite || freeRun) return;
+  runSet('devTalkDue', true);
+  try { Save.writeLocal(); } catch (e) { /* the death screen must not wait on this */ }
+}
 
 // which rage line lands as each piece is bolted on
 const AMAL_CUT_STEPS = [
@@ -58897,12 +59077,14 @@ function startAmalgam() {
     e.r = p.r;
     /* the rite is fought against a body sized for one lance, not for a
        cluster-clearing bullet build — see RITE_POOL */
-    e.hp = e.maxHp = rite ? RITE_POOL * p.hp / riteWeight : AMAL_PART_HP * p.hp;
+    e.hp = e.maxHp = rite ? RITE_POOL * p.hp / riteWeight : amalPartHp(wave) * p.hp;
+    e.dmg = rite ? e.dmg : amalDmg('touch');   // walking into him is a blow like any other
     return Object.assign({}, p, { e, cd: simRnd(2.2, 0.4) });
   });
   amalgam = { x: cx, y: cy, vx: 0, vy: 0, t: 0, parts,
-              quakeT: 3.2, stepT: 0, phase: 0, said: {},
+              quakeT: 9.0, stepT: 0, phase: 0, said: {},
               slamT: 5.0, slam: null, beam: null,
+              lead: null, leadT: 2.4, order: [],   // whose turn it is (AMAL_TURN)
               maxHp: parts.reduce((s, p) => s + p.e.maxHp, 0) };
   amalgam.hp = amalgam.maxHp;
   amalgam.tok = amalgam.maxHp / (rite ? RITE_THROTTLE_SEC : AMAL_TARGET_SEC) * ENDGAME_BURST;
@@ -58939,7 +59121,7 @@ const AMAL_LINES = [
   { at: 0.70, s: 'Put it down. Nobody is making you finish this.' },
   { at: 0.62, s: 'Every one of these was somebody\'s favourite, once.' },
   { at: 0.55, s: 'Give up. I am asking you to give up.' },
-  { at: 0.48, s: 'You cannot even die. I took that away from you. ' +
+  { at: 0.48, s: 'I used to not let you die. I am letting you now. ' +
                  'It is still not enough, is it.' },
   { at: 0.41, s: 'Walk away and I will call it yours. ' +
                  'I will write it down as yours.' },
@@ -58964,11 +59146,13 @@ function amalSay(frac) {
 
 /* ------------------------- the last thing it does -------------------------
    Below a sliver of health it stops pretending to be a boss fight and just
-   holds down a beam across the whole arena. It cannot kill you — that is the
-   point of it — so the only thing left to take is the size of your number. */
+   holds down a beam across the room. VOIDRUNNER 2.0: it can kill you now, so
+   it says where it is going first (the sight, BEAM_CHARGE), sweeps slowly
+   enough to walk round, and nothing else fires while it is up. The last
+   sixth of him is a dodge and a race, not a wall. */
 const RAINBOW = ['#ff2d55', '#ff7a00', '#ffd60a', '#34c759',
                  '#32ade6', '#5e5ce6', '#bf5af2'];
-const BEAM_CHARGE = 2.6, BEAM_FIRE = 10.0, BEAM_HALF = 138, BEAM_LEN = 5200;
+const BEAM_CHARGE = 2.6, BEAM_FIRE = 7.0, BEAM_HALF = 120, BEAM_LEN = 5200;
 
 function amalBeamOrigin(a) {
   const c = a.parts.find(z => z.id === 'torso');
@@ -59013,12 +59197,15 @@ function amalUpdateBeam(a, dt) {
   b.ang += b.spin * dt;                            // a slow sweep across the room
   cam.trauma = Math.max(cam.trauma, 0.5);
 
-  // it burns every tick you stand in it — you cannot die, only shrink
+  /* it burns every time the hull can be hurt again while you stand in it
+     (the i-frames set the beat) — a tenth of the hull a beat, which is a
+     death in about seven seconds of standing still. Get out of it. */
   const dx = P.x - o.x, dy = P.y - o.y;
   const c = Math.cos(-b.ang), s = Math.sin(-b.ang);
   const along = dx * c - dy * s, across = dx * s + dy * c;
   if (along > -40 && along < BEAM_LEN && Math.abs(across) < BEAM_HALF) {
-    hurtPlayer(3.4 + a.phase * 1.2);
+    const torso = a.parts.find(z => z.id === 'torso' && z.e && !z.e.dead);
+    hurtPlayer(amalDmg('beam'), { src: torso ? torso.e : (a.parts.find(z => z.e) || {}).e });
     if (rnd() < 0.5)
       spawnPart(P.x + rnd(20, -20), P.y + rnd(20, -20), rnd(160, -160), rnd(160, -160),
                 rnd(4, 2), pick(RAINBOW), 0.4, 0.9);
@@ -59033,7 +59220,7 @@ function amalUpdateBeam(a, dt) {
     Audio_.tone(140, 0.2, 'sawtooth', 0.05, 90);
   }
 
-  if (b.t > BEAM_CHARGE + BEAM_FIRE) { a.beam = null; a.beamCd = 7.0; }
+  if (b.t > BEAM_CHARGE + BEAM_FIRE) { a.beam = null; a.beamCd = 9.0; }
 }
 
 function drawAmalBeam(a) {
@@ -59188,16 +59375,17 @@ function amalSlamImpact(a, s) {
               Math.cos(ang) * sp, Math.sin(ang) * sp * 0.6 - rnd(260, 90),
               rnd(8, 3), rnd() < 0.4 ? '#fbbf24' : '#78716c', rnd(1.0, 0.4), 0.93);
   }
-  // the shock itself: close in and it hurts
+  // the shock itself: close in and it hurts (a quarter of the hull: the marked ground is the warning)
+  const fist = a.parts.find(z => z.id === s.arm);
   const d = len(P.x - s.tx, P.y - s.ty);
-  if (d < 190) hurtPlayer(26 + a.phase * 8);
-  // and a ring of shrapnel riding the wave out
-  const n = 22 + a.phase * 6;
+  if (d < 190) hurtPlayer(amalDmg('slam'), { src: fist && fist.e });
+  // and a ring of shrapnel riding the wave out, loose enough to slip through
+  const n = 12 + a.phase * 4;
   for (let k = 0; k < n; k++) {
     const ang = k * TAU / n + simRnd(0.06, -0.06);
     ebullets.push({ x: s.tx, y: s.ty,
-      vx: Math.cos(ang) * 340, vy: Math.sin(ang) * 340 * 0.7,
-      r: 7, dmg: 16 + a.phase * 4, life: 4, col: '#fbbf24' });
+      vx: Math.cos(ang) * 320, vy: Math.sin(ang) * 320 * 0.7,
+      r: 7, dmg: amalDmg('shrap'), life: 4, col: '#fbbf24', owner: fist && fist.e });
   }
 }
 
@@ -59206,13 +59394,14 @@ function amalQuake(a) {
   groundWave(a.x, a.y + 150, { life: 2.2, speed: 780, amp: 30, width: 150, col: '#fbbf24' });
   drawFlashT = Math.max(drawFlashT, 0.12);
   Audio_.boom(); Audio_.tone(60, 0.5, 'square', 0.16, 30);
-  const n = 26 + a.phase * 8;
+  const n = 16 + a.phase * 5;
+  const legs = a.parts.find(z => (z.id === 'legL' || z.id === 'legR') && z.e && !z.e.dead);
   for (let k = 0; k < n; k++) {
     const ang = k * TAU / n + simRnd(0.05, -0.05);
     ebullets.push({ x: a.x, y: a.y + 150,
-      vx: Math.cos(ang) * (170 + a.phase * 40),
-      vy: Math.sin(ang) * (170 + a.phase * 40) * 0.55,
-      r: 8, dmg: 14, life: 5, col: '#fbbf24' });
+      vx: Math.cos(ang) * (165 + a.phase * 30),
+      vy: Math.sin(ang) * (165 + a.phase * 30) * 0.55,
+      r: 8, dmg: amalDmg('quake'), life: 5, col: '#fbbf24', owner: legs && legs.e });
   }
   ringFx(a.x, a.y + 150, 20, 900, '#fbbf24', 0.8, 7);
   // the floor itself jumps
@@ -59221,63 +59410,69 @@ function amalQuake(a) {
               rnd(90, -90), rnd(-140, -300), rnd(6, 3), '#fbbf24', rnd(0.8, 0.4), 0.93);
 }
 
+/* One volley from the piece whose turn it is. VOIDRUNNER 2.0: every pattern
+   kept its shape and lost most of its density — each was written to be one
+   of nine firing at once on a pilot who could not die — and each round is a
+   share of the hull (AMAL_HIT.shot). Past the soft cap (ebFull) he waits. */
 function amalFire(a, p) {
   const pos = amalPartPos(a, p);
   const toP = Math.atan2(P.y - pos.y, P.x - pos.x);
   const ph = a.phase;
-  const dm = 12 + ph * 4;
+  const dm = amalDmg('shot');
   const shot = (ang, spd, r, col) => {
     const b = { x: pos.x + Math.cos(ang) * p.r, y: pos.y + Math.sin(ang) * p.r,
                 vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
-                r: r || 6, dmg: dm, life: 6, col: col || AMAL_COL };
+                r: r || 6, dmg: dm, life: 6, col: col || AMAL_COL, owner: p.e };
     ebullets.push(b); return b;
   };
+  if (ebFull()) { p.cd = 0.3; return; }
   switch (p.key) {
     case 'warden': {                       // rings, as it always did
-      const n = 16 + ph * 5, off = simRnd(TAU);
-      for (let k = 0; k < n; k++) shot(off + k * TAU / n, 210 + ph * 30, 6, '#ef4444');
-      p.cd = 2.0 - ph * 0.35; break;
+      const n = 12 + ph * 3, off = simRnd(TAU);
+      for (let k = 0; k < n; k++) shot(off + k * TAU / n, 190 + ph * 25, 6, '#ef4444');
+      p.cd = 1.5 - ph * 0.2; break;
     }
-    case 'forgeheart': {                   // four sweeping arcs
-      const base = a.t * 1.4;
-      for (let q = 0; q < 4; q++)
-        for (let k = 0; k < 5; k++)
-          shot(base + q * TAU / 4 + k * 0.09, 190, 7, '#f97316');
-      p.cd = 0.85 - ph * 0.12; break;
+    case 'forgeheart': {                   // three sweeping arcs
+      const base = a.t * 1.2;
+      for (let q = 0; q < 3; q++)
+        for (let k = 0; k < 4; k++)
+          shot(base + q * TAU / 3 + k * 0.1, 175, 7, '#f97316');
+      p.cd = 0.95 - ph * 0.1; break;
     }
-    case 'broodmother': {                  // it still lays
-      for (let k = 0; k < 2 + ph; k++) {
+    case 'broodmother': {                  // it still lays, a few at a time
+      const brood = enemies.filter(e => !e.dead && e.type === 'swarmer').length;
+      for (let k = 0; k < 1 + (ph >= 2 ? 1 : 0) && brood + k < 8; k++) {
         const ang = simRnd(TAU);
         const s = spawnEnemy('swarmer',
           clamp(pos.x + Math.cos(ang) * 70, arena.x0 + 40, arena.x1 - 40),
           clamp(pos.y + Math.sin(ang) * 70, arena.y0 + 40, arena.y1 - 40), { elite: false });
-        if (s) { s.shadow = 9; s.xp = 0; s.score = 0; }
+        if (s) { s.shadow = 9; s.xp = 0; s.score = 0; s.dmg = amalDmg('shot'); }
       }
-      p.cd = 3.4 - ph * 0.5; break;
+      p.cd = 2.6 - ph * 0.3; break;
     }
     case 'nullcore': {                     // aimed lances from the head
-      for (let k = -2; k <= 2; k++) shot(toP + k * 0.1, 460 + ph * 60, 9, '#f0abfc');
-      p.cd = 1.5 - ph * 0.25; break;
+      for (let k = -1; k <= 1; k++) shot(toP + k * 0.14, 420 + ph * 40, 9, '#f0abfc');
+      p.cd = 1.3 - ph * 0.2; break;
     }
-    case 'archivist': {                    // spiral
-      for (let k = 0; k < 3; k++) shot(a.t * 3.1 + k * TAU / 3, 240, 6, '#a78bfa');
-      p.cd = 0.16; break;
+    case 'archivist': {                    // a two-armed spiral
+      for (let k = 0; k < 2; k++) shot(a.t * 2.6 + k * Math.PI, 205, 6, '#a78bfa');
+      p.cd = 0.22 - ph * 0.02; break;
     }
-    case 'curator': {                      // a wall with one gap
-      const gap = simRnd(TAU), n = 30;
+    case 'curator': {                      // a wall with one gap, and the gap is wide
+      const gap = simRnd(TAU), n = 24;
       for (let k = 0; k < n; k++) {
         const ang = k * TAU / n;
-        if (Math.abs(((ang - gap + Math.PI) % TAU + TAU) % TAU - Math.PI) < 0.5) continue;
-        shot(ang, 165, 6, '#e2e8f0');
+        if (Math.abs(((ang - gap + Math.PI) % TAU + TAU) % TAU - Math.PI) < 0.62) continue;
+        shot(ang, 150, 6, '#e2e8f0');
       }
-      p.cd = 2.6 - ph * 0.4; break;
+      p.cd = 2.4 - ph * 0.3; break;
     }
     case 'theother': {                     // it mirrors you, from the spine
       const mx = 2 * ((arena.x0 + arena.x1) / 2) - P.x;
       const my = 2 * ((arena.y0 + arena.y1) / 2) - P.y;
       const ang = Math.atan2(my - pos.y, mx - pos.x);
-      for (let k = -1; k <= 1; k++) shot(ang + k * 0.16, 330, 7, '#5eead4');
-      p.cd = 1.1 - ph * 0.18; break;
+      for (let k = -1; k <= 1; k++) shot(ang + k * 0.16, 320, 7, '#5eead4');
+      p.cd = 1.0 - ph * 0.15; break;
     }
   }
 }
@@ -61651,8 +61846,11 @@ function amalUpdate(dt) {
       spawnPart(fx + rnd(70, -70), fy, rnd(140, -140), rnd(-70, -200),
                 rnd(6, 2.5), '#78716c', rnd(0.7, 0.3), 0.92);
   }
-  a.quakeT -= dt;
-  if (a.quakeT <= 0) { a.quakeT = 7.5 - a.phase * 1.6; amalQuake(a); }
+  // VOIDRUNNER 2.0: the quake waits for the second phase, and never lands on a slam or the beam
+  if (!a.rite && !amalRite && a.phase >= 1 && !a.slam && !a.beam) {
+    a.quakeT -= dt;
+    if (a.quakeT <= 0) { a.quakeT = 10 - a.phase * 1.6; amalQuake(a); }
+  }
 
   /* The rite replaces every attack he has. No fists, no volleys, no despair
      beam — just light that moves and one hull carrying something that can
@@ -61662,9 +61860,15 @@ function amalUpdate(dt) {
   } else {
   // slams: it picks a fist up and drops it where you are standing
   if (a.slam) amalUpdateSlam(a, dt);
-  else {
+  else if (!a.beam) {
     a.slamT -= dt;
-    if (a.slamT <= 0) { a.slamT = 6.5 - a.phase * 1.5; amalStartSlam(a); }
+    if (a.slamT <= 0) { a.slamT = 7.5 - a.phase * 1.4; amalStartSlam(a); }
+  }
+  // whose turn it is: one piece leads, the rest hold their fire (AMAL_TURN)
+  if (!a.beam) {
+    const lp = a.lead && a.parts.find(z => z.id === a.lead);
+    a.leadT -= dt;
+    if (!lp || !lp.e || lp.e.dead || a.leadT <= 0) amalNextLead(a);
   }
 
   // once it is nearly gone it stops fighting fair and just holds the beam down
@@ -61680,8 +61884,11 @@ function amalUpdate(dt) {
     const pos = amalPartPos(a, p);
     p.e.x = pos.x; p.e.y = pos.y; p.e.vx = p.e.vy = 0;
     p.e.invuln = 0; p.e.phased = false;
-    p.cd -= dt;
-    if (p.cd <= 0 && !a.rite) amalFire(a, p);   // the rite is beams, nothing else
+    /* the rite is beams, nothing else; and on the run, only the piece
+       whose turn it is fires, and nobody over the beam */
+    const turn = a.rite || amalRite ? false : !a.beam && a.lead === p.id;
+    if (turn) { p.cd -= dt; if (p.cd <= 0) amalFire(a, p); }
+    p.e.leading = turn;                // the renderer flares it in its old colour
 
     // welds shower sparks, and worse the more damaged the piece is
     const hurt = 1 - clamp(p.e.hp / p.e.maxHp, 0, 1);
@@ -61738,7 +61945,16 @@ function amalWin() {
   }
   arenaReset();
   betweenWaves = wasRite ? 999 : 4.0;   // nothing spawns under the card
-  score += 1000000;
+  /* VOIDRUNNER 2.0: his ending is a win like the others, weighed the same
+     as ROOT's (V2.win.amalgam) rather than the flat million it was, which
+     outscored every other way a run can end. The page still goes down with
+     him; pageDies banks the run, and runWon puts the victory on it. On the
+     rite, or a run that never ends (INFINITE, a sandbox), the old prize. */
+  if (!wasRite && runEnds() && !runWon) {
+    runWon = 'amalgam';
+    runVictoryBonus = victoryBonus('amalgam');
+    score += runVictoryBonus;
+  } else score += wasRite ? 1000000 : V2.win.amalgam;
   drawFlashT = 0.7; shake(2.6);
   /* The rite ends on the render's card rather than a banner: the take has
      been a cutscene for forty seconds and a line of run chrome is not how it
@@ -77414,6 +77630,19 @@ function drawAmalBody(b, placed, a) {
       spawnPart(s.x + rnd(p.r * 0.8, -p.r * 0.8), s.y + p.r * 0.7,
                 rnd(14, -14), rnd(120, 50), rnd(2.6, 1.2), WELD, rnd(0.6, 0.3), 0.96);
   }
+  /* VOIDRUNNER 2.0: the piece whose turn it is burns in its old boss's
+     colour, so what is about to come at you is read off the body (AMAL_TURN) */
+  if (a) for (const pp of a.parts) {
+    if (!pp.e || pp.e.dead || !pp.e.leading) continue;
+    const s = slot(pp.id), col = BOSSES[pp.key].col;
+    const k = 0.5 + Math.sin(uiTime * 8) * 0.18;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(s.x, s.y, pp.r * 2.4, col, 0.38 * k + 0.12);
+    ctx.strokeStyle = rgba(col, 0.55 + k * 0.3); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(s.x, s.y, pp.r * (1.18 + k * 0.08), 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
 
   /* ---- the core in its chest ---- */
   if (live('torso')) {
@@ -81660,6 +81889,14 @@ function drawLevelUp() {
     ctx.fillStyle = col;
     ctx.fillText(u.rar.toUpperCase(), cxp, y + 34 * k);
     ctx.restore();
+    // VOIDRUNNER 2.0: a fusion names the two cards it was made of (FUSIONS)
+    if (u.fusion) {
+      const ua = UPGRADES.find(z => z.id === u.a), ub = UPGRADES.find(z => z.id === u.b);
+      const pair = (ua ? upName(ua) : u.a) + '  +  ' + (ub ? upName(ub) : u.b);
+      fitFont(pair, r.w - 24, '600', 10, "Barlow, 'Segoe UI', system-ui, sans-serif", 8);
+      ctx.fillStyle = rgba('#fbbf24', 0.85);
+      ctx.fillText(pair, cxp, y + 49 * k);
+    }
 
     fitFont(upName(u), r.w - 22, '700', Math.max(12, 19 * k),
             "Barlow, 'Segoe UI', system-ui, sans-serif", 11);
@@ -81705,8 +81942,9 @@ function drawLevelUp() {
   ctx.restore();
 }
 
-/* Normally a whole number. Under THE AMALGAM it goes fractional and has to
-   print every place, because watching it shrink is the joke and the tension. */
+/* Normally a whole number. It used to go fractional under THE AMALGAM (he
+   moved your decimal point instead of letting you die); VOIDRUNNER 2.0 let
+   you die there, and a stray fraction from anywhere still prints whole. */
 function fmtHp(hp) {
   if (hp >= 1) return String(Math.ceil(hp));
   if (hp <= 0) return '0';
@@ -87685,6 +87923,10 @@ function runBuild(p) {
   if (p.gear) for (const sl of GEAR_SLOTS) {
     const it = p.gear[sl.k];
     if (it) out.push({ t: gearName(it), c: RARITY[it.rar] || sl.col });
+  }
+  if (p.fused) for (const id of Object.keys(p.fused)) {   // VOIDRUNNER 2.0: FUSIONS
+    const u = fusionOf(id);
+    if (u) out.push({ t: '✦ ' + u.n, c: FUSION_COL });
   }
   return out;
 }

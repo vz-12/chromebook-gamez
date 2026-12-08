@@ -39,6 +39,10 @@ const GOD = args.includes('--god');
 const ROUTE = opt('--route', 'exit');   // at a room's gates: 'exit' (take the win), 'deep' (into the fracture and down)
 const OPEN = args.includes('--open');   // the save has THE FRACTURE (and its deep floor) open
 const INF = args.includes('--infinite');   // VOIDRUNNER INFINITE
+/* --amalgam [wave]: fly (cannot die) to that wave (default 25), then meet THE
+   AMALGAM there with the build the run made, mortal, and report the fight:
+   how long it took, what it took off the hull, whether the pilot lived */
+const AMAL = args.includes('--amalgam') ? (+opt('--amalgam', 25) || 25) : 0;
 const CSV = opt('--csv', null), JSON_OUT = opt('--json', null);
 const IDX = path.join(here, '..', 'index.html');
 
@@ -128,7 +132,9 @@ g.run(`(() => {
     }
     uiArm = 0; ui('shopOut');
   };
-  globalThis.balRun = (pilot, seed, skill, mins, god, route, open, inf) => {
+  globalThis.balRun = (pilot, seed, skill, mins, god, route, open, inf, amal) => {
+    BAL.amal = amal ? { at: amal, t0: 0, on: false, hurt: 0, hits: 0 } : null;
+    if (amal) god = true;                // to his wave; mortal from the moment he stands up
     BAL.skill = skill; BAL.rnd = rng(seed * 7919 + 1); BAL.route = route || 'exit'; BAL.trace = [];
     Save.profile.name = 'SIM'; Save.profile.gfxSeen = GFX_VER; Save.profile.logSeen = LOG_VER;
     Save.profile.tutDone = true; Save.profile.firstFlight = 'no';
@@ -148,7 +154,20 @@ g.run(`(() => {
         else if (state === 'shop') balShop();
         else if (state === 'planet') { uiArm = 0; const r = P.zRead; if (r && !r.done && r.offers && r.offers.length) ui('read', 0); else ui('planetOut'); }
         else if (state !== 'play' && state !== 'dead') state = 'play';
+        const A = BAL.amal;
+        if (A && !A.on && wave >= A.at && state === 'play' && !bossAlive && !awaitingPortal) {
+          A.on = true; A.t0 = t; god = false;
+          enemies.length = 0; ebullets.length = 0; portals.length = 0;
+          arenaReset(true); arenaShrinkTo(WORLD.w / 2, WORLD.h / 2, 1900, 1300);
+          P.x = WORLD.w / 2; P.y = WORLD.h / 2 + 300; P.vx = P.vy = 0;
+          startAmalgam();
+          A.maxHp = Math.round(amalgam.maxHp); A.wave = wave; A.pmax = Math.round(P.maxHp); A.dps = dpsOf();
+          hpPrev = P.hp;
+        }
+        if (A && A.on && !amalgam) { A.won = true; A.secs = +(t - A.t0).toFixed(1); break; }
         update(1 / 60);
+        if (A && A.on && amalgam && P.hp < hpPrev) { A.hurt += hpPrev - P.hp; A.hits++; }
+        if (A && A.on && amalgam) A.left = +(amalgam.hp / amalgam.maxHp).toFixed(3);
         if (P.hp < hpPrev) hurt += hpPrev - P.hp;   // in god mode: what this step took off a full bar
         hpPrev = P.hp;
         if (bossAlive) bossT += 1 / 60;
@@ -165,15 +184,23 @@ g.run(`(() => {
     rows.push({ wave: lastWave, t0: +(wStart / 60).toFixed(2), mins: +((t - wStart) / 60).toFixed(2), hp: Math.round(P.hp), maxHp: Math.round(P.maxHp),
                 hurt: Math.round(hurt), level: P.level, dps: dpsOf(), hpScale: +hpCurve(Math.max(1, lastWave)).toFixed(2), boss: +bossT.toFixed(1),
                 score, kills: P.kills, loop: waveLoop(Math.max(1, lastWave)), last: true });
-    return { trace: BAL.trace, pilot, seed, skill, god: !!god, died: state === 'dead' && !runWon, won: runWon, wave, sector: stage.name, mins: +(t / 60).toFixed(1), score, kills: P.kills, level: P.level, dps: dpsOf(), rows };
+    if (BAL.amal && BAL.amal.on && !BAL.amal.won) BAL.amal.secs = +(t - BAL.amal.t0).toFixed(1);
+    return { amal: BAL.amal, trace: BAL.trace, pilot, seed, skill, god: !!god, died: state === 'dead' && !runWon, won: runWon, wave, sector: stage.name, mins: +(t / 60).toFixed(1), score, kills: P.kills, level: P.level, dps: dpsOf(), rows };
   };
 })()`, 'balance-kit');
 
 const runs = [];
 const t0 = Date.now();
 for (const pilot of PILOTS) for (let s = 1; s <= SEEDS; s++) {
-  const r = JSON.parse(g.run(`JSON.stringify(balRun(${JSON.stringify(pilot)}, ${s * 101}, ${SKILL}, ${MINS}, ${GOD}, ${JSON.stringify(ROUTE)}, ${OPEN}, ${INF}))`));
+  const r = JSON.parse(g.run(`JSON.stringify(balRun(${JSON.stringify(pilot)}, ${s * 101}, ${SKILL}, ${MINS}, ${GOD}, ${JSON.stringify(ROUTE)}, ${OPEN}, ${INF}, ${AMAL}))`));
   runs.push(r);
+  if (r.amal) {
+    const A = r.amal;
+    console.log(A.on ? `  ${pilot.padEnd(7)} seed ${String(s).padStart(2)}  THE AMALGAM at wave ${A.wave}: ${A.won ? 'BEATEN' : r.died ? 'DIED' : 'unfinished'} in ${A.secs} s` +
+      `  his hp ${A.maxHp.toLocaleString()}  pilot max hp ${A.pmax}  dps ${A.dps.toLocaleString()}  took ${Math.round(A.hurt)} (${Math.round(A.hurt / A.pmax * 100)}% of the hull) in ${A.hits} hits  he had ${Math.round((A.won ? 0 : A.left) * 100)}% left`
+      : `  ${pilot.padEnd(7)} seed ${String(s).padStart(2)}  never reached wave ${AMAL}`);
+    continue;
+  }
   console.log(`  ${pilot.padEnd(7)} seed ${String(s).padStart(2)}  ${r.won ? 'WON (' + r.won + ')' : r.died ? 'died' : 'alive'} at wave ${String(r.wave).padStart(3)} ${String(r.sector).padEnd(14)}  ${String(r.mins).padStart(5)} min  score ${r.score.toLocaleString().padStart(12)}  level ${r.level}  dps ${r.dps.toLocaleString()}`);
 }
 console.log(`\n${runs.length} runs in ${((Date.now() - t0) / 1000).toFixed(1)} s (skill ${SKILL}${GOD ? ', cannot die' : ''})`);
