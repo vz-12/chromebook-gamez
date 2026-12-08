@@ -18,8 +18,38 @@ skilled run being too good. It is a run that cannot end.
 `scripts/balance.mjs` flies the real game headless with a bot and records
 every wave (time, damage taken against max health, the pilot's damage, enemy
 health scale, score). In god mode (the pilot cannot die) it shows what the
-game does to a run that survives. **MEASURED:** (filled in below from the
-runs).
+game does to a run that survives.
+
+**Measured** (8 Dec 2026: god mode, bot skill 0.75, 90 game minutes, two seeds
+a pilot; VOIDRUNNER's runs, the most reliable of the three):
+
+| Waves | Minutes a wave | Pilot DPS | Enemy health | Boss fight | Health taken a minute |
+|---|---|---|---|---|---|
+| 1–5 | 0.5 | 62 | ×2 | 88 s | ~0% |
+| 6–10 | 0.9 | 229 | ×4.9 | 80 s | 158% |
+| 11–15 | 1.0 | 434 | ×8.2 | 31 s | 16% |
+| 16–20 | 1.4 | 473 | ×12 | 43 s | 157% |
+| 21–25 | 1.4 | 680 | ×17 | 113 s | 56% |
+| 26–30 | **13.5** | 1,109 | **×310** | 294 s | 33% |
+
+What that says:
+
+- **The first loop already plays like a 25–30 minute run.** Waves 1–25 took
+  about 25 minutes. The trouble is everything after it.
+- **Loop 2 is a cliff.** Enemy health jumps ×18 overnight; an ordinary build's
+  progress collapses to 13.5 minutes a wave. Only a build that keeps
+  compounding (point 1 below) climbs it, and that build never stops. The
+  wall most players hit and the endless run that closed the boards are the
+  same cliff, seen from either side.
+- **Threat has no shape.** Health taken a minute swings from 16% to over 150%
+  of max between neighbouring sectors, driven by particular bosses and waves
+  rather than by a curve.
+- **Score already pays for time:** about 1,300 a wave in sector 1, 15,000 a
+  wave in sector 5, and it keeps rising after.
+
+(EMBER and THE HACKER also stalled at some bosses in these runs. That is the
+bot, not the game: it keeps too far from a boss for EMBER's lance and does not
+use THE HACKER's raised allies. Teaching it both is part of phase 1.)
 
 The causes, in the code:
 
@@ -76,7 +106,9 @@ No retuning of numbers fixes this: the shape is wrong.
 | After victory | The victory screen and score. Optionally OVERTIME, see §10. |
 
 Waves get a target length (about 50–70 s each at the intended power), bosses
-a par time (about 60–90 s). The simulator holds both.
+a par time (about 60–90 s). The simulator holds both. This is close to how the
+first loop already plays (about 25 minutes for 25 waves), so 2.0 keeps what
+works there and removes the cliff after it.
 
 ---
 
