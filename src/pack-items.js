@@ -17,7 +17,8 @@
    the whole set pays DUPE_REFUND back instead. The odds are shown on every
    pack (the game reads them from here, through /api/packs).
 
-   The looks are SHIP cosmetics (the user, 6-7 Dec 2026), twenty a pack:
+   The looks are SHIP cosmetics (the user, 6-7 Dec 2026), twenty a pack at
+   first; the OG pack has thirty-two since its second batch of skins (8 Dec):
      skin    a whole-hull finish, painted under the hull's own detail
      wing    art on both wings (a decal on the ship; 'decal' is a profile's)
      trail   the engines' plume
@@ -51,18 +52,30 @@ export const PACK_ITEMS = [
   L('wing',  'og-hazard',           'HAZARD',              'og-y1',           'common',    'melee'),
   L('trail', 'og-cold-start',       'COLD START',          'og-y1',           'common',    'runner'),
   L('skin',  'og-warden',           'THE WARDEN',          'og-y1',           'common',    'melee'),
+  L('skin',  'og-lancer',           'LANCER',              'og-y1',           'common',    'ember'),
+  L('skin',  'og-sentinel',         'SENTINEL',            'og-y1',           'common',    'runner'),
+  L('skin',  'og-tripwire',         'TRIPWIRE',            'og-y1',           'common',    'hacker'),
+  L('skin',  'og-acid-wash',        'ACID WASH',           'og-y1',           'common',    'melee'),
   L('skin',  'og-foundry',          'THE FOUNDRY',         'og-y1',           'rare',      'ember'),
   L('skin',  'og-hive',             'THE HIVE',            'og-y1',           'rare',      'hacker'),
   L('trail', 'og-forgeheart',       'FORGEHEART',          'og-y1',           'rare',      'ember'),
   L('wing',  'og-one-loop',         'ONE LOOP',            'og-y1',           'rare',      'runner'),
   L('skin',  'og-mirror',           'THE MIRROR',          'og-y1',           'rare',      'runner'),
   L('skin',  'og-broodmother',      'BROODMOTHER',         'og-y1',           'rare',      'melee'),
+  L('skin',  'og-shopkeeper',       'THE SHOPKEEPER',      'og-y1',           'rare',      'hacker'),
+  L('skin',  'og-wraith',           'WRAITH',              'og-y1',           'rare',      'runner'),
+  L('skin',  'og-bookkeeper',       'THE BOOKKEEPER',      'og-y1',           'rare',      'ember'),
   L('skin',  'og-vault',            'THE VAULT',           'og-y1',           'epic',      'hacker'),
   L('skin',  'og-null',             'NULL',                'og-y1',           'epic',      'runner'),
   L('trail', 'og-well',             'THE WELL',            'og-y1',           'epic',      'hacker'),
   L('skin',  'og-fracture',         'THE FRACTURE',        'og-y1',           'epic',      'melee'),
+  L('skin',  'og-archivist',        'THE ARCHIVIST',       'og-y1',           'epic',      'melee'),
+  L('skin',  'og-the-other',        'THE OTHER',           'og-y1',           'epic',      'hacker'),
+  L('skin',  'og-curator',          'THE CURATOR',         'og-y1',           'epic',      'ember'),
   L('skin',  'og-the-void',         'THE VOID',            'og-y1',           'legendary', 'ember'),
   L('skin',  'og-year-one',         'YEAR ONE',            'og-y1',           'legendary', 'runner'),
+  L('skin',  'og-unwritten',        'THE UNWRITTEN',       'og-y1',           'legendary', 'runner'),
+  L('skin',  'og-amalgam',          'THE AMALGAM',         'og-y1',           'legendary', 'melee'),
   // YEAR 1 CELEBRATION: THE FIRST SNOW
   L('wing',  'cel-snowflake',       'SNOWFLAKE',           'celebration-y1',  'common',    'runner'),
   L('wing',  'cel-present',         'A PRESENT',           'celebration-y1',  'common',    'ember'),
