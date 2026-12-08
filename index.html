@@ -1014,10 +1014,11 @@ const Audio_ = {
     this.muted = this.vol <= 0.005;
     if (this.ready) this.master.gain.value = this.vol * 0.9;
   },
-  // MUSIC ('music') or EFFECTS ('sfx'), 0..1. The bed's level is set where it plays (update)
+  // MUSIC ('music'), EFFECTS ('sfx') or VOICES ('voice'), 0..1. The bed's level is set where it plays (update)
   setMix(which, v) {
     v = Math.round(clamp(+v || 0, 0, 1) * 100) / 100;   // whole percents, as the row shows them
     if (which === 'music') this.musicVol = v;
+    else if (which === 'voice') Vox.setVol(v);                    // VOICES (Vox)
     else { this.sfxVol = v; if (this.ready) this.sfxGain.gain.value = 0.34 * v; }
   },
   // a recorded effect, if sfx/ has one by this name (Sfx). True when it is
@@ -1042,6 +1043,7 @@ const Audio_ = {
     this.ready = true;
     this.nextStep = this.ac.currentTime + 0.1;
     Sfx.load();                // the recorded effects, if this site has any
+    Vox.load();                // and the voices (VOICE-PLAN.md)
   },
   resume() { if (this.ac && this.ac.state === 'suspended') this.ac.resume(); },
 
@@ -1096,7 +1098,7 @@ const Audio_ = {
     // the bed is the fallback: quiet wherever a track from music/ has the room, or is about to (Music)
     if (!this.ready || this.muted || this.musicVol <= 0.005 || Music.cur || Music.here()) return;
     this.intensity = lerp(this.intensity, intensity, 0.02);
-    this.musicGain.gain.value = 0.5 * this.musicVol;
+    this.musicGain.gain.value = 0.5 * this.musicVol * (Vox.talking() ? 0.7 : 1);   // under a voice, a little
     const bpm = 96 + this.intensity * 34;
     const spb = 60 / bpm / 2;
     const now = this.ac.currentTime;
@@ -1297,9 +1299,9 @@ const Music = {
       this.bus = ac.createGain(); this.bus.gain.value = 0;
       this.bus.connect(this.lp); this.lp.connect(A.master);
     }
-    // the level: MUSIC, a held run ducked, nothing at all from a tab in the background
+    // the level: MUSIC, a held run ducked, under a voice a little (Vox), nothing at all from a tab in the background
     const duck = musicDucked();
-    const lvl = document.hidden ? 0 : MUSIC_LEVEL * A.musicVol * (duck ? 0.55 : 1), lpf = duck ? 900 : 20000;
+    const lvl = document.hidden ? 0 : MUSIC_LEVEL * A.musicVol * (duck ? 0.55 : 1) * (Vox.talking() ? 0.7 : 1), lpf = duck ? 900 : 20000;
     if (lvl !== this.lvl) { this.lvl = lvl; this.bus.gain.setTargetAtTime(lvl, now, 0.08); }
     if (lpf !== this.lpf) { this.lpf = lpf; this.lp.frequency.setTargetAtTime(lpf, now, 0.12); }
 
@@ -1545,6 +1547,545 @@ const Sfx = {
     return true;
   }
 };
+
+/* ---------------------------------- voices --------------------------------
+   (8 Dec 2026, VOICE-PLAN.md) The cast, read aloud. voice/manifest.json
+   (scripts/voice/cut.py writes it) lists every clip by id ('ember.start1'),
+   with its file, its length and the words it says. The dialogue tables show
+   exactly those words (scripts/voice/retext.mjs keeps them so), so a line
+   already on screen finds its clip by them (say); a line that is new plays
+   by id, or one of a group at random (bark: 'vr.start' is vr.start1..4).
+
+   Presentation only, like Sfx: the run never reads any of it, and its
+   choices use rnd(), never simRand. One voice at a time, by weight
+   (VOX_PRI): a heavier line cuts a lighter one off, a story or boss line
+   replaces one of its own weight (the words on screen moved on), and a bark
+   or a partner's line is dropped while anyone is talking, or too soon after
+   the last (VOX_GAP). VOICES in settings is their level under VOLUME; CHATTER
+   off keeps the story and the bosses and drops the pilots' barks.
+
+   A clip is fetched the first time it is wanted, and the rest of that
+   speaker's follow in the background, two at a time; clips are decoded as
+   they play and the last VOX_KEEP are kept.
+--------------------------------------------------------------------------- */
+const VOICE_DIR = '/voice/';
+const VOX_PRI = { bark: 0, coop: 1, boss: 2, story: 3 };
+const VOX_GAP = [7, 2.5];                // seconds since a bark or partner line began: before a bark, a partner line
+const VOX_KEEP = 40;
+const VOX_LEVEL = 1.0;                   // the voices' bus at 100%
+// each pilot's voice: CHARS id → speaker
+const VOX_PILOT = { runner: 'vr', ember: 'ember', melee: 'vagrant', hacker: 'hacker', stitches: 'stitches' };
+// the names the dialogue tables call their speakers by, where those are not the manifest's
+const VOX_WHO = { outsider: 'out', bookkeeper: 'keeper', founder: 'founder', lostsoul: 'soul' };
+// a bark's subtitle: who is talking, in their colour
+const VOX_NAME = {
+  vr: ['VOIDRUNNER', '#67e8f9'], ember: ['EMBER', '#fb923c'], hacker: ['THE HACKER', '#a3e635'],
+  vagrant: ['THE VAGRANT', '#e2e8f0'], stitches: ['STITCHES', '#f0abfc'], shop: ['THE SHOPKEEPER', '#fbbf24'],
+  keeper: ['THE BOOKKEEPER', '#fde68a'], warden: ['THE WARDEN', '#ef4444'], forge: ['FORGEHEART', '#f97316'],
+  brood: ['BROODMOTHER', '#4ade80'], archivist: ['THE ARCHIVIST', '#a78bfa'], null: ['NULL', '#f0abfc'],
+  curator: ['THE CURATOR', '#e2e8f0'], founder: ['THE FOUNDER', '#fca5a5'], root: ['ROOT', '#f43f5e'],
+  opo: ['ONE POINT OH', '#67e8f9'], out: ['THE OUTSIDER', '#cbd5e1'], soul: ['THE LOST SOUL', '#a5f3fc'],
+  dev: ['THE DEV', '#f8fafc']
+};
+const Vox = {
+  man: null,                 // the manifest: null until asked for, false when there is none
+  idx: null,                 // words → id, and 'who|words' → id (norm)
+  groups: null,              // 'vr.start' → ['vr.start1', ...]
+  bytes: new Map(), getting: new Map(), dec: new Map(),   // file → bytes, file → fetch in flight, id → decoded
+  warm: new Set(),           // speakers whose clips have been sent for
+  cur: null,                 // the line sounding: { id, pri, src, g, end }
+  want: null,                // the line being fetched to sound: { id, pri, at }
+  q: null,                   // a line for when the room is quiet: { name, pri, at, until }
+  gapAt: -99,                // when the last bark or partner line began (the context's clock)
+  last: Object.create(null), // group → the one of it played last
+  vol: 1, chatter: true, bus: null,
+  sub: null,                 // a bark's words on screen: { name, col, text, t, life }
+  rect: null, drag: false,   // VOICES's slider in settings
+  follow: null,              // a timed line for when the one sounding ends: { id, pri, until }
+  chain: null,               // the rest of an exchange (seq): { list, pri, until }
+  bossAt: -99, hitAt: -99, lowAt: -99, plowAt: -99, killAt: -99, killN: 0,   // when each kind of line was last said (uiTime)
+  seen: Object.create(null), frame: 0,   // cue(): what each channel showed, and on which frame
+  amalHeard: 0,              // which of the voice inside THE AMALGAM's lines have been heard this fight
+  curve: null, noise: null,  // the radio's soft clip, and its static (radio)
+
+  norm(s) { return String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9]+/g, ''); },
+  load() {
+    if (this.man !== null) return;
+    this.man = false;
+    fetch(VOICE_DIR + 'manifest.json', { cache: 'no-cache' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(m => {
+        if (!m || m.v !== 1 || !m.clips) return;
+        const idx = new Map(), groups = new Map();
+        for (const id in m.clips) {
+          const who = id.slice(0, id.indexOf('.')), k = this.norm(m.clips[id].t);
+          if (k) { if (!idx.has(k)) idx.set(k, id); idx.set(who + '|' + k, id); }
+          const g = id.replace(/\d+$/, '');
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(id);
+        }
+        this.idx = idx; this.groups = groups; this.man = m;
+      })
+      .catch(() => {});
+  },
+  setVol(v) { this.vol = v; if (this.bus) this.bus.gain.value = VOX_LEVEL * v; },
+  // whether a line of this weight may sound at all
+  on(pri) {
+    const A = Audio_;
+    return !!(this.man && A.ready && !A.muted && this.vol > 0.005 && !document.hidden
+              && (pri >= VOX_PRI.boss || this.chatter));
+  },
+  talking() { const c = this.cur; return !!(c && c.end > Audio_.ac.currentTime); },
+  // a story line still being said: what a scene that types its lines waits on
+  holding() { const c = this.cur; return !!(c && c.pri >= VOX_PRI.story && c.end > Audio_.ac.currentTime + 0.15); },
+  find(text, who) {
+    if (!this.idx) return null;
+    const k = this.norm(text);
+    if (!k) return null;
+    const w = who && (VOX_WHO[who] || who);
+    return (w ? this.idx.get(w + '|' + k) : this.idx.get(k)) || null;   // a speaker named says only their own
+  },
+  /* A line on screen, by its words (who: the speaker); a story line's weight
+     unless given. mode: 'follow' for a line on a timer, which waits for the
+     one before it to finish instead of cutting it off; 'muffle' for a voice
+     through a wall. */
+  say(text, who, pri, mode) {
+    if (!this.man) return false;
+    let id = this.find(text, who);
+    if (!id) {           // THE RECORD: a date he has no quote for, and his remark on it
+      const m = /^\s*[‘'][^’']*[’']\s*(.+)$/.exec(String(text || ''));
+      if (m) id = this.find(m[1], who);
+    }
+    return id ? this.play(id, pri == null ? VOX_PRI.story : pri, mode) : false;
+  },
+  /* Whether a channel's key is new this frame: not the one it had, or not
+     drawn just now. A draw that shows a line calls it every frame, so the
+     line is said once, as it appears, however it got there. */
+  cue(ch, key) {
+    const s = this.seen[ch], f = this.frame;
+    if (s && s.key === key && s.f >= f - 3) { s.f = f; return false; }
+    if (s) { s.key = key; s.f = f; } else this.seen[ch] = { key, f };
+    return true;
+  },
+  see(ch, text, who, pri, mode) { if (this.cue(ch, text) && text) this.say(text, who, pri, mode); },
+  // an id, or one of a group, never the same one twice running
+  pick(name) {
+    if (!this.man) return null;
+    if (this.man.clips[name]) return name;
+    const g = this.groups.get(name);
+    if (!g) return null;
+    let i = (rnd() * g.length) | 0;
+    if (g.length > 1 && g[i] === this.last[name]) i = (i + 1) % g.length;
+    return (this.last[name] = g[i]);
+  },
+  bark(name, pri, mode) {
+    if (!this.man) return false;
+    const id = this.pick(name);
+    return id ? this.play(id, pri == null ? VOX_PRI.bark : pri, mode) : false;
+  },
+  // the pilot on the stick's line ('low' → 'vr.low'), and only from a pilot this machine flies
+  pilot(evt, pri, mode) {
+    if (!this.man || !voxMine()) return false;
+    const who = VOX_PILOT[P.charId];
+    return who ? this.bark(who + '.' + evt, pri, mode) : false;
+  },
+  /* An exchange: each name (an id or a group) once the one before it is
+     done, all at one weight, played as `mode` ('radio': over the pilots'
+     comms); an item may be { n, m } to be played its own way. Nulls are
+     skipped. The first is said now, or not at all. */
+  seq(list, pri, mode) {
+    const L = list.filter(Boolean).map(x => (typeof x === 'string' ? { n: x, m: mode || '' } : x));
+    pri = pri == null ? VOX_PRI.bark : pri;
+    if (!L.length || !this.bark(L[0].n, pri, 'queued ' + L[0].m)) return false;
+    this.chain = L.length > 1 ? { list: L.slice(1), pri, until: Audio_.ac.currentTime + 45 } : null;
+    return true;
+  },
+  // one of a list of ids, at random
+  any(list, pri, mode) { return this.bark(list[(rnd() * list.length) | 0], pri, mode); },
+  /* A line for once the room is quiet, from `delay` seconds on, for `wait`
+     more (a pilot naming the boss once it has spoken). name: an id or a
+     group, or a function that says what it likes when the time comes. */
+  later(name, pri, delay, wait) {
+    pri = pri == null ? VOX_PRI.bark : pri;
+    if (!this.on(pri)) return;
+    const now = Audio_.ac.currentTime;
+    this.q = { name, pri, at: now + (delay || 0), until: now + (delay || 0) + (wait || 3) };
+  },
+  play(id, pri, mode) {
+    if (!this.on(pri)) return false;
+    const A = Audio_, now = A.ac.currentTime, c = this.cur, busy = c && c.end > now;
+    if (pri < VOX_PRI.boss) {
+      if ((busy && c.pri >= pri) || (this.want && now - this.want.at < 1)) return false;   // a partner's line, or a move's, cuts a bark off
+      if (!voxMode(mode, 'queued') && now - this.gapAt < VOX_GAP[pri]) return false;
+      this.gapAt = now;
+    } else if (busy && c.pri > pri) return false;
+    else if (voxMode(mode, 'follow') && ((busy && c.pri === pri) || (this.want && this.want.pri === pri))) {
+      this.follow = { id, pri, mode, until: Math.max(c && busy ? c.end : now, now + 2.5) + 1.2 };
+      this.fetch(id);                      // so it is ready when its turn comes
+      return true;
+    } else if (pri >= VOX_PRI.boss) this.follow = null;
+    const buf = this.dec.get(id);
+    if (buf) { this.want = null; this.start(id, buf, pri, mode); return true; }
+    const w = this.want = { id, pri, at: now };
+    this.fetch(id).then(b => {
+      if (!b || this.want !== w) return;
+      this.want = null;
+      const late = A.ac.currentTime - w.at, c2 = this.cur;
+      if (late > (pri >= VOX_PRI.boss ? 2.5 : 0.7) || !this.on(pri)) return;
+      if (c2 && c2.end > A.ac.currentTime && c2.pri > pri) return;
+      this.start(id, b, pri, mode);
+    });
+    return true;
+  },
+  start(id, buf, pri, mode) {
+    const A = Audio_, ac = A.ac;
+    this.stop();
+    if (!this.bus) { this.bus = ac.createGain(); this.bus.gain.value = VOX_LEVEL * this.vol; this.bus.connect(A.master); }
+    const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime;
+    s.buffer = buf;
+    let hiss = null;
+    if (voxMode(mode, 'muffle')) {         // through a wall, or the inside of something
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 0.9;
+      g.gain.value = 0.8;
+      s.connect(lp); lp.connect(g);
+    } else if (voxMode(mode, 'radio')) hiss = this.radio(s, g, t, buf.duration);   // over the comms
+    else s.connect(g);
+    g.connect(this.bus);
+    s.start(t);
+    const cur = { id, pri, src: s, g, hiss, end: t + buf.duration };
+    s.onended = () => { if (this.cur === cur) this.cur = null; };
+    this.cur = cur;
+    // a story line's words are on screen already; anything else says who is talking
+    if (pri < VOX_PRI.story) {
+      const c = this.man.clips[id], n = VOX_NAME[id.slice(0, id.indexOf('.'))] || ['', '#e2e8f0'];
+      this.sub = { name: n[0], col: n[1], text: c.t, t: 0, life: buf.duration + 1.1 };
+    }
+  },
+  stop() {
+    const c = this.cur;
+    if (!c) return;
+    this.cur = null;
+    const t = Audio_.ac.currentTime;
+    try { c.g.gain.setTargetAtTime(0, t, 0.025); c.src.stop(t + 0.12); if (c.hiss) c.hiss.stop(t + 0.12); } catch (e) {}
+  },
+  /* The pilots' radio (banter): the voice squeezed into a handset's band and
+     driven a little, a burst of static as the key goes down and again as it
+     comes up, and a faint hiss under the words. Wires src into out; returns
+     the static's source, to stop with the line. */
+  radio(src, out, t, dur) {
+    const ac = Audio_.ac;
+    const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), pk = ac.createBiquadFilter(), ws = ac.createWaveShaper();
+    hp.type = 'highpass'; hp.frequency.value = 420; hp.Q.value = 0.8;
+    lp.type = 'lowpass'; lp.frequency.value = 3100; lp.Q.value = 0.9;
+    pk.type = 'peaking'; pk.frequency.value = 1700; pk.gain.value = 5; pk.Q.value = 1.1;
+    if (!this.curve) {                     // a soft clip: the handset's speaker, pushed
+      const n = 1024, c = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(2.4 * x) / Math.tanh(2.4); }
+      this.curve = c;
+    }
+    ws.curve = this.curve;
+    const post = ac.createGain();
+    post.gain.value = 0.45;                // the drive takes it up about 8 dB: back down to where the other lines sit
+    src.connect(hp); hp.connect(pk); pk.connect(ws); ws.connect(lp); lp.connect(post); post.connect(out);
+    if (!this.noise) {                     // a second of white noise, looped
+      const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
+      this.noise = b;
+    }
+    const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), ng = ac.createGain();
+    n.buffer = this.noise; n.loop = true;
+    bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 0.6;
+    const G = ng.gain, end = t + dur;
+    G.setValueAtTime(0.0001, t);
+    G.linearRampToValueAtTime(0.16, t + 0.012);          // the key goes down
+    G.exponentialRampToValueAtTime(0.014, t + 0.11);     // and the hiss under the words
+    G.setValueAtTime(0.014, end);
+    G.linearRampToValueAtTime(0.13, end + 0.02);         // and comes up
+    G.exponentialRampToValueAtTime(0.0001, end + 0.16);
+    n.connect(bp); bp.connect(ng); ng.connect(out);
+    n.start(t); n.stop(end + 0.18);
+    return n;
+  },
+  fetch(id) {
+    const c = this.man.clips[id];
+    if (!c) return Promise.resolve(null);
+    this.warmUp(id.slice(0, id.indexOf('.')));
+    return this.getBytes(c.f)
+      .then(b => (b ? Audio_.ac.decodeAudioData(b.slice(0)) : null))
+      .then(buf => {
+        if (!buf) return null;
+        this.dec.delete(id); this.dec.set(id, buf);
+        while (this.dec.size > VOX_KEEP) this.dec.delete(this.dec.keys().next().value);
+        return buf;
+      })
+      .catch(() => null);
+  },
+  getBytes(f) {
+    if (this.bytes.has(f)) return Promise.resolve(this.bytes.get(f));
+    if (this.getting.has(f)) return this.getting.get(f);
+    const p = fetch(VOICE_DIR + f).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null)
+      .then(b => { this.getting.delete(f); if (b) this.bytes.set(f, b); return b; });
+    this.getting.set(f, p);
+    return p;
+  },
+  // every clip of a speaker's, sent for in the background, so the next of theirs starts at once
+  warmUp(who) {
+    if (!this.man || this.warm.has(who)) return;
+    this.warm.add(who);
+    const fs = Object.keys(this.man.clips).filter(id => id.startsWith(who + '.')).map(id => this.man.clips[id].f);
+    let n = 0;
+    const next = () => { const f = fs[n++]; if (f) this.getBytes(f).then(next); };
+    next(); next();
+  },
+  // once a frame, from frame()
+  tick(dt) {
+    this.frame++;
+    if (this.sub && (this.sub.t += dt) > this.sub.life) this.sub = null;
+    if (!Audio_.ready) return;
+    const now = Audio_.ac.currentTime, f = this.follow;
+    if (f && !this.talking() && !this.want) {
+      this.follow = null;
+      if (now <= f.until) this.play(f.id, f.pri, f.mode);
+    }
+    const ch = this.chain;
+    if (ch && !this.talking() && !this.want) {
+      const next = ch.list.shift();
+      if (!ch.list.length) this.chain = null;
+      if (now > ch.until || !this.bark(next.n, ch.pri, 'queued ' + next.m)) this.chain = null;
+    }
+    const q = this.q;
+    if (!q) return;
+    if (now > q.until) { this.q = null; return; }
+    if (now >= q.at && !this.talking() && !this.want && !this.chain) {
+      this.q = null;
+      if (typeof q.name === 'function') q.name();
+      else { const id = this.pick(q.name); if (id) this.play(id, q.pri, 'queued'); }
+    }
+  },
+  // a bark's words, low in the middle of the screen
+  drawSub() {
+    const s = this.sub;
+    if (!s) return;
+    const a = Math.max(0, Math.min(1, s.t * 8, (s.life - s.t) * 2.5));
+    if (a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const y = Math.round(H * 0.74);     // above a tale's line (0.86) and ON AIR's (0.8)
+    ctx.font = "500 15px Barlow, 'Segoe UI', system-ui, sans-serif";
+    const tw = ctx.measureText(s.text).width;
+    ctx.font = "700 10px Barlow, 'Segoe UI', system-ui, sans-serif";
+    const nw = s.name ? ctx.measureText(s.name).width + 12 : 0;
+    const w = Math.min(W - 24, tw + nw + 28);
+    ctx.fillStyle = 'rgba(5,6,10,0.62)';
+    roundRect(W / 2 - w / 2, y - 14, w, 28, 8); ctx.fill();
+    let x = W / 2 - (tw + nw) / 2;
+    if (s.name) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = s.col;
+      ctx.fillText(s.name, x, y + 1);
+      x += nw;
+    }
+    ctx.textAlign = 'left';
+    ctx.font = "500 15px Barlow, 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillText(s.text, x, y + 1);
+    ctx.restore();
+  }
+};
+// the screens a bark's words are not drawn over: the player's own, opened over the game
+const VOX_NO_SUB = ['menu', 'pause', 'settings', 'gfx', 'changelog', 'skin', 'codex', 'tour'];
+// whether the pilot on the stick (P) is the one this machine flies (co-op: the other is a partner)
+function voxMine() { return PILOTS.length < 2 || PILOT.on === pilotMine(); }
+// the voice of pilot k (a co-op partner's), or null
+const voxPilotOf = k => { const q = pilotP(k); return q ? VOX_PILOT[q.charId] || null : null; };
+// whether a play mode asks for this ('follow', 'muffle', 'queued'; several, space-separated)
+const voxMode = (mode, k) => !!mode && mode.indexOf(k) >= 0;
+// this machine's pilot's voice, whoever is on the stick, and a line in it
+function voxMe() { const q = PILOTS.length > 1 ? pilotP(pilotMine()) : P; return (q && VOX_PILOT[q.charId]) || null; }
+function voxMy(evt, pri, mode) { const w = voxMe(); return w ? Vox.bark(w + '.' + evt, pri, mode) : false; }
+// what the co-op lines file a pilot under: its CHARS id, VOIDRUNNER's as vr
+const voxCallKey = id => (id === 'runner' ? 'vr' : id);
+
+/* The route's bosses, in their own voices: BOSSES key → who, and the line
+   for each move, by the e.atk it changes to (updateBoss), by the phase it
+   enters (ph1, ph2), on being hit (hit), and coming up for air (surface).
+   call: what the pilots call it ('<pilot>.boss.<call>'). */
+const VOX_BOSS = {
+  warden:      { who: 'warden',    call: 'warden',    0: 'ring', '-2': 'charge', 6: 'ledger', ph1: 'half' },
+  forgeheart:  { who: 'forge',     call: 'forge',     1: 'summon', ph1: 'plates', ph2: 'plates', hit: 'hit' },
+  broodmother: { who: 'brood',     call: 'brood',     0: 'acid', 1: 'eggs', 5: 'burrow', surface: 'surface' },
+  archivist:   { who: 'archivist', call: 'archivist', 0: 'call', 1: 'laser', 2: 'split' },
+  nullcore:    { who: 'null',      call: 'null',      2: 'band', 6: 'rings', ph1: 'phase', ph2: 'phase' },
+  curator:     { who: 'curator',   call: 'curator',   0: 'back', 2: 'rope', 3: 'erase', hit: 'hit' },
+  theother:    { who: null,        call: 'other' },
+  shopkeeper:  { who: 'shop',      arrive: 'f.arrive', fell: 'f.fell' }
+};
+// THE RECORD's name for a sector, by its name (keeper.rec.*)
+const VOX_REC = { 'THE GRID': 's1', 'THE FOUNDRY': 's2', 'THE HIVE': 's3', 'THE VAULT': 's4', 'THE VOID': 's5',
+  'THE ARCHIVE': 'archive', 'THE MIRROR': 'mirror', 'THE LEAK': 'leak', 'THE RECURSION': 'recursion', 'THE HALT': 'halt' };
+// IMAGO's armory, by weapon id: its line (vr.im.*)
+const VOX_ARMORY = { minigun: 'minigun', rail: 'rail', swarm: 'swarm', howitzer: 'howitzer', lance: 'lance',
+  flak: 'flak', tesla: 'tesla', hole: 'hole' };
+/* Co-op banter (scripts/voice/lines.mjs, BANTER): the pair, its pilots in
+   VOX_ORDER's order, and its exchanges, line by line. */
+const VOX_ORDER = ['runner', 'ember', 'hacker', 'melee', 'stitches'];
+const VOX_BANTER = {
+  'runner+ember':    [['vr.b.e1', 'ember.b.r1'], ['ember.b.r2', 'vr.b.e2', 'ember.b.r3'], ['vr.b.e3', 'ember.b.r4']],
+  'runner+hacker':   [['hacker.b.r1', 'vr.b.h1', 'hacker.b.r2'], ['vr.b.h2', 'hacker.b.r3'], ['hacker.b.r4', 'vr.b.h3', 'hacker.b.r5']],
+  'runner+melee':    [['vr.b.v1', 'vagrant.b.r1', 'vr.b.v2'], ['vr.b.v3', 'vagrant.b.r2', 'vr.b.v4'], ['vagrant.b.r3', 'vr.b.v5', 'vagrant.b.r4']],
+  'runner+stitches': [['vr.b.s1', 'stitches.b.r', 'vr.b.s2']],
+  'ember+hacker':    [['hacker.b.e1', 'ember.b.h1', 'hacker.b.e2'], ['ember.b.h2', 'hacker.b.e3'], ['hacker.b.e4', 'ember.b.h3']],
+  'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5']],
+  'ember+stitches':  [['ember.b.s1', 'stitches.b.e', 'ember.b.s2']],
+  'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4']],
+  'hacker+stitches': [['hacker.b.s1', 'stitches.b.h', 'hacker.b.s2']],
+  'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4']],
+  'runner+runner':   [['vr.b.same1', 'vr.b.same2']],
+  'ember+ember':     [['ember.b.same1', 'ember.b.same2']],
+  'hacker+hacker':   [['hacker.b.same1', 'hacker.b.same2']],
+  'stitches+stitches': [['stitches.b.same1', 'stitches.b.same2']]
+};
+/* The long exchanges (lines.mjs, BANTER_LONG): start, a co-op run's first
+   words for the pair, two runs in three; imago, VOIDRUNNER growing his
+   wings while EMBER's vent is open. */
+const VOX_BANTER_LONG = {
+  start: {
+    'runner+ember':   ['ember.lb.open', 'vr.lb.e1', 'ember.lb.r1'],
+    'ember+stitches': ['ember.lb.open', 'stitches.lb.e', 'ember.lb.s'],
+    'runner+hacker':  ['vr.lb.h1', 'hacker.lb.r1', 'vr.lb.h2', 'hacker.lb.r2']
+  },
+  imago: { 'runner+ember': ['vr.lb.e2', 'ember.lb.r2'] }
+};
+// the two pilots' pair key ('runner+ember'), or null alone
+function voxPair() {
+  if (PILOTS.length < 2) return null;
+  const a = pilotP(0), b = pilotP(1);
+  if (!a || !b) return null;
+  return [a.charId, b.charId].sort((x, y) => VOX_ORDER.indexOf(x) - VOX_ORDER.indexOf(y)).join('+');
+}
+// one of the pair's exchanges, never the same one twice running (start: perhaps the long one); null alone
+function voxBanter(start) {
+  const k = voxPair();
+  if (!k) return null;
+  const pool = VOX_BANTER[k], long = start && VOX_BANTER_LONG.start[k];
+  if (long && (!pool || rnd() < 0.67)) return long;
+  if (!pool) return null;
+  let i = (rnd() * pool.length) | 0;
+  if (pool.length > 1 && i === Vox.last['banter:' + k]) i = (i + 1) % pool.length;
+  Vox.last['banter:' + k] = i;
+  return pool[i];
+}
+// a boss's line ('ring', 'fell'); its moves at most one every few seconds, unless forced
+function voxBoss(e, line, force) {
+  const B = e && VOX_BOSS[e.boss];
+  if (!B || !B.who || !line || e.shadow || e.amalPart || e.hacked) return false;
+  const t = uiTime;
+  if (!force && t - Vox.bossAt < 5) return false;
+  const ok = Vox.bark(B.who + '.' + line, VOX_PRI.boss);
+  if (ok) Vox.bossAt = t;
+  return ok;
+}
+// a boss's move (updateBoss: its e.atk changed from a0), or the phase it entered
+function voxBossMove(e, a0, ph) {
+  const B = VOX_BOSS[e.boss];
+  if (!B || !B.who) return;
+  if (ph != null) { if (B['ph' + ph]) voxBoss(e, B['ph' + ph], true); return; }
+  const line = a0 === 5 && e.atk === -1 && B.surface ? B.surface : B[e.atk];
+  if (line && rnd() < 0.55) voxBoss(e, line);
+}
+// a boss hit (damageEnemy): now and then, one that minds says so
+function voxBossHit(e) {
+  const B = VOX_BOSS[e.boss];
+  if (!B || !B.hit || uiTime - Vox.hitAt < 14 || rnd() > 0.05) return;
+  if (voxBoss(e, B.hit)) Vox.hitAt = uiTime;
+}
+// the run's first words: THE RECORD's name for the sector, then the pilots (banter, in co-op)
+function voxRunStart() {
+  if (inHub || hlAreaOn() || riteRun) return;
+  const rec = !rushOn() && !snowOn() && VOX_REC[stage && stage.name], me = voxMe();
+  const ban = voxBanter(true);
+  if (ban) Vox.seq([rec && { n: 'keeper.rec.' + rec, m: '' }].concat(ban), VOX_PRI.bark, 'radio');   // the pilots, over the comms
+  else Vox.seq([rec && 'keeper.rec.' + rec, me && me + '.start'], VOX_PRI.bark);
+}
+// a new sector: its name, then a word from the pilot (or, between two, now and then an exchange)
+function voxSector(def) {
+  const rec = VOX_REC[def && def.name], me = voxMe();
+  const ban = PILOTS.length > 1 && rnd() < 0.5 ? voxBanter() : null;
+  if (ban) Vox.seq([rec && { n: 'keeper.rec.' + rec, m: '' }].concat(ban), VOX_PRI.bark, 'radio');
+  else Vox.seq([rec && 'keeper.rec.' + rec, me && me + '.sector'], VOX_PRI.bark);
+}
+// the run is over: whatever killed you has its say, or your pilot does; then THE RECORD enters it
+function voxDeath() {
+  if (PILOTS.length > 1) voxMy('wipe', VOX_PRI.coop, 'queued');
+  else {
+    const b = enemies.find(x => x.type === 'boss' && !x.dead && !x.shadow && !x.amalPart && !x.hacked && VOX_BOSS[x.boss]);
+    if (!(b && voxBoss(b, 'kill', true))) voxMy('death', VOX_PRI.coop, 'queued');
+  }
+  Vox.later('keeper.rec.entered', VOX_PRI.bark, 0.4, 6);
+}
+/* What the game's own record of events (tale) has the cast say. Called
+   from tale(), before anything else there; presentation only. */
+function voxTale(ev, a, b) {
+  if (!Vox.man) return;
+  switch (ev) {
+    case 'run': Vox.later(voxRunStart, VOX_PRI.bark, 1.2, 5); break;
+    case 'stage': Vox.later(() => voxSector(a), VOX_PRI.bark, 0.9, 5); break;
+    case 'spawn': {                        // a boss comes in: its word, then the pilot names it
+      const B = a && a.type === 'boss' && !a.shadow && !a.amalPart && !a.hacked && VOX_BOSS[a.boss];
+      if (!B) return;
+      if (a.boss === 'shopkeeper') { Vox.seq(['shop.f.arrive', shopkeepTake > 0 && 'shop.f.take'], VOX_PRI.boss); return; }
+      if (B.who) voxBoss(a, 'arrive', true);
+      const me = voxMe();
+      if (me && B.call) Vox.later(me + '.boss.' + B.call, VOX_PRI.bark, 0.3, 6);
+      break;
+    }
+    case 'boss': {                         // one down: its last word, then the pilot's (or THE RECORD's)
+      const B = a && VOX_BOSS[a.boss];
+      if (!B && !(a && HL_BOSSES[a.boss])) return;
+      if (B && B.who) voxBoss(a, B.fell || 'fell', true);
+      const me = voxMe();
+      if (PILOTS.length > 1) Vox.later(me && me + '.coboss', VOX_PRI.coop, 0.3, 6);
+      else Vox.later(rnd() < 0.6 ? me && me + '.bossdown' : 'keeper.rec.filed', VOX_PRI.bark, 0.3, 6);
+      break;
+    }
+    case 'awake': {                        // an awakening: yours, out loud; a partner's, remarked on
+      if (a === 'runner' && voxPair() === 'runner+ember') {   // wings out while EMBER is venting: they have words about it
+        const q = pilotP(1 - PILOT.on);
+        if (q && q.charId === 'ember' && q.ventT > 0 && q.awake) { Vox.seq(VOX_BANTER_LONG.imago['runner+ember'], VOX_PRI.coop, 'radio'); break; }
+      }
+      if (voxMine()) {
+        const go = { runner: 'vr.im.go', ember: 'ember.od.go', hacker: 'hacker.su.go', melee: 'vagrant.ro.wake' }[a];
+        if (go) Vox.bark(go, VOX_PRI.coop, 'queued');
+      } else if (PILOTS.length > 1) voxMy('pwake', VOX_PRI.coop);
+      break;
+    }
+    case 'act': {                          // a move of the kit, Z X C V
+      if (!voxMine()) return;
+      const key = SU_KEYS[b], kit = { runner: 'vr.im.', ember: 'ember.od.', hacker: 'hacker.su.', melee: 'vagrant.ro.' }[a];
+      if (!kit || !key || (b < 3 && rnd() > 0.7)) return;
+      if (a === 'hacker' && b === 3) Vox.seq(['hacker.su.v', 'root.su'], VOX_PRI.coop);   // and his dad answers
+      else Vox.bark(kit + key, VOX_PRI.coop);
+      break;
+    }
+    case 'hurt': {                         // under a quarter: once a minute, about you or about your partner
+      if (P.hp <= 0 || P.down || P.hp >= P.maxHp * 0.25) return;
+      const t = uiTime;
+      if (voxMine()) { if (t - Vox.lowAt > 60 && voxMy('low')) Vox.lowAt = t; }
+      else if (PILOTS.length > 1 && t - Vox.plowAt > 60 && voxMy('plow', VOX_PRI.coop)) Vox.plowAt = t;
+      break;
+    }
+    case 'kill': {                         // five in a second
+      const t = uiTime;
+      if (t - Vox.killAt > 1) { Vox.killAt = t; Vox.killN = 0; }
+      if (++Vox.killN === 5) voxMy('multi');
+      break;
+    }
+    case 'library': Vox.seq(['keeper.lib', voxMe() && voxMe() + '.library'], VOX_PRI.bark); break;
+    case 'buy': Vox.bark('shop.buy', VOX_PRI.bark, 'queued'); break;
+  }
+}
 
 /* --------------------------------- world --------------------------------- */
 const WORLD = { w: 2400, h: 1700 };
@@ -5577,6 +6118,9 @@ function altPool() {
    for being won and for how fast. A kill pays a little and never more for being
    late. Rush, challenges, events and freeplay keep their own scoring.
    ========================================================================= */
+/* Whether this run plays by 2.0's rules: the pilot opted in to the beta
+   (V2 BETA, below), or the host of a co-op run did (runTake). */
+const v2On = () => !!RUN.v2;
 const V2 = {
   ramp: 1.13, bossRamp: 1.11, dmgRamp: 1.06,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve)
   waveClear: 600,          // a wave cleared, × how deep
@@ -6585,7 +7129,7 @@ function bladeParried(amount, opts) {
     P.riposte = Math.min(2, P.riposte + 1);
     bladeRally(1);                       // a parry wins back all of the last hit
     P.parryFx = 1;
-    if (perfect) P.perfectFx = 1;
+    if (perfect) { P.perfectFx = 1; if (!roninOn() && rnd() < 0.34) Vox.pilot('parry'); }
     hlWrParryTap(perfect);               // ALL HALLOWS: a prize skin answers the parry
     roninCheck(perfect);                 // RONIN: the perfect that tops the chain out
     const tag = (perfect ? 'PERFECT' : 'PARRY') + '  ×' + bladeChainMul().toFixed(2);
@@ -6983,6 +7527,7 @@ function damageEnemy(e, dmg, crit, srcX, srcY, opts = {}) {
   // a floor holds a boss alive for a scripted finale instead of dying to it
   if (e.floor !== undefined && e.hp < e.floor) e.hp = e.floor;
   e.flash = Math.min(1, e.flash + 0.65);
+  if (e.type === 'boss' && e.hp > 0) voxBossHit(e);   // one that minds being hit says so, now and then (voices)
   // secondary hits (chain / drones / blasts) only show numbers sometimes,
   // otherwise a dense crowd turns into an unreadable pile of digits
   if (opts.hlKick) hlKickNum(e, dmg);        // ALL HALLOWS: what his own pile took, in gold
@@ -7412,6 +7957,7 @@ function reviveOrDie() {
       P.hp = P.maxHp * 0.5;
       P.iframe = 2.2; P.hurtFlash = 0;
       banner('SECOND WIND', COL.hp);
+      Vox.pilot('wind', VOX_PRI.coop);
       ringFx(P.x, P.y, 10, 340, COL.hp, 0.9, 6);
       burst(P.x, P.y, 64, COL.hp, 430, 4, 1.0);
       drawFlashT = 0.18; shake(0.9);
@@ -7434,6 +7980,7 @@ function reviveOrDie() {
     if (coopCanDown()) { hostDown(); return; }
     if (PILOTS.length > 1) banner('BOTH DOWN', '#f87171', 2.6);
     if (amalgam) amalLost();             // VOIDRUNNER 2.0: he asks again another run
+    voxDeath();
     P.hp = 0; gameOver();
 }
 
@@ -8437,10 +8984,12 @@ function openShop() {
   state = 'shop';
   uiArm = 0.4;
   Audio_.levelup();
+  Vox.seq(['shop.open', voxMe() && voxMe() + '.shop'], VOX_PRI.bark);   // the counter, then the pilot
 }
 
 function closeShop() {
   noteShopExit();
+  Vox.bark('shop.leave', VOX_PRI.bark, 'queued');
   state = 'play';
   afterReward();
   Audio_.select();
@@ -8452,6 +9001,7 @@ function buyShop(i) {
   if (!it || it.sold) return;
   if (credits < it.cost) {
     shopMsg = 'NOT ENOUGH CREDITS'; shopMsgT = 1.3;
+    Vox.bark('shop.short', VOX_PRI.bark, 'queued');
     Audio_.tone(150, 0.18, 'square', 0.1, 80);
     return;
   }
@@ -8471,6 +9021,7 @@ function rerollShop() {
   if (P.salvage && !P.salvageUsed) cost = 0;
   if (credits < cost) {
     shopMsg = 'NOT ENOUGH CREDITS'; shopMsgT = 1.3;
+    Vox.bark('shop.short', VOX_PRI.bark, 'queued');
     Audio_.tone(150, 0.18, 'square', 0.1, 80);
     return;
   }
@@ -8478,6 +9029,8 @@ function rerollShop() {
   if (P.salvage && cost === 0) P.salvageUsed = true;
   shopRerolls++;
   shopTouched = true;
+  if (shopRerolls === 1 || shopRerolls === 3 || shopRerolls === 6 || shopRerolls === 9)
+    Vox.bark('shop.reroll' + shopRerolls, VOX_PRI.bark, 'queued');   // he is counting
   // he arrives instead of the new stock, and the counter shuts behind him
   const risk = Math.min(SHOPKEEP_CAP,
                         Math.max(0, shopRerolls - SHOPKEEP_FREE) * SHOPKEEP_STEP);
@@ -9248,28 +9801,28 @@ const ROOT_STUN = 3.2;           // the window its failure opens
 const ROOT_GLYPH_R = 17;
 
 const ROOT_CMDS = [
-  { s: 'hp.set(max)',                t: 'no. no, I had that.' },
-  { s: 'player.upgrades.clear()',    t: 'you did not even earn those.' },
-  { s: 'spawn("brute", 12)',         t: 'I can just do that. watch.' },
-  { s: 'player.speed = 0.35',        t: 'walk, then.' },
-  { s: 'self.noclip = true',         t: 'you cannot even touch me.' },
-  { s: 'arena.shrink(0.7)',          t: 'smaller. I want it smaller.' }
+  { s: 'hp.set(max)',                t: 'no. no, i HAD that.' },
+  { s: 'player.upgrades.clear()',    t: 'you didn\'t even earn those.' },
+  { s: 'spawn("brute", 12)',         t: 'i can just do that. watch.' },
+  { s: 'player.speed = 0.35',        t: 'walk, then. lol.' },
+  { s: 'self.noclip = true',         t: 'you can\'t even touch me.' },
+  { s: 'arena.shrink(0.7)',          t: 'smaller. i want it SMALLER.' }
 ];
 
 const ROOT_TAUNTS = [
   'this is MY room.',
-  'you are only here because you looked it up.',
-  'everybody who finds this is a baby about it.',
-  'I am allowed. you are not. that is the difference.',
+  'you only found this \'cause you looked it up.',
+  'everybody who finds this cries about it.',
+  'i\'m allowed. you\'re not. duh.',
   'go on then. type something.',
-  'it is not cheating if I wrote the rules.'
+  'it\'s not cheating if i made the rules.'
 ];
 
 const ROOT_FAIL = [
-  'that does not count!',
+  'that doesn\'t count!',
   'you broke it! you BROKE it!',
-  'I was still typing!',
-  'that is not fair and you know it.'
+  'i was still TYPING!',
+  'no fair! you KNOW that\'s not fair!'
 ];
 
 let root = null;
@@ -9350,6 +9903,7 @@ function startRoot() {
 const rootSay = (m, t) => {
   if (!root) return;
   root.say = m; root.sayT = t || 3.0;
+  Vox.say(m, 'root');
   if (rootRite) conPrint(m, 'root');     // the rite's console carries it too
 };
 
@@ -9893,15 +10447,15 @@ const RR_BEATS = [
 const RR_WALL_LINES = [
   'no guns in my room.',
   'firewall. look it up.',
-  'that is not how you get in.',
-  'I said NO touching.',
-  'every time you do that I get another one.'
+  'that\'s not how you get in.',
+  'i said NO touching.',
+  'every time you do that i get another one.'
 ];
 const RR_HACK_LINES = [
   'hey. HEY. that one was mine.',
-  'you cannot just type that.',
-  'who taught you that.',
-  'that is MY command.',
+  'you can\'t just TYPE that.',
+  'who taught you that??',
+  'that\'s MY command.',
   'stop reading my stuff.'
 ];
 
@@ -9909,18 +10463,18 @@ const RR_HACK_LINES = [
    except these run in the background with a PID on them, and a PID can be
    killed. `k` is what happens if it is not. */
 const RR_PROCS = [
-  { s: 'hp.set(max)',         k: 'heal',    t: 'no. no, I had that.' },
-  { s: 'player.speed = 0.35', k: 'slow',    t: 'walk, then.' },
-  { s: 'spawn("brute", 4)',   k: 'brutes',  t: 'I can just do that. watch.' },
-  { s: 'self.noclip = true',  k: 'noclip',  t: 'you cannot even touch me.' },
+  { s: 'hp.set(max)',         k: 'heal',    t: 'no. no, i HAD that.' },
+  { s: 'player.speed = 0.35', k: 'slow',    t: 'walk, then. lol.' },
+  { s: 'spawn("brute", 4)',   k: 'brutes',  t: 'i can just do that. watch.' },
+  { s: 'self.noclip = true',  k: 'noclip',  t: 'you can\'t even touch me.' },
   { s: 'release(hacked)',     k: 'release', t: 'put those DOWN.' },
-  { s: 'arena.shrink(0.7)',   k: 'shrink',  t: 'smaller. I want it smaller.' }
+  { s: 'arena.shrink(0.7)',   k: 'shrink',  t: 'smaller. i want it SMALLER.' }
 ];
 
 /* What it does to the console itself. Each one is undone differently: an
    alias by `unalias`, a swap by waiting it out, typing by backspacing it. */
 const RR_ALIAS_OF = ['hack', 'ls', 'kill', 'ps'];
-const RR_ALIAS_SAYS = ['no.', 'nice try.', 'permission denied (lol)', 'ask nicely.'];
+const RR_ALIAS_SAYS = ['no.', 'nice try.', 'permission denied. lol.', 'ask nicely.'];
 const RR_SWAPS = [['h', 'k'], ['a', 'c'], ['l', 's'], ['i', 'p'], ['1', '7'],
                   ['2', '5'], ['3', '8'], ['4', '6'], ['0', '9']];
 const RR_INJECT = [' lol', 'no no no ', ' please stop', 'rm -rf hacker ', ' :)'];
@@ -9942,17 +10496,17 @@ const RR_INJECT = [' lol', 'no no no ', ' please stop', 'rm -rf hacker ', ' :)']
 const RR_RACE = [
   { p: 'whoami', out: 'hacker', r: 'whoami', rout: 'root' },
   { p: 'id', out: 'uid=1000(hacker) groups=nobody', r: 'id hacker',
-    rout: 'uid=1000(hacker) groups=nobody', say: 'nobody. like I said.' },
+    rout: 'uid=1000(hacker) groups=nobody', say: 'nobody. like i said.' },
   { p: 'ls /root', out: 'ls: /root: Permission denied', r: 'chmod 700 /root' },
   { p: 'ps aux | grep root', out: '1  root  godmode --forever',
     r: 'ps aux | grep hacker', rout: '4471  hacker  -bash' },
   { p: 'kill 1', out: 'kill: (1): Operation not permitted', r: 'kill 4471',
-    rout: 'kill: (4471): Operation not permitted', say: 'why can I not kill you.' },
+    rout: 'kill: (4471): Operation not permitted', say: 'why can\'t i kill you??' },
   { p: 'cat /etc/sudoers', out: 'cat: /etc/sudoers: Permission denied',
     r: 'cat /home/hacker/.bash_history', rout: '(empty)',
-    say: 'you do not even save your history. creep.' },
+    say: 'you don\'t even save your history. creep.' },
   { p: 'find / -name "*.bak"', out: '/tmp/sudoers.bak', r: 'find / -name "*.bak"',
-    rout: '/tmp/sudoers.bak', say: 'that is old. that is OLD.' },
+    rout: '/tmp/sudoers.bak', say: 'that\'s old. that\'s OLD.' },
   { p: 'cat /tmp/sudoers.bak', out: 'hacker  ALL=(ALL) ALL', r: 'rm /tmp/sudoers.bak',
     rout: 'rm: cannot remove: file is open', say: 'put it DOWN.' },
   { p: 'cp /tmp/sudoers.bak /etc/sudoers', out: 'cp: /etc/sudoers: changed as we wrote it',
@@ -9963,23 +10517,23 @@ const RR_RACE = [
     say: 'again. we can do this all day.' },
   { p: 'sudo su', out: '', r: 'deluser hacker sudo',
     rout: 'deluser: only root may remove a user from a group', wake: true,
-    say: 'wait. WAIT. that is MY prompt.' },
+    say: 'wait. WAIT. that\'s MY prompt.' },
   { p: 'chmod 000 /root/godmode', out: '', r: 'chmod 777 /root/godmode',
     rout: 'chmod: Operation not permitted', say: 'hey. HEY.' },
   { p: 'kill -9 1', out: 'Killed', r: 'systemctl restart godmode',
-    rout: 'Failed to restart godmode: Access denied', say: 'I just come back. I ALWAYS come back.' },
+    rout: 'Failed to restart godmode: Access denied', say: 'i just come back. i ALWAYS come back.' },
   { p: 'ls /root/cheats', out: 'godmode  noclip  wallhack  hp.set  spawn', r: 'chmod 700 /root/cheats',
     rout: 'chmod: Operation not permitted', say: 'do NOT read those.' },
   { p: 'rm /root/cheats/*', out: '', r: 'cp -r /backup/cheats /root/',
     rout: 'cp: /backup: No such file or directory', say: 'those took me AGES.' },
   { p: 'passwd -l root', out: 'passwd: password locked.', r: 'su root',
-    rout: 'su: Authentication failure', say: 'that is not fair and you know it.' },
+    rout: 'su: Authentication failure', say: 'no fair! you KNOW that\'s not fair!' },
   { p: 'crontab -r -u root', out: '', r: 'crontab -e', rout: 'no crontab for root',
-    say: 'I was still typing!' },
+    say: 'i was still TYPING!' },
   { p: 'chown -R hacker /fracture', out: '', r: 'chown -R root /fracture',
     rout: 'chown: Operation not permitted', say: 'that is MY room.' },
   { p: 'echo "it counts." > /root/motd', out: '', r: 'cat /root/motd',
-    rout: 'it counts.', say: '...it does not.' },
+    rout: 'it counts.', say: '...it doesn\'t.' },
   { p: 'rm -rf /root', out: '', r: 'rm -rf /home/hacker', rout: 'rm: Permission denied',
     last: true }
 ];
@@ -16850,15 +17404,15 @@ const ROOT_GRANT_T = 7.6;              // after it has run out of complaints
 
 /* Loud, then quieter, then honest. The last one is the whole route. */
 const ROOT_LAST = [
-  { t: 2.2,  s: 'take it. i barely touched it.' },
-  { t: 4.4,  s: 'i had it exactly how i wanted it.' },
-  { t: 6.6,  s: 'you understand that i let you do this.' },
-  { t: 8.2,  s: 'the key as well. i do not know what it is for.' },
-  { t: 10.4, s: 'something in here has a lock on it. it was not mine.' },
-  { t: 12.8, s: 'i could have stopped you whenever i felt like it.' },
-  { t: 15.4, s: 'you did all of it the ordinary way.' },
-  { t: 18.0, s: 'so could anyone. it is not hard.' },
-  { t: 20.8, s: '. . . is it.' }
+  { t: 2.2,  s: 'fine. take it. i barely even used it.' },
+  { t: 4.4,  s: 'i had it exactly how i liked it.' },
+  { t: 6.6,  s: 'you know i let you win, right.' },
+  { t: 8.2,  s: 'the key too. i don\'t even know what it opens.' },
+  { t: 10.4, s: 'there\'s something locked in here. wasn\'t me.' },
+  { t: 12.8, s: 'i could\'ve stopped you whenever i wanted.' },
+  { t: 15.4, s: 'you didn\'t even cheat.' },
+  { t: 18.0, s: 'anyone could do that. it\'s not hard.' },
+  { t: 20.8, s: '...is it?' }
 ];
 
 let rootOut = null;
@@ -16883,6 +17437,7 @@ function rootOutroTick(dt) {
   for (let i = 0; i < ROOT_LAST.length; i++) {
     if (o.t >= ROOT_LAST[i].t && o.said < i) {
       o.said = i;
+      Vox.say(ROOT_LAST[i].s, 'root', VOX_PRI.story, 'follow');
       o.saidT = 0;                           // so a new line can type itself in
       Audio_.tone(520 - i * 40, 0.05, 'sine', 0.04, 700);
     }
@@ -17590,9 +18145,9 @@ function campScene(w, h, a, seed) {
 const OPEN_T = { unbolt: 2.6, drift: 5.4, cockpit: 7.2, out: 9.4, done: 17.6 };
 
 const FOUND_HELLO = [
-  { t: 9.8,  s: 'Oh — hello. Give me a moment, it sticks.' },
-  { t: 12.2, s: 'Nobody has opened that in a very long time.' },
-  { t: 14.4, s: 'You are hurt. Come inside, we have somewhere for that.' }
+  { t: 9.8,  s: 'Oh! Hello. One moment, it sticks.' },
+  { t: 12.2, s: 'Nobody has opened that in years.' },
+  { t: 14.4, s: 'You are hurt. Come in, come in. We will see to that.' }
 ];
 
 let amalOpen = null;
@@ -17878,6 +18433,7 @@ function drawAmalOpen() {
 
   if (o.said >= 0) {
     const ln = FOUND_HELLO[o.said].s;
+    Vox.see('found', ln, 'founder', VOX_PRI.story, 'follow');
     const shown = ln.slice(0, Math.min(ln.length, Math.floor(o.saidT * 34)));
     ctx.font = '400 ' + Math.min(20, Math.max(14, W * 0.017)) +
                "px Barlow, 'Segoe UI', system-ui, sans-serif";
@@ -17898,10 +18454,10 @@ const TEAR_R = 62;
 const TEAR_CD = 14;
 
 const TEAR_SAY = [
-  'Sit down, you are bleeding. There — better.',
-  'We do not get many. Most of them do not last the first room.',
-  'You will like it here. Everyone does, eventually.',
-  'Do not mind the noise outside. It is not for us.'
+  'Sit. You are bleeding on my floor. There. Better?',
+  'We do not get many visitors. Most never make it past the first room.',
+  'You will like it here. Everyone does. Eventually.',
+  'Ignore the noise outside. That is not for us.'
 ];
 const TEAR_GIFT = [
   { s: 'have some of mine', f: () => { P.maxHp += 20; P.hp = P.maxHp; } },
@@ -18099,6 +18655,7 @@ function drawCampVisit() {
   }
   if (v.t > 1.8) {
     const ln = TEAR_SAY[v.i];
+    Vox.see('found', ln, 'founder');
     const shown = ln.slice(0, Math.min(ln.length, Math.floor((v.t - 1.8) * 30)));
     ctx.font = '400 ' + Math.min(19, Math.max(13, W * 0.016)) +
                "px Barlow, 'Segoe UI', system-ui, sans-serif";
@@ -18115,9 +18672,9 @@ function drawCampVisit() {
    that says fight.
 --------------------------------------------------------------------------- */
 const CHOICE_LINES = [
-  'Ah — not that one.',
-  'That one argues. You have seen what that does to a room.',
-  'Come in and sit down. I will close it.'
+  'Ah, ah. Not that one.',
+  'That one is trouble. You have seen what it does to a room.',
+  'Come, sit. I will get the door.'
 ];
 
 function startChoice() {
@@ -18244,6 +18801,7 @@ function drawChoice() {
   ctx.restore();
   if (c.said >= 0) {
     const ln = CHOICE_LINES[c.said];
+    Vox.see('found', ln, 'founder', VOX_PRI.story, 'follow');
     const shown = ln.slice(0, Math.min(ln.length, Math.floor(c.saidT * 34)));
     ctx.letterSpacing = '0em';
     ctx.font = '400 ' + Math.min(19, Math.max(13, W * 0.016)) +
@@ -18516,8 +19074,8 @@ const HAL_EDGE = '#fff7ed';
 
 const HAL_SAY = [
   'You did not have to do that.',
-  'They were happy. You saw them.',
-  'I built all of it. Every bench.',
+  'They were happy! You saw them!',
+  'I built every one of those benches.',
   'Come here.'
 ];
 
@@ -18881,10 +19439,10 @@ function halPose(h) {
    made to watch it happen rather than being cut to it.
 --------------------------------------------------------------------------- */
 const TURN_LINES = [
-  { t: 1.1,  s: '. . . ah.' },
-  { t: 4.0,  s: 'No — no, that is fine. Come in, then. Both of you.' },
-  { t: 7.6,  s: 'Everyone up, please. We are going to do this properly.' },
-  { t: 11.4, s: 'Sit at the back. It will not take long.' }
+  { t: 1.1,  s: '...Ah.' },
+  { t: 4.0,  s: 'No, no. That is fine. Come in, then. Both of you.' },
+  { t: 7.6,  s: 'Everyone up, please! We are doing this properly.' },
+  { t: 11.4, s: 'Take a seat at the back. This will not take long.' }
 ];
 const TURN_END = 15.6;
 
@@ -18988,6 +19546,7 @@ function drawTurning() {
   ctx.textAlign = 'center';
   if (v.said >= 0) {
     const ln = TURN_LINES[v.said].s;
+    Vox.see('found', ln, 'founder', VOX_PRI.story, 'follow');
     const shown = ln.slice(0, Math.min(ln.length, Math.floor(v.saidT * 30)));
     ctx.font = '400 ' + Math.min(19, Math.max(13, W * 0.016)) +
                "px Barlow, 'Segoe UI', system-ui, sans-serif";
@@ -19701,7 +20260,7 @@ function halDraw(T) {
   ctx.restore();
 }
 
-const triSay = (m, t) => { if (tribunal) { tribunal.say = m; tribunal.sayT = t || 3.4; } };
+const triSay = (m, t) => { if (tribunal) { tribunal.say = m; tribunal.sayT = t || 3.4; Vox.say(m, 'founder'); } };
 
 /* Shooting the crowd is the wrong instrument. It hardens the one you hit and
    gives him back one that had turned. */
@@ -20069,12 +20628,12 @@ const VR_DMG = { sweep: 26, thrust: 30, slam: 34, spin: 20 };
    sure that everybody who comes here stays. */
 const VR_SAY = {
   open:    'You have nowhere to be. So stay.',
-  show:    'I had people do this for me. I watched them.',
-  feint:   'You trust too easily. Everyone here did.',
-  floor:   'They are still mine — the ones at the back.',
+  show:    'I used to have people do this for me. I watched every one.',
+  feint:   'Still too trusting.',
+  floor:   'The ones at the back are still mine.',
   strings: 'Sit DOWN.',
-  duel:    'Then it is just the two of us.',
-  wake:    '. . . who taught you that?',
+  duel:    'Just the two of us, then.',
+  wake:    '...who taught you that?',
   fall:    'Oh. You were never going to sit down, were you.'
 };
 
@@ -20151,6 +20710,7 @@ function vrJump(i) {
 function vrSay(s, dur) {
   if (!vrite) return;
   vrite.say = s; vrite.sayT = dur || 3.2;
+  Vox.say(s, 'founder');
 }
 
 /* ------------------------------- per frame -------------------------------- */
@@ -24169,6 +24729,7 @@ function stillFind(opts) {
 // from hurtPlayer, while the stance waits: the blow is caught, and answered
 function stillCatch(amount, opts) {
   const st = P.roninStill, vow = st && st.vow;  // V: the vow's stance, and what is left of it
+  Vox.pilot('ro.catch', VOX_PRI.coop, 'queued');
   P.roninStill = null;
   const src = opts && opts.src, shot = opts && opts.shot;
   const blow = src && src.x !== undefined ? { x: src.x, y: src.y } : shot ? { x: shot.x, y: shot.y } : { x: P.x, y: P.y };
@@ -24438,6 +24999,7 @@ function vowBreak() {
   Audio_.noise(0.6, 0.25, 900, 120, 1.6); Audio_.boom();
   shake(1);
   roninGraveBreakFx(g);
+  Vox.pilot('ro.grave', VOX_PRI.coop, 'queued');
   vowEnd('broken');
 }
 // the vow over, however it went: the grave goes, and so does RONIN
@@ -24654,6 +25216,7 @@ function skyClearBegin() {
                                  landed: 0, kills: 0 };   // for its price: what it cut, and what it killed
   Audio_.tone(90, 1.0, 'sawtooth', 0.08, 40);
   roninSkyClearFx(sc, 'rise');
+  Vox.pilot('ro.sky', VOX_PRI.coop, 'queued');
 }
 function skyClearStage(sc, stage) {
   sc.stage = stage; sc.st = 0;
@@ -35122,6 +35685,7 @@ function talesFlag() {
 /* The game's one call into all of this, at the moment a thing happens. It
    can never throw into the run that called it. */
 function tale(ev, a, b) {
+  try { voxTale(ev, a, b); } catch (e) { /* nor a line said */ }
   try {
     if (ev === 'run') { Tales.run = talesRunNew(); return; }
     if (!talesCount()) return;
@@ -35919,6 +36483,7 @@ function odAbility(i) {
 function odKitEnd() {
   if (amalRite || P.charId !== 'ember') return;
   P.vent = 0; P.ventSaid = 0;
+  Vox.pilot('od.out');
 }
 
 // once a frame from updatePlayer, OVERDRIVE or not: a scar outlasts the vent
@@ -43023,7 +43588,7 @@ const Save = {
   top: [],                // best runs, for the menu leaderboard
 
   blank: () => ({ name: '', best: 0, bestWave: 0, bestSector: '—', runs: 0, kills: 0,
-                  time: 0, muted: false, vol: 1, musicVol: 1, sfxVol: 1, autofire: false, sens: 1, shake: 1,
+                  time: 0, muted: false, vol: 1, musicVol: 1, sfxVol: 1, voiceVol: 1, chatter: true, autofire: false, sens: 1, shake: 1,
                   planetarium: false, skipStreak: 0, clears: 0, altPath: false,
                   charIdx: 0, otherKills: 0, malware: false,
                   codexE: [], codexU: [], codexM: [], codexB: [], codexZ: [], codexG: [],
@@ -43312,6 +43877,8 @@ const Save = {
                                                  : (Save.profile.muted ? 0 : 1));
     Audio_.setMix('music', Save.profile.musicVol !== undefined ? Save.profile.musicVol : 1);
     Audio_.setMix('sfx', Save.profile.sfxVol !== undefined ? Save.profile.sfxVol : 1);
+    Audio_.setMix('voice', Save.profile.voiceVol !== undefined ? Save.profile.voiceVol : 1);
+    Vox.chatter = Save.profile.chatter !== false;
     eraMark(false);          // stamps the era, and pays out an old one
     Codex.load();
     Tales.load();            // and the pages, with any the record already opens (FORGOTTEN TALES)
@@ -43413,6 +43980,8 @@ const Save = {
     Save.profile.vol = Audio_.vol;
     Save.profile.musicVol = Audio_.musicVol;
     Save.profile.sfxVol = Audio_.sfxVol;
+    Save.profile.voiceVol = Vox.vol;
+    Save.profile.chatter = Vox.chatter;
     Save.profile.autofire = autoFire;
     Save.profile.sens = aimSens();
     Save.writeLocal();
@@ -44195,12 +44764,13 @@ function volFromMouse() {
 
 /* MUSIC and EFFECTS (the soundtrack, 11 Oct 2026): two more sliders under
    VOLUME in settings, the same to look at, each with its own rect and the
-   one drag between them (mixDrag: 'music' or 'sfx'). */
+   one drag between them (mixDrag: 'music' or 'sfx'). VOICES (8 Dec 2026) is
+   a third, its rect kept on Vox. */
 let musRect = null, sfxRect = null, mixDrag = null;
 function drawMixSlider(which, cx, cy, w) {
   const h = 5, x = cx - w / 2, r = { x, y: cy - 13, w, h: 26 };
-  if (which === 'music') musRect = r; else sfxRect = r;
-  const v = which === 'music' ? Audio_.musicVol : Audio_.sfxVol;
+  if (which === 'music') musRect = r; else if (which === 'voice') Vox.rect = r; else sfxRect = r;
+  const v = which === 'music' ? Audio_.musicVol : which === 'voice' ? Vox.vol : Audio_.sfxVol;
   const hot = mixDrag === which || inRect(mouse.x, mouse.y, r);
   const off = Audio_.muted || v <= 0.005;
   const col = off ? '#475569' : (hot ? COL.player : '#64748b');
@@ -44223,10 +44793,11 @@ function drawMixSlider(which, cx, cy, w) {
 function mixAt() {
   if (musRect && inRect(mouse.x, mouse.y, musRect)) return 'music';
   if (sfxRect && inRect(mouse.x, mouse.y, sfxRect)) return 'sfx';
+  if (Vox.rect && inRect(mouse.x, mouse.y, Vox.rect)) return 'voice';
   return null;
 }
 function mixFromMouse() {
-  const r = mixDrag === 'music' ? musRect : sfxRect;
+  const r = mixDrag === 'music' ? musRect : mixDrag === 'voice' ? Vox.rect : sfxRect;
   if (r) Audio_.setMix(mixDrag, (mouse.x - r.x) / r.w);
 }
 
@@ -44462,6 +45033,7 @@ function chooseOffer(i) {
   offers = [];
   state = 'play';
   Audio_.select();
+  if (rnd() < 0.34) Vox.pilot('card');
   if (P.xp >= P.xpNext) checkLevel();
 }
 /* Somebody walked over a blade. The run stops while it is decided, the same way
@@ -44726,6 +45298,7 @@ function frame(now) {
     if (!(PVP && PVP.skipDraw && PVP.skipDraw())) render();   // PvP mode: a viewer behind the fight draws less to catch up (watch.js)
     try { Music.tick(dt); }           // the score: which track, and keeping it fed (Music)
     catch (e) { if (!Music.err++) console.error('VOIDRUNNER music:', e); }
+    try { Vox.tick(dt); } catch (e) {}   // the voices: a line waiting for quiet, a bark's words fading (Vox)
     try { Ads.tick(); } catch (e) {}   // the menu's ad, now and then (ADS)
     try { Live.tick(); } catch (e) {}  // a PvP challenge on air, put in front of everybody (ON AIR)
     try { Ending.tick(); } catch (e) {}   // a challenge lost: its movie, once (THE ENDING)
@@ -46054,10 +46627,13 @@ function updateBoss(e, dt, ux, uy, d) {
     if (pv > 0) drawFlashT = Math.max(drawFlashT, 0.08 * pv);
     for (let i = 0; i < 26; i++) eshoot(e, i * TAU / 26, 190, e.dmg * 0.5);
     banner('PHASE ' + (ph + 1), e.col);
+    voxBossMove(e, null, ph);
   }
   e.atkT -= dt * (assist ? ASSIST.bossPace : 1);   // FIRST FLIGHT: longer between attacks, and longer tells
   if (e.atk === 6) bossSalvo(e, dt);
+  const a0 = e.atk;
   (BOSSES[e.boss] || BOSSES.warden).ai(e, dt, ux, uy, d, ph);
+  if (e.atk !== a0) voxBossMove(e, a0);   // its move, in its voice (voices)
 }
 
 /* --- THE SHOPKEEPER — a secret boss, and a price on working a counter over.
@@ -46532,6 +47108,7 @@ function startVirus(e) {
   e.virusT = 0;
   arenaShrinkTo(e.x, e.y, 1320, 980);
   banner('SOMETHING ELSE GETS IN', VIRUS_COL, 3.6);
+  Vox.bark('hacker.other', VOX_PRI.boss);   // the chip, in its maker's voice (voices)
   drawFlashT = 0.34; shake(1.4);
   Audio_.boss(); Audio_.noise(0.7, 0.4, 2200, 200, 4);
   ringFx(e.x, e.y, e.r, 700, VIRUS_COL, 1.3, 9);
@@ -48043,18 +48620,18 @@ const OPO = {
 /* His lines (your drafts' where they exist, stand-ins elsewhere). A table so
    THE NEXT THING can add to it: he is built to stand on your side later. */
 const OPO_SAY = {
-  coax:  ['There were no doors. The next room just came.',
+  coax:  ['There were no doors back then. The next room just... came.',
           'There was one ship. Everyone flew it.',
-          'Five rooms, then round again. You always knew what was next.',
-          'Nobody needed a book to know what anything was.',
-          'It can be like that again.'],
-  door:  'Just go in. You will see.',
-  still: ['Still here.', 'It is not far.'],
-  crack: ['Leave that.', 'It is fine as it is.', 'Come away from there.'],
+          'Five rooms, then round again. You always knew what was coming.',
+          'Nobody needed a codex. You just played.',
+          'It could be like that again, you know.'],
+  door:  'Just go in. You\'ll see.',
+  still: ['Still here.', 'It\'s right there.'],
+  crack: ['Leave that alone.', 'It\'s fine how it is.', 'Get away from there.'],
   face:  'Put it back.',
-  since: ['And that.', 'That too.', 'And that.'],
+  since: ['And that.', 'That too.', 'That as well.'],
   paint: ['No.', 'Not that one.', 'Back.'],
-  peel:  ['You do not need that.', 'Or that.', 'There.'],
+  peel:  ['You don\'t need that.', 'Or that.', 'There.'],
   lost:  'There. Like it was.',
   out:   'It was better.',
   later: 'Someone has to stay and remember it.'
@@ -48064,9 +48641,9 @@ const OPO_SAY = {
 const OPO_PHASES = [
   { id: 'putitback',     n: 'PUT IT BACK',     to: '14 AUG', say: 'Put it back.' },
   { id: 'thiswasbetter', n: 'THIS WAS BETTER', to: '8 SEP',  say: 'This was better.' },
-  { id: 'nobodyasked',   n: 'NOBODY ASKED',    to: '22 SEP', say: 'You changed it. Nobody asked you to change it.' },
-  { id: 'hollow',        n: 'HOLLOW',          to: '6 OCT',  say: 'You do not need any of it.' },
-  { id: 'baseship',      n: 'THE BASE SHIP',   to: null,     say: 'There. Now it is fair.' }
+  { id: 'nobodyasked',   n: 'NOBODY ASKED',    to: '22 SEP', say: 'You changed it. Nobody asked you to.' },
+  { id: 'hollow',        n: 'HOLLOW',          to: '6 OCT',  say: 'You don\'t need any of it.' },
+  { id: 'baseship',      n: 'THE BASE SHIP',   to: null,     say: 'There. Now it\'s fair.' }
 ];
 /* THE RECORD (git, main): what each date brought back. `q` is the record's
    name for it, as he quotes it ("'Bullet glow.' You did not need that.");
@@ -48074,19 +48651,19 @@ const OPO_PHASES = [
    CHANGELOG (opoRecord), so every update joins the fight. */
 const OPO_RECORD_BASE = [
   { d: '7 AUG',  key: 'first',    n: 'THE FIRST BUILD',                         q: 'Version one',     say: '' },
-  { d: '8 AUG',  key: 'fracture', n: 'THE FRACTURE',                            q: 'THE FRACTURE',    say: 'There was one way through. It was enough.' },
-  { d: '9 AUG',  key: 'ember',    n: 'EMBER, the malware',                      q: 'EMBER',           say: 'It did not need another pilot.' },
+  { d: '8 AUG',  key: 'fracture', n: 'THE FRACTURE',                            q: 'THE FRACTURE',    say: 'There was one way through. That was enough.' },
+  { d: '9 AUG',  key: 'ember',    n: 'EMBER, the malware',                      q: 'EMBER',           say: 'It didn\'t need another pilot.' },
   { d: '12 AUG', key: 'codex',    n: 'the codex',                               q: 'The codex',       say: 'Nobody needed a book.' },
-  { d: '14 AUG', key: 'amalgam',  n: 'THE AMALGAM, and the graphics switches',  q: 'Bullet glow',     say: 'You did not need that.' },
+  { d: '14 AUG', key: 'amalgam',  n: 'THE AMALGAM, and the graphics switches',  q: 'Bullet glow',     say: 'You didn\'t need that.' },
   { d: '16 AUG', key: 'coop',     n: 'co-op',                                   q: 'Co-op',           say: 'It was one ship.' },
-  { d: '19 AUG', key: 'hacker',   n: 'THE HACKER',                              q: 'THE HACKER',      say: 'Nobody cheated, before.' },
-  { d: '23 AUG', key: 'root',     n: 'ROOT, THE FOUNDER',                       q: 'ROOT',            say: 'It was finished. You kept going.' },
+  { d: '19 AUG', key: 'hacker',   n: 'THE HACKER',                              q: 'THE HACKER',      say: 'Nobody cheated back then.' },
+  { d: '23 AUG', key: 'root',     n: 'ROOT, THE FOUNDER',                       q: 'ROOT',            say: 'It was done. You kept going.' },
   { d: '8 SEP',  key: 'patch',    n: 'the patch notes, the dailies, the skins', q: 'Skins',           say: 'It looked fine.' },
   { d: '20 SEP', key: 'vagrant',  n: 'THE VAGRANT, the awakenings, the hub',    q: 'Daily runs',      say: '' },
   { d: '22 SEP', key: 'rush',     n: 'BOSS RUSH',                               q: 'BOSS RUSH',       say: 'You could already fight them. In order.' },
   { d: '1 OCT',  key: 'ronin',    n: 'RONIN',                                   q: 'RONIN',           say: 'It was a ship.' },
-  { d: '3 OCT',  key: 'pvp',      n: 'PvP',                                     q: 'PvP',             say: 'Against each other. Why would you.' },
-  { d: '6 OCT',  key: 'tales',    n: 'FORGOTTEN TALES',                         q: 'FORGOTTEN TALES', say: 'Everyone already knew what everything was.' }
+  { d: '3 OCT',  key: 'pvp',      n: 'PvP',                                     q: 'PvP',             say: 'Against each other? Why?' },
+  { d: '6 OCT',  key: 'tales',    n: 'FORGOTTEN TALES',                         q: 'FORGOTTEN TALES', say: 'Everybody already knew what everything was.' }
 ];
 const OPO_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 /* The whole record, built on first use (the CHANGELOG is declared further
@@ -48152,6 +48729,7 @@ function opoCoaxOn() {
 function opoSay(text, kind, life) {
   opoLine = { text, kind: kind || 'fight', t: 0, life: life || Math.max(2.6, 1.2 + text.length * 0.06) };
   OA('saySound', Audio_, opoLine);
+  Vox.say(text, 'opo');
 }
 function opoLineTick(dt) {
   if (opoLine && (opoLine.t += dt) > opoLine.life) opoLine = null;
@@ -48727,6 +49305,7 @@ function opoSweepsTick(dt) {
       const lane = simRndi(n - m.lanes + 1);
       o.sweeps.push({ vert, dir: simRand() < 0.5 ? 1 : -1, lane, lanes: m.lanes, tell: m.tell, t: 0, pos: 0, hit: false, done: 0 });
       { const s = o.sweeps[o.sweeps.length - 1]; opoFx('sweep', { vert: s.vert, dir: s.dir, lane: s.lane, lanes: s.lanes }); }
+      if (rnd() < 0.5) Vox.any(['opo.rev1', 'opo.rev2', 'opo.rev3'], VOX_PRI.boss);
     }
   }
   const B = o.box;
@@ -48815,6 +49394,7 @@ function opoHollowTick(dt) {
   if (!ids.length) { o.hollow = true; return; }
   opoPeel(ids[0]);
   if (o.peeled % 3 === 1) opoSay(OPO_SAY.peel[Math.floor(o.peeled / 3) % OPO_SAY.peel.length], 'fight', 1.8);
+  else if (rnd() < 0.3) Vox.any(['opo.rev4', 'opo.rev5'], VOX_PRI.boss);
 }
 function opoPeel(id) {
   const o = opo;
@@ -49116,10 +49696,10 @@ const OPR_SAY = {
   putback:  'Put it back.',
   remember: 'I remember every inch of it.',
   paint:    'Hold still.',
-  keep:     'I will keep it for you. I always have.',
+  keep:     'I\'ll keep it safe. I always have.',
   caught:   ['Back.', 'There.', 'No.', 'Like it was.'],
-  kept:     ['Mine.', 'I will hold that.', 'Safe.'],
-  fair:     'There. Now it is fair.',
+  kept:     ['Mine.', 'I\'ll hang on to that.', 'Safe.'],
+  fair:     'There. Now it\'s fair.',
   oneship:  'There was one ship. Everyone flew it.',
   wake:     'I never saw it fly like that.',
   fall:     'It was better.',
@@ -52485,6 +53065,7 @@ function imGain(n, x, y) {
   imFx('graze', { x, y, n, hx: P.x, hy: P.y });
   if (was < IM_MAX && P.imGraze >= IM_MAX) {
     floatText(P.x, P.y - 52, 'IMAGO READY', IM_COL, 15);
+    Vox.pilot('im.ready');
     Audio_.tone(660, 0.12, 'sine', 0.07, 1320);
   }
 }
@@ -52659,6 +53240,7 @@ function imTick(dt) {
       if (P.imT <= 0) {
         P.imT = 0;
         imFx('out', { x: P.x, y: P.y });
+        Vox.pilot('im.end');
         floatText(P.x, P.y - 42, 'VOIDRUNNER', IM_COL, 12);
         Audio_.tone(440, 0.3, 'sine', 0.06, 220);
       }
@@ -52962,6 +53544,7 @@ function imArmPick(k) {
   }
   P.imArm = W.id; P.imArmT = 0; P.imArmBeam = null;
   imFx('armEquip', { x: P.x, y: P.y, id: W.id });
+  if (VOX_ARMORY[W.id]) Vox.pilot('im.' + VOX_ARMORY[W.id], VOX_PRI.coop, 'queued');
   floatText(P.x, P.y - 46, W.n, IM_COL, 14);
   Audio_.tone(520, 0.2, 'sawtooth', 0.05, 1040);
 }
@@ -55848,14 +56431,14 @@ const oaEra = key => OA_ERA[key] || '#e2e8f0';
 /* The coaxing's stressed words, by line: `bold` larger and turning colour on
    its own, `shake` trembling. Lines not listed are said plainly. */
 const OA_STRESS = {
-  'There were no doors. The next room just came.': { bold: ['doors.'], shake: ['just', 'came.'] },
+  'There were no doors back then. The next room just... came.': { bold: ['doors'], shake: ['just...', 'came.'] },
   'There was one ship. Everyone flew it.': { bold: ['one', 'ship.'], shake: ['Everyone'] },
-  'Five rooms, then round again. You always knew what was next.': { bold: ['Five'], shake: ['always', 'knew'] },
-  'Nobody needed a book to know what anything was.': { bold: ['book'], shake: ['Nobody'] },
-  'It can be like that again.': { bold: ['again.'], shake: ['can', 'be'] },
-  'Just go in. You will see.': { bold: ['in.'], shake: ['see.'] },
+  'Five rooms, then round again. You always knew what was coming.': { bold: ['Five'], shake: ['always', 'knew'] },
+  'Nobody needed a codex. You just played.': { bold: ['codex.'], shake: ['Nobody'] },
+  'It could be like that again, you know.': { bold: ['again,'], shake: ['could', 'be'] },
+  'Just go in. You\'ll see.': { bold: ['in.'], shake: ['see.'] },
   'Still here.': { shake: ['here.'] },
-  'It is not far.': { bold: ['far.'] }
+  'It\'s right there.': { bold: ['there.'] }
 };
 // what the hooks hand each other within a frame (his pose to the flat pass, the front to the room), and their caches
 const OA_ST = { him: null, himAt: -1, front: null, frontAt: -1, crack: null, taken: [], takenIds: new Set(),
@@ -58909,6 +59492,7 @@ function startAmalgamCut() {
   cam.x = WORLD.w / 2; cam.y = WORLD.h / 2 - 60;
   amalCut = { t: 0, line: 0, placed: {}, fired: {}, done: false };
   amalDec = 0; amalSaid = {};
+  Vox.amalHeard = 0;
   state = 'amalcut'; uiArm = 0.3;
   drawFlashT = 0.4; shake(1.4);
   Audio_.boss();
@@ -58921,6 +59505,7 @@ function updateAmalCut(dt) {
   for (const s of AMAL_CUT_STEPS) {
     if (c.t >= s.at && !c.fired[s.at]) {
       c.fired[s.at] = true;
+      if (s.line !== c.line || !s.at) Vox.say(DEV_RAGE[s.line], 'dev', VOX_PRI.story, 'follow');
       c.line = s.line;
       if (s.part) {
         c.placed[s.part] = 0;               // 0..1 slam-in progress
@@ -59114,30 +59699,32 @@ function startAmalgam() {
 /* Interleaved so he alternates between resenting you and asking you to stop,
    and so the two closing lines still land last. */
 const AMAL_LINES = [
-  { at: 0.92, s: 'You are enjoying this.' },
-  { at: 0.85, s: 'You could stop. That is a thing you are allowed to do.' },
-  { at: 0.78, s: 'I spent four months on the mirror. Four months, on a room ' +
-                 'you walked through backwards.' },
-  { at: 0.70, s: 'Put it down. Nobody is making you finish this.' },
-  { at: 0.62, s: 'Every one of these was somebody\'s favourite, once.' },
-  { at: 0.55, s: 'Give up. I am asking you to give up.' },
-  { at: 0.48, s: 'I used to not let you die. I am letting you now. ' +
-                 'It is still not enough, is it.' },
-  { at: 0.41, s: 'Walk away and I will call it yours. ' +
-                 'I will write it down as yours.' },
-  { at: 0.34, s: 'I do not know what else there is to give you.' },
-  { at: 0.27, s: 'Please. Close it. There is nothing after this ' +
-                 'that I made for you.' },
-  { at: 0.20, s: 'That is all of them. That is every one I ever made.' },
-  { at: 0.08, s: '...take it. Take all of it.' }
+  { at: 0.92, s: 'Oh, you\'re enjoying this.' },
+  { at: 0.85, s: 'You know you can stop, right? That\'s allowed.' },
+  { at: 0.78, s: 'Four months on the mirror room. Four MONTHS. And you all walk through it backwards.' },
+  { at: 0.70, s: 'Nobody\'s making you finish this. Just... put it down.' },
+  { at: 0.62, s: 'Every one of these was somebody\'s favourite, you know.' },
+  { at: 0.55, s: 'Give up. Seriously. I\'m asking nicely.' },
+  // the normal game's only: in VOIDRUNNER 2.0 he lets you die, so he does not say it (amalSay)
+  { at: 0.48, s: 'I took dying off the table and it\'s still not enough for you?', v1: true },
+  { at: 0.41, s: 'Walk away and I\'ll count it as a win. I\'ll literally write it down as yours.' },
+  { at: 0.34, s: 'I don\'t have anything else. I don\'t know what you want.' },
+  { at: 0.27, s: 'Please just close the tab. There\'s nothing after this. I didn\'t make anything after this.' },
+  { at: 0.20, s: 'That\'s it. That\'s every boss I ever made.' },
+  { at: 0.08, s: '...fine. Take it. Take all of it.' }
 ];
 
 function amalSay(frac) {
+  // and late on, from inside it, someone nobody knows is there (voice only, through the torso)
+  if (frac <= 0.16 && !Vox.amalHeard) { Vox.amalHeard = 1; Vox.bark('founder.amal1', VOX_PRI.story, 'follow muffle'); }
+  else if (frac <= 0.12 && Vox.amalHeard === 1) { Vox.amalHeard = 2; Vox.bark('founder.amal2', VOX_PRI.story, 'follow muffle'); }
   for (let i = 0; i < AMAL_LINES.length; i++) {
     const L = AMAL_LINES[i];
     if (frac <= L.at && !amalSaid[i]) {
       amalSaid[i] = true;
+      if (L.v1 && v2On()) continue;       // not true in VOIDRUNNER 2.0: he lets you die there
       banner(L.s, AMAL_COL, 5.5);
+      Vox.say(L.s, 'dev', VOX_PRI.story, 'follow');
       Audio_.tone(360, 0.06, 'sine', 0.04, 520);
       return;
     }
@@ -62142,29 +62729,26 @@ function devTypeTick(dt) {
 }
 
 const DEV_TALK = [
-  'You beat it.',
-  'Of course you beat it. You always beat it.',
-  'Do you know how long the two-wound thing took me? The window, the banking, ' +
-  'the way it seals if you are half a second late —',
-  'four days. Nobody has ever mentioned it.',
-  'I built a thing with no entry in the book. A thing that was supposed to ' +
-  'mean there is always one more page. You filed it in nine minutes.',
-  'And I know exactly what happens now. I have watched it happen for years.',
-  'It is never “that was good”.',
-  'It is always “is that all”.',
-  'So go on. Say it. Ask me for it.'
+  '...You beat it.',
+  'Course you did. You always do.',
+  'Do you know how long the two-wound thing took me? The timing window, the banking, how it seals if you\'re half a second late—',
+  'Four days. Nobody\'s ever mentioned it. Not once.',
+  'I made something with no entry in the book. It was supposed to mean there\'s always one more page. You cleared it in nine minutes.',
+  'And I know what you\'re gonna say. I\'ve seen it a thousand times.',
+  'It\'s never "that was good."',
+  'It\'s always "is that all?"',
+  'So go on. Say it. Ask me for harder.'
 ];
 
 const DEV_RAGE = [
   'Fine.',
   'FINE.',
-  'You want the warden? Have two of him.',
-  'Take the forge. Take the heart straight out of it.',
-  'She had children. They are arms now. Say thank you.',
-  'The archivist kept records. It can keep score instead.',
-  'The curator arranged things. Let it arrange itself.',
-  'And the one that held no ink — that is the spine. ' +
-  'I hope it was worth nine minutes.',
+  'You want the Warden? Here. Have two of him.',
+  'Take the forge. Take the heart right out of it.',
+  'She had kids. They\'re arms now. Say thank you.',
+  'The archivist kept records. Now it keeps score.',
+  'The curator liked arranging things. Let it arrange itself.',
+  'And the one with no ink? That\'s the spine. Hope it was worth nine minutes.',
   'THERE.',
   'Is that ENOUGH?'
 ];
@@ -62216,6 +62800,7 @@ function devButtons() {
 }
 
 function drawDevTalk() {
+  Vox.see('dev', devFullLine(), 'dev');
   /* The room stays visible underneath. He is writing on it, not replacing it. */
   const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.12,
                                        W / 2, H / 2, Math.max(W, H) * 0.7);
@@ -63525,7 +64110,7 @@ function render() {
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.draw(); return; }   // and the art bench
   // whichever overlay draws the slider re-publishes it; otherwise it is gone
   if (!volDrag) volRect = null;
-  if (!mixDrag) musRect = sfxRect = null;
+  if (!mixDrag) { musRect = sfxRect = null; Vox.rect = null; }
   if (!sensDrag) sensRect = null;
 
   /* SEQ 5 owns the frame outright. The scene has its own perspective, its own
@@ -63847,6 +64432,7 @@ function render() {
   talesDrawLine();      // a page opened mid-run: its one line, low on the screen (FORGOTTEN TALES)
   drawLiveLine();       // a challenge gone on air mid-run: its one line (ON AIR)
   achDrawCard();        // a goal done in this run: its card, top right (ACHIEVEMENTS)
+  if (!bare && !VOX_NO_SUB.includes(state)) Vox.drawSub();   // a bark's words, and who is talking (voices)
   if ((!isTouch || Pad.active) && !bare && state === 'play' && !roninCutIn() && !suCutIn() && !imCutIn() && !outsideCutAny()) {   // not over a cut-in
     if (P.outside && outsideHas(P.charId, 'cursor')) outsideDraw('cursor');   // an outside pilot's own (OUTSIDE PILOTS)
     else drawCrosshair();
@@ -64589,7 +65175,7 @@ function hlPose(a, b, t) {
        ...                      // [time, value, ease into this key]
      },
      cues: [
-       { at: 0.4, say: 'outsider', text: 'It is a run.', dur: 3.2 },
+       { at: 0.4, say: 'outsider', text: 'It\'s a run.', dur: 3.2 },
        { at: 5.1, shake: 0.6 },                // decays on its own
        { at: 6.0, span: 'door', dur: 1.4 },    // tl.s('door') → 0..1
        { at: 9.0, call: () => … },
@@ -64705,6 +65291,7 @@ function hlTypeTimes(text, voice, steady = 0) {
    with one hairline, the speaker's tag above, the words below. */
 function hlSayDraw(line, o = {}) {
   if (!line) return;
+  Vox.see('hl', line.text, line.who);
   const v = HL_VOICE[line.who] || HL_VOICE.outsider;
   const steady = o.steady || 0;
   const times = line.cue && line.cue._tt && line.cue._st === steady ? line.cue._tt
@@ -69794,184 +70381,184 @@ const HL_MEDALS = [
    less evenly the less of it there is (HL_STEADY, by how far it has come). */
 const HL_SAY = {
   proIn: [
-    ['outsider', 'Something has been knocking under the floor.'],
-    ['outsider', 'Not at the door. Under it.'],
-    ['outsider', 'I went down. There is someone there, and it is not for me.'],
-    ['outsider', 'Come and look. It will take the month.']],
+    ['outsider', 'Something\'s been knocking under the floor.'],
+    ['outsider', 'Not the door. Under it.'],
+    ['outsider', 'I went down to look. There\'s someone there. It\'s not waiting for me.'],
+    ['outsider', 'Come see. It\'ll take all month.']],
   proNew: [
-    ['outsider', 'You have not let me in. I came up anyway.'],
-    ['outsider', 'Something has been knocking under your floor. It is not knocking for me.'],
-    ['outsider', 'Come and look. It will take the month.']],
+    ['outsider', 'You haven\'t let me in yet. I came up anyway.'],
+    ['outsider', 'Something\'s knocking under your floor. Not for me, though.'],
+    ['outsider', 'Come see. It\'ll take all month.']],
   first: [
-    ['outsider', 'It was here when I found it. It had been here a long time before that.']],
+    ['outsider', 'It was here when I found it. Been here a lot longer than that.']],
   firstNear: [
-    ['outsider', 'It is a run.'],
-    ['outsider', 'When you quit, the run is written down. When the tab is closed, nothing writes it down. It stops where it was, and it stays.'],
+    ['outsider', 'It\'s a run.'],
+    ['outsider', 'Quit, and the run gets written down. Close the tab and nothing does. It just sits there where it stopped.'],
     ['soul', '...nineteen.'],
     ['soul', "...he said he'd be right back."],
-    ['outsider', 'It says that. I do not know who he is.'],
-    ['outsider', 'It wants to go up. I cannot take it. You can fight, which is the part it needs.'],
+    ['outsider', 'Keeps saying that. No idea who he is.'],
+    ['outsider', 'It wants to go up. I can\'t take it. You can fight. That\'s what it needs.'],
     ['soul', '...the patch. the rest of me is in the patch.']],
   q1Give: [
     ['soul', '...three of them are mine. the cold ones.'],
-    ['outsider', 'Three of the gourds up there are not orange. Break them before they ripen, or the one who farms them keeps them.']],
+    ['outsider', 'Three of the gourds up there aren\'t orange. Break them before they ripen, or the farmer keeps them.']],
   q1Done: [
     ['soul', "...that's what i was flying."],
-    ['outsider', 'An ordinary hull. The one everyone starts in.']],
+    ['outsider', 'Standard hull. Everyone starts in one.']],
   q2Give: [
     ['soul', "...he has the rest. he says he's going to play it."],
-    ['outsider', 'He has more than he will ever finish. He is not giving one back because you asked.']],
+    ['outsider', 'He\'s got more than he\'ll ever finish. He won\'t give one back just because you asked.']],
   q2Done: [
-    ['soul', "wave nineteen. hull at four percent. that's where i am. that's where i've been."],
+    ['soul', "wave nineteen. four percent hull. that's where i've been this whole time."],
     ['soul', "i can go up now. there's a house."],
-    ['outsider', 'He was never going to play it. Nobody plays all of them.']],
+    ['outsider', 'He was never gonna play it. Nobody plays all of them.']],
   q3Give: [
     ['soul', "...someone said something before it stopped. it's in the house."],
-    ['outsider', 'The house keeps whatever was said in it last. It is written on the underside of the sheets. I would not have looked.']],
+    ['outsider', 'The house keeps the last thing anyone said in it. Writes it under the sheets. I wouldn\'t look, myself.']],
   q3Done: [
     ['soul', 'ez. wait. brb.'],
     ['soul', "that's him. that's all he said."],
-    ['outsider', 'Three words. People have been left with less.']],
+    ['outsider', 'That\'s all he left you? Hm.']],
   q4Give: [
     ['soul', "...there's someone in the house who says nobody's coming back."],
-    ['outsider', 'He has been telling it that since before I found it. He tells everyone. He is always here to say it.']],
+    ['outsider', 'He\'s been saying that since before I got here. Says it to everyone. Turns up every day to say it.']],
   q4Done: [
-    ['soul', "He's wrong. Someone said he'd be right back. I'm going to go and get him."],
-    ['outsider', "He said 'still here'. I say that."],
-    ['outsider', 'I did not like hearing it from him.']],
+    ['soul', "He's wrong. Someone said he'd be right back. I'm gonna go find him."],
+    ['outsider', "He said 'still here.' That's my line."],
+    ['outsider', 'Didn\'t like hearing it from him.']],
   q5Give: [
     ['soul', 'He put me somewhere up there, with the others.'],
-    ['outsider', 'There are a great many stones up there. Most of them say the same thing.']],
+    ['outsider', 'Lot of stones up there. Most of them say the same thing.']],
   q5Done: [
     ['soul', "That's mine."],
     ['soul', "He put 'brb' on it. He knew he wasn't coming back when he wrote it."],
     ['outsider', 'Most of them say that.']],
   q6Give: [
     ['soul', "He's up there. He's always up there, digging."],
-    ['outsider', 'He leaves before he loses. He has never lost. That is not the same as winning, but he does not know that.']],
+    ['outsider', 'He quits the second it goes bad. Calls it a perfect record.']],
   q6Done: [
     ['soul', 'He said it. He finally said it.'],
-    ['soul', "I'm still at nineteen, though. Nobody finished me. He only stopped."],
-    ['soul', 'The others up there — not all of them were left, you know. Some of them were taken. I could hear them.'],
-    ['outsider', 'Then there will be more of this.'],
-    ['outsider', 'It needs finishing first.']],
+    ['soul', "Still stuck at nineteen, though. He didn't finish me. He just stopped."],
+    ['soul', 'The others up there... not all of them got left. Some got taken. I could hear them.'],
+    ['outsider', 'Then there\'s more of this coming.'],
+    ['outsider', 'Finish this one first.']],
   q7Give: [
     ['soul', 'Take me with you. A real run. I never saw twenty.'],
-    ['outsider', 'An ordinary run. It will ride along. It cannot help much. The ride is the part it needs.']],
+    ['outsider', 'Normal run. It rides along. Won\'t help much. Doesn\'t need to.']],
   // in the run, as wave 20 starts
   q7Beat: [
     ['soul', "Oh. That's what it looks like."]],
   q7Done: [
-    ['outsider', 'It went up. I did not see where.'],
-    ['outsider', 'I will keep the candle.'],
-    ['outsider', 'There are more down there. I can hear them.']],
+    ['outsider', 'It went up. Didn\'t see where.'],
+    ['outsider', 'I\'ll hang on to the candle.'],
+    ['outsider', 'There\'s more down there. I can hear them.']],
   // what the wall reads, after
   wall: 'A RUN · WAVE 20 · FINISHED',
   /* On the menu, the first time after a chapter opens, once the floor below
      it is done (hlChapterBeatDue). Keyed by the chapter's index. */
   ch1: [
-    ['outsider', 'It has gone up a floor. It is asking for you.']],
+    ['outsider', 'It\'s gone up a floor. It\'s asking for you.']],
   ch2: [
-    ['outsider', 'It is near the top. It knows who it is waiting for.']],
+    ['outsider', 'It\'s near the top now. It knows who it\'s waiting for.']],
   /* not in the draft: what is said while the next floor is still shut,
      by the floor (hlWaitLines) */
   wait: [
-    ['outsider', 'The house is not open yet. It will wait. It is good at that.']],
+    ['outsider', 'House isn\'t open yet. It\'ll wait. It\'s had practice.']],
   waitYard: [
-    ['outsider', 'The yard is not open yet. Everything up there is already buried. It will keep.']],
+    ['outsider', 'Yard\'s not open yet. Everything up there\'s already buried. It\'ll keep.']],
   idle: [
-    'It is still here.',
-    'It does not sleep. I do not much, either.',
-    'Go up when you are ready. It is not going anywhere. That is the whole problem.'],
-  more: 'More of them are lit than yesterday.',
+    'It\'s still here.',
+    'It doesn\'t sleep. Neither do I, much.',
+    'Go up when you\'re ready. It\'s not going anywhere. That\'s the problem.'],
+  more: 'More of them lit than yesterday.',
   /* After a death in THE BACKLOG's fight (hlOnDeath): what went wrong, read
      from the fight, said by one of them. Each list goes from oblique to a
      little plainer, one line per death, and never names a key. */
   hint: {
     // never finished a single piece
     finish: [
-      ['outsider', 'He starts everything. Look at how much of it he finishes.'],
+      ['outsider', 'He starts everything. Look how much he finishes.'],
       ['soul', "...the stopped ones don't feel bullets. they're waiting for somebody."],
-      ['outsider', 'What he leaves hanging goes wherever the next thing through it is going.']],
+      ['outsider', 'The stuff he leaves hanging? Run something through it.']],
     // finished a few, but mostly shot at him
     gun: [
       ['soul', '...he just puts it on the pile. everything you give him.'],
-      ['outsider', 'You will not hurt a hoarder by giving him more. Give him back his own.'],
+      ['outsider', 'Shooting a hoarder just gives him more. Throw his own stuff at him.'],
       ['soul', '...nothing hurts him like his own things.']],
     // went down to a binge
     binge: [
-      ['outsider', 'When he says all of it, he means all of it.'],
+      ['outsider', 'When he says \'all of it\', he means it.'],
       ['soul', '...it all came back at once. everything he ever put down.'],
-      ['outsider', 'He always says so first. Whatever you have finished by then is not his to throw.']],
+      ['outsider', 'He always yells it first. Anything you\'ve finished by then, he can\'t throw.']],
     // he had eaten well
     gourds: [
-      ['soul', '...he was bigger than last time. he had been eating.'],
-      ['outsider', 'Whatever is still standing in the patch when he comes is his.'],
+      ['soul', '...he was bigger this time. he\'d been eating.'],
+      ['outsider', 'Anything left standing in the patch when he shows up, he eats.'],
       ['soul', '...he walks to them. for later, he says. get there first.']],
     // nearly had him
     close: [
-      ['outsider', 'Nearly. He noticed. He is putting that away for later, too.'],
+      ['outsider', 'Close. He noticed. He\'s saving that for later, too.'],
       ['soul', '...he was almost empty. i saw the bottom of the pile.']],
     // none of the above
     general: [
       ['soul', "...he's only a heap. heaps come apart."],
-      ['outsider', 'He has had years to get like this. You have had an afternoon.']]
+      ['outsider', 'He\'s had years to pile that up. Go again.']]
   },
   /* …and after a death in DEAD GAME's (hlHintThemeDG). The soul has come back
      a landing by then: lowercase still, but whole sentences. */
   hintDG: {
     // he was a ghost for most of it
     ghost: [
-      ['outsider', 'He is only there while the room is. An empty room, and he is a rumour.'],
+      ['outsider', 'He\'s only solid while stuff\'s dying. Empty room, and he\'s barely there.'],
       ['soul', 'he gets thinner when nothing happens. when something falls he has to stand there and watch it.'],
-      ['outsider', 'Every one that falls brings him back into the room. Keep them falling.']],
+      ['outsider', 'Every kill pulls him back in. Keep killing.']],
     // he sent a great many away
     cull: [
       ['soul', 'he sent them away before you got to them. he wants it empty.'],
-      ['outsider', 'When he says they left, he means he is about to make them. Get there first.'],
+      ['outsider', 'When he says \'they left\', he\'s about to make them. Beat him to it.'],
       ['soul', 'the grey goes out from him. whatever it reaches is gone, and you get nothing for it.']],
     // spent a lot on the grey ones
     decoy: [
       ['soul', "the grey ones aren't anyone. they left a long time ago."],
-      ['outsider', 'He fills the room with people who are not there. Shooting at them is listening to him.']],
+      ['outsider', 'The grey ones aren\'t real. Stop shooting them.']],
     // nearly had him
     close: [
-      ['outsider', 'Nearly. He will say it was always going to end like that.'],
+      ['outsider', 'Close. He\'ll say he knew it\'d end like that.'],
       ['soul', 'he was almost gone. even he was almost gone.']],
     // went down in the dark at the end
     dark: [
-      ['outsider', 'At the end he puts the lights out. He thinks that settles it.'],
+      ['outsider', 'At the end he kills the lights.'],
       ['soul', 'it was dark, but every time something fell i could see again.'],
-      ['outsider', 'In the dark the only light is what you knock down. Keep knocking.']],
+      ['outsider', 'In the dark, every kill lights it up. Keep \'em coming.']],
     // none of the above
     general: [
       ['soul', "he's only loud. loud isn't the same as there."],
-      ['outsider', 'He has said it every day for years. Saying it is what keeps him here.']]
+      ['outsider', 'He\'s said it every day for years. Only reason he\'s still around.']]
   },
   /* …and after a death in THE RAGE QUIT's (hlHintThemeRQ). Two landings up
      now: the soul speaks in its own voice, capitals and all. */
   hintRQ: {
     // he got out through a gate, more than once
     escape: [
-      ['outsider', 'He leaves when it starts to go badly. Every time he leaves, it did not happen.'],
+      ['outsider', 'He bails the second it goes bad. Then it \'doesn\'t count.\''],
       ['soul', 'He always runs for the nearest gate. You could be standing in it.'],
-      ['outsider', 'A gate is shut while someone stands in it. A hull will do.']],
+      ['outsider', 'Stand in a gate and it stays shut.']],
     // he got out, and nothing ever stopped him short
     back: [
       ['soul', "When he runs he can't see you. That's when he's easiest to hurt."],
-      ['outsider', 'His back is to you while he runs. Hit it hard enough and he stops short.']],
+      ['outsider', 'Hit him in the back while he runs. Hard enough and he trips.']],
     // nearly had him
     close: [
-      ['outsider', 'Nearly. He will not remember it that way.'],
+      ['outsider', 'Close. He won\'t tell it that way.'],
       ['soul', 'He was nearly finished. He hates that more than anything.']],
     // went down at the end, with him at his wildest
     tilt: [
       ['soul', 'The worse it goes for him, the faster he gets. He was never any good at losing.'],
-      ['outsider', 'At the end he throws everything. Mostly the controller. Watch where it comes back from.']],
+      ['outsider', 'At the end he throws everything. Mostly the controller. Watch for it coming back.']],
     // none of the above
     general: [
       ['soul', "He's only angry. Angry runs out."],
-      ['outsider', 'He has never once let a run finish on him. You are asking him to.']]
+      ['outsider', 'He\'s never let a run finish on him. You\'re asking a lot.']]
   }
 };
 /* how evenly the soul types, by how much of it has come back (hlSoulShown) */
@@ -69979,11 +70566,11 @@ const HL_STEADY = [0, 0, 0.35, 0.7, 1, 1];
 
 const HL_BARK = {
   backlog: {
-    enter: 'Oh — careful. Those are mine.',
+    enter: 'Hey, hey, careful! Those are mine.',
     idle: ["I'll get to it.", 'It was on sale.', 'Not now. Later.', "I'm saving that one."],
-    gourd: 'Another one. For later.',
+    gourd: 'Ooh, another one. For later.',
     binge: 'Fine. FINE. All of it. Now.',
-    death: '...I was going to play that one.'
+    death: '...I was gonna play that one.'
   },
   /* Keep his lines about staying, never about leaving (THE NEXT THING, in the
      drafts, is the one who drifts off and never cared). */
@@ -71784,6 +72371,7 @@ function hlBark(e, text) {
   if (!text || (e && e.stitch)) return;   // STITCHES in his shape has his moves, not his voice
   while (hlBarks.length > 1) hlBarks.shift();
   hlBarks.push({ e, x: e.x, y: e.y, r: e.r, boss: e.boss, text, t: 0, life: 2.6 + text.length * 0.045 });
+  Vox.say(text, e.boss, VOX_PRI.boss);
   hlBarkFx(e, text);
 }
 
@@ -75578,30 +76166,30 @@ function drawHubHUD() {
 ========================================================================= */
 const HUB_TUT_STEPS = [
   { focus: 'him', gate: 'time', hold: 1.2, lines: [
-      'You opened a door you had been told to keep shut.',
-      'I have been holding this one since.' ] },
+      'You opened the door they told you to leave shut.',
+      'I\'ve been minding this place ever since.' ] },
   { focus: 'room', gate: 'time', hold: 1.0, lit: true, lines: [
-      'It is not much. It was here before either of us.' ] },
+      'Not much to look at. It was here before both of us.' ] },
   { focus: 'walk', gate: 'move', hint: 'WASD  \u2014  WALK', lines: [
-      'Come and look at them.' ] },
+      'Come look.' ] },
   { focus: 'five', gate: 'nearAny', lines: [
-      'Five. One for every shape you are allowed to end up as.',
-      'Four are asleep. I cannot wake what nobody has written yet.' ] },
+      'Five of them. One for every shape you can end up as.',
+      'Four are still asleep. Can\'t wake what nobody\'s written yet.' ] },
   { focus: 'lit', gate: 'nearLit', point: true, lines: [
-      'That one answers. Stand with it and it comes up out of the floor.',
-      'The way through is in the base. Going in does not start a fight.',
-      'It starts an ordinary run \u2014 wave one, the grid, the same as always. At twenty-five it comes for you.',
-      'Whatever you have built by then is what you bring. I am not giving you anything.' ] },
+      'That one\'s awake. Stand by it and it\'ll come up out of the floor.',
+      'The way in\'s at the base. Going in doesn\'t start a fight.',
+      'It starts a normal run. Wave one, the grid, same as always. At twenty-five, it comes for you.',
+      'Whatever you\'ve built by then is what you\'ve got. I\'m not handing you anything.' ] },
   { focus: 'lit', gate: 'interact', hint: 'ENTER  \u2014  [E]', lines: [
-      'Go on, then. I will be here. I have nowhere else to be.' ] }
+      'Go on. I\'ll be here. Got nowhere else to be.' ] }
 ];
 /* after the first time, one line and no lesson */
 const HUB_SAY = [
   'Still here.',
   'Pick one.',
-  'It has not changed since you left.',
-  'You do not have to talk to me.',
-  'I was not waiting. I was just here.'
+  'Nothing\'s changed.',
+  'You don\'t have to talk to me.',
+  'Wasn\'t waiting. Just here.'
 ];
 
 const hubTut = { on: false, i: 0, line: 0, ct: 0, hold: 0, gate: false,
@@ -75627,7 +76215,7 @@ function hubTutTick(dt, P, moved) {
   const full = s.lines[hubTut.line] || '';
   hubTut.ct += dt * 34;
   const done = hubTut.ct >= full.length;
-  if (done) hubTut.hold += dt;
+  if (done && !Vox.holding()) hubTut.hold += dt;   // and he has finished saying it (voices)
 
   // is the thing he is asking for happening yet
   const q = hubPos(hubLitPlinth());
@@ -75761,6 +76349,7 @@ function drawHubTut() {
     : hubTut.say;
   if (!line) return;
   const full = hubTut.on ? HUB_TUT_STEPS[hubTut.i].lines[hubTut.line] : hubTut.say;
+  Vox.see('hub', full, 'out');
   const s = hubTut.on ? HUB_TUT_STEPS[hubTut.i] : null;
   const y = H - 118;
 
@@ -75856,8 +76445,10 @@ function hubLitPlinth() {
 // the tutorial's count, which was written when only EMBER's rite existed
 function hubAsleepLine() {
   const n = HUB_PLINTHS.filter(o => hubPlinthState(o.id) === 'veiled').length;
+  const tail = ' Can\'t wake what nobody\'s written yet.';   // as recorded (out.tut6a-e)
+  if (!n) return 'None of them are asleep.' + tail;
   const w = ['None', 'One', 'Two', 'Three', 'Four', 'Five'][n] || String(n);
-  return w + (n === 1 ? ' is' : ' are') + ' asleep. I cannot wake what nobody has written yet.';
+  return w + (n === 1 ? ' is' : ' are') + ' still asleep.' + tail;
 }
 
 function outsiderArrivalDue() {
@@ -83563,14 +84154,11 @@ function drawFreeplay() {
    Only reachable with every section of the record filled and his notes already
    in it. He does not fight for this one; he asks. */
 const KEEPER_TALK = [
-  'You brought it back finished.',
-  'Every section. The optional ones as well. I did not expect that.',
-  'I have been filing this place since before it had sectors. ' +
-  'I have watched a great many people stop.',
-  'There is one entry I never wrote. Not for lack of trying — ' +
-  'it does not hold ink.',
-  'I can leave you the keys instead. The room, the roster, all of it, ' +
-  'yours to arrange. Nothing recorded, nothing ranked. Restful.',
+  'You brought it back. Finished.',
+  'Every section. Even the optional ones. I did not expect that.',
+  'I have filed this place since before it had sectors. Most people stop long before this.',
+  'There is one entry I could never write. The ink will not take.',
+  'Or I can give you the keys. The room, the roster, all of it. Nothing recorded. Nothing ranked. You could rest.',
   'Or.'
 ];
 
@@ -83621,6 +84209,7 @@ function talkAnswer(yes) {
 }
 
 function drawTalk() {
+  Vox.see('talk', KEEPER_TALK[Math.min(talkLine, KEEPER_TALK.length - 1)], 'keeper');
   // opaque: the live HUD and the room behind it are noise during this
   ctx.fillStyle = '#060402';
   ctx.fillRect(0, 0, W, H);
@@ -87117,11 +87706,11 @@ function closeSettings() {
   Audio_.select();
 }
 
-const SET_ROWS = 6;                      // volume, music, effects, sensitivity, autofire, screen shake
+const SET_ROWS = 8;                      // volume, music, effects, voices, chatter, sensitivity, autofire, screen shake
 const SET_N = SET_ROWS + 5;              // and the four doors, and DONE
 function settingsRects() {
   const w = Math.min(520, W - 56), x = (W - w) / 2, gap = 9;
-  // six rows and the doors fit a Chromebook's browser window (about 630 tall): the rows give first
+  // the rows and the doors fit a Chromebook's browser window (about 630 tall): the rows give first
   const rowH = Math.min(46, Math.max(28, Math.min(H * 0.068, (H - 330) / SET_ROWS - gap)));
   const bodyH = SET_ROWS * (rowH + gap) + 52 + 46 + 46 + 46;   // + notes, + skins
   const top = clamp(H / 2 - (bodyH + 70) / 2, 60, H - bodyH - 78);
@@ -87236,7 +87825,8 @@ function drawSettings() {
 
   /* --- music and effects, under the volume --- */
   for (const [i, which, n, d, v] of [[1, 'music', 'MUSIC', 'the score', Audio_.musicVol],
-                                     [2, 'sfx', 'EFFECTS', 'guns, hits, the room', Audio_.sfxVol]]) {
+                                     [2, 'sfx', 'EFFECTS', 'guns, hits, the room', Audio_.sfxVol],
+                                     [3, 'voice', 'VOICES', 'everyone who talks', Vox.vol]]) {
     b = g.rows[i];
     rowBox(b);
     label(b, n, v <= 0.005 ? 'off' : d);
@@ -87244,8 +87834,21 @@ function drawSettings() {
     value(b, Math.round(v * 100) + '%', Audio_.muted || v <= 0.005 ? '#475569' : '#cbd5e1');
   }
 
+  /* --- chatter: the pilots' and partners' barks, or only the story and the bosses (Vox) --- */
+  b = g.rows[4];
+  rowBox(b);
+  label(b, 'CHATTER', Vox.chatter ? 'the pilots call out what happens'
+                                  : 'off \u2014 only the story and the bosses talk');
+  {
+    const cx = b.x + b.w - 46, cy = b.y + b.h / 2;
+    ctx.fillStyle = Vox.chatter ? COL.player : '#334155';
+    roundRect(cx, cy - 7, 30, 14, 7); ctx.fill();
+    ctx.fillStyle = Vox.chatter ? '#062f36' : '#94a3b8';
+    ctx.beginPath(); ctx.arc(cx + (Vox.chatter ? 22 : 8), cy, 5, 0, TAU); ctx.fill();
+  }
+
   /* --- mouse sensitivity --- */
-  b = g.rows[3];
+  b = g.rows[5];
   rowBox(b);
   label(b, 'MOUSE SENSITIVITY', 'how far the aim travels with your hand');
   drawSensSlider(trackX(b), b.y + b.h / 2, 118);
@@ -87253,7 +87856,7 @@ function drawSettings() {
         Math.abs(aimSens() - 1) < 0.02 ? '#4ade80' : '#cbd5e1');
 
   /* --- autofire --- */
-  b = g.rows[4];
+  b = g.rows[6];
   rowBox(b);
   label(b, 'AUTOFIRE', 'hold nothing; the gun keeps working');
   const sx = b.x + b.w - 46, sy = b.y + b.h / 2;
@@ -87263,7 +87866,7 @@ function drawSettings() {
   ctx.beginPath(); ctx.arc(sx + (autoFire ? 22 : 8), sy, 5, 0, TAU); ctx.fill();
 
   /* --- screen shake: three stops, because "a bit less" is the usual ask --- */
-  b = g.rows[5];
+  b = g.rows[7];
   rowBox(b);
   label(b, 'SCREEN SHAKE', shakeMul() ? 'the camera kicks when things hit hard'
                                       : 'off — the camera holds still, whatever lands');
@@ -87384,19 +87987,24 @@ function settingsKey(k) {
   if (setSel === 0) { Audio_.setVol(Audio_.vol + step * 0.05); Save.savePrefs(); }
   else if (setSel === 1) { Audio_.setMix('music', Audio_.musicVol + step * 0.05); Save.savePrefs(); }
   else if (setSel === 2) { Audio_.setMix('sfx', Audio_.sfxVol + step * 0.05); Save.savePrefs(); Audio_.select(); }
-  else if (setSel === 3) { setSens(aimSens() + step * 0.05); Save.savePrefs(); }
-  else if (setSel === 4) { autoFire = !autoFire; Save.savePrefs(); Audio_.select(); }
-  else if (setSel === 5) shakeCycle(step);
+  else if (setSel === 3) { Audio_.setMix('voice', Vox.vol + step * 0.05); Save.savePrefs(); }
+  else if (setSel === 4) { Vox.chatter = !Vox.chatter; Save.savePrefs(); Audio_.select(); }
+  else if (setSel === 5) { setSens(aimSens() + step * 0.05); Save.savePrefs(); }
+  else if (setSel === 6) { autoFire = !autoFire; Save.savePrefs(); Audio_.select(); }
+  else if (setSel === 7) shakeCycle(step);
 }
 
 function settingsClick() {
   if (uiArm > 0) return;
   const g = settingsRects();
   if (inRect(mouse.x, mouse.y, g.rows[4])) {
+    Vox.chatter = !Vox.chatter; Save.savePrefs(); Audio_.select(); return;
+  }
+  if (inRect(mouse.x, mouse.y, g.rows[6])) {
     autoFire = !autoFire; Save.savePrefs(); Audio_.select(); return;
   }
-  if (inRect(mouse.x, mouse.y, g.rows[5])) {
-    const i = shakePills(g.rows[5]).findIndex(r => inRect(mouse.x, mouse.y, r));
+  if (inRect(mouse.x, mouse.y, g.rows[7])) {
+    const i = shakePills(g.rows[7]).findIndex(r => inRect(mouse.x, mouse.y, r));
     if (i >= 0) shakeSet(SHAKE_STEPS[i]); else shakeCycle(1);
     return;
   }
@@ -94435,6 +95043,7 @@ function wolfAbility(i) {
   if (!P.wolfCd) P.wolfCd = [0, 0, 0, 0];
   if (P.wolfCd[i] > 0) { floatText(P.x, P.y - 42, P.wolfCd[i].toFixed(1) + 's', '#94a3b8', 12); return; }
   P.wolfCd[i] = a.cd;
+  if (voxMine()) Vox.bark('stitches.wolf.' + a.k, VOX_PRI.coop);
   if (a.k === 'howl') wolfHowl();
   else if (a.k === 'pack') wolfPack();
   else if (a.k === 'storm') {
@@ -101875,7 +102484,7 @@ const PVP_ORIGIN = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http:
    lab's own wrangler dev, on 127.0.0.1:8150. */
 const LAB_ORIGIN = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://127.0.0.1:8150'
                                                                         : 'https://voidrunner-lab.play101.workers.dev';
-const ACCT_DEVICE = ['pid', 'adopted', 'gfx', 'gfxCosts', 'gfxSeen', 'fx', 'vol', 'musicVol', 'sfxVol', 'muted', 'sens', 'charIdx'];
+const ACCT_DEVICE = ['pid', 'adopted', 'gfx', 'gfxCosts', 'gfxSeen', 'fx', 'vol', 'musicVol', 'sfxVol', 'voiceVol', 'chatter', 'muted', 'sens', 'charIdx'];
 const ACCT_EVERY = 30000;              // ms between pushes, at most
 const ACCT_RETRY = 60000;              // and after one that could not get through
 
@@ -107551,6 +108160,8 @@ function hostDown() {
   burst(P.x, P.y, 52, COL.player, 360, 4, 1.0);
   ringFx(P.x, P.y, 8, 220, COL.player, 0.7, 5);
   drawFlashT = 0.14; shake(0.8); Audio_.over();
+  if (voxMine()) voxMy('imdown', VOX_PRI.coop, 'queued');
+  else voxMy('down.' + voxCallKey(P.charId), VOX_PRI.coop, 'queued');
   coopSayMine('YOU ARE DOWN — CLEAR THE WAVE', '#f87171', coopThem() + ' IS DOWN — CLEAR THE WAVE', WING_COL, 2.6);
 }
 
@@ -107567,6 +108178,7 @@ function hostRevive() {
   ringFx(P.x, P.y, 10, 200, COL.player, 0.7, 5);
   burst(P.x, P.y, 40, COL.player, 300, 3.4, 0.8);
   Audio_.heal();
+  voxMy(voxMine() ? 'up' : 'pup', VOX_PRI.coop, 'queued');
 }
 
 /* Clearing a wave is what stands people back up — the only thing that does.
@@ -109984,6 +110596,8 @@ function hackTake(e, typed) {
   Audio_.tone(880, 0.12, 'square', 0.07, 1500);
   if (boss) { Audio_.levelup(); shake(0.4); }
   suGain(boss);                            // SUPERUSER's root meter
+  if (boss) Vox.pilot('raiseBoss', VOX_PRI.coop, 'queued');   // her new hire, said out loud (voices)
+  else if (rnd() < 0.25) Vox.pilot('raise');
   return true;
 }
 
@@ -110483,6 +111097,7 @@ function stDoff(p) {
 function stTurn(d) {
   if (P.weapon !== 'body' || P.fsWolf || !P.stForms.length || P.hp <= 0) return;
   stWear(P.stAt + d);
+  if (rnd() < 0.5) Vox.pilot('shape');
 }
 
 /* Pins: its own rounds, thrown when a shape cannot fight as itself (n in a
@@ -113337,6 +113952,8 @@ const Intro = {
    where renderMenu draws them, so the menu comes up out of its last frame. */
 function introDraw(g, t, w, h) {
   IntroArt.draw(g, t, w, h, DPR, { spoilers: false });
+  // its two lines, said under the song: THE RECORD's, and the man in the seat's
+  for (const S of IntroArt.SUBS || []) if (t >= S[0] && t < S[1]) Vox.see('intro', S[2], S[3] === 'THE RECORD' ? 'keeper' : 'founder');
 }
 addEventListener('visibilitychange', () => Intro.hidden());
 
