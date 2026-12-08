@@ -173,6 +173,7 @@ const RUN_FLAGS = ['hardened', 'keeperDone', 'rootDone', 'altPath', 'clears', 'd
                    'opoCoax', 'opoMet', 'opoDone'];
 const RUN = {};
 let runFlagsNext = null;
+let infiniteNext = false;   // VOIDRUNNER INFINITE: the next run is one (PLAY sets it; runTake takes it)
 function runTake() {
   const src = runFlagsNext;
   if (src) {
@@ -183,6 +184,7 @@ function runTake() {
     RUN.chal = (src.chal || []).slice();
     const c = src.codex || {};
     RUN.codex = { e: new Set(c.e || []), u: new Set(c.u || []), m: new Set(c.m || []), b: new Set(c.b || []), z: new Set(c.z || []) };
+    RUN.infinite = !!src.infinite;      // VOIDRUNNER INFINITE: the host's choice
   } else {
     const p = Save.profile || {};
     for (const k of RUN_FLAGS) RUN[k] = p[k];
@@ -197,6 +199,8 @@ function runTake() {
     RUN.chal = (p.chal || []).slice();
     RUN.codex = { e: new Set(Codex.e), u: new Set(Codex.u), m: new Set(Codex.m), b: new Set(Codex.b), z: new Set(Codex.z) };
   }
+  if (!src) RUN.infinite = !!infiniteNext;   // VOIDRUNNER INFINITE: chosen on the menu, used up by this run
+  infiniteNext = false;
   runFlagsNext = null;
 }
 /* A freeplay run keeps what it earns to itself: the run sees it, so THE
@@ -2647,7 +2651,8 @@ function newPlayer() {
     assemblyN: 0, nullT: 0, shellT: 0, shellUp: false,
     brakeT: 0, brakeUsed: 0, dashHits: 0, waveClock: 0,
     rootCmd: 0, rootCmdT: 0, key: 0,
-    salvageUsed: false, lastTarget: null
+    salvageUsed: false, lastTarget: null,
+    svc: {}                      // VOIDRUNNER 2.0: the shop's boosts bought this run (svcN)
   };
   if (p.outside) outsideCall(C.id, 'init', p);   // and its own state, on p.ox
   return p;
@@ -5286,16 +5291,24 @@ const waveLocal = w => ((w - 1) % LOOP_WAVES) + 1;
 // first loop untouched; every loop after it multiplies hard
 const loopHpMul = loop => 1 + loop * 150;
 
-const hpCurve     = w => (Math.pow(1.10, waveLocal(w) - 1) + (waveLocal(w) - 1) * 0.42)
-                       * loopHpMul(waveLoop(w));
+/* VOIDRUNNER 2.0: the first 25 waves keep the curve they had; past them
+   (THE FRACTURE, INFINITE) it climbs V2.ramp a wave from where wave 25 left
+   it, instead of jumping ×151 at wave 26 and then barely moving. The cliff
+   was the wall most runs hit, and the flat after it was what let a build that
+   kept compounding run for forty hours. */
+const hpBase      = w => Math.pow(1.10, Math.min(w, LOOP_WAVES) - 1) + (Math.min(w, LOOP_WAVES) - 1) * 0.42;
+const hpCurve     = w => hpBase(w) * (w > LOOP_WAVES ? Math.pow(V2.ramp, w - LOOP_WAVES) : 1);
 /* Clamped at wave 1. At wave 0 waveLoop() reports -1 and loopHpMul() returns
    a large negative, so any boss spawned before the first wave was born with
    negative health and was dead on arrival. Nothing hit it while bosses only
    ever appeared on wave 5 and up, but the ones that are summoned rather than
    scheduled — THE SHOPKEEPER out of a shop, ROOT under the fracture — can
    both land on wave 0. */
-const bossHpCurve = w => (0.5 + Math.pow(1.125, waveLocal(Math.max(1, w)) - 1) * 0.36)
-                       * loopHpMul(waveLoop(Math.max(1, w)));
+const bossHpCurve = w => { w = Math.max(1, w);
+  return (0.5 + Math.pow(1.125, Math.min(w, LOOP_WAVES) - 1) * 0.36) * (w > LOOP_WAVES ? Math.pow(V2.bossRamp, w - LOOP_WAVES) : 1); };
+/* and what a body hits for: 5% a wave through the first 25 (as it was), then
+   V2.dmgRamp a wave, so the deep and the endless threaten a finished build */
+const dmgCurve    = w => w <= LOOP_WAVES ? 1 + (Math.max(1, w) - 1) * 0.05 : 2.2 * Math.pow(V2.dmgRamp, w - LOOP_WAVES);
 
 /* Boss armour: flat damage reduction, subtracted from every hit that lands.
    HP alone stops mattering once a build is close to maxed — by THE VAULT most
@@ -5409,7 +5422,7 @@ const STAGES = [
   { name: 'THE VAULT', tag: 'sector 04',
     bg: '#07050d', grid: '#161029', grid2: '#241a42', wall: '#4c1d95',
     glow: 'rgba(167,139,250,0.16)', accent: '#a78bfa', hazard: 'laser',
-    pool: [['sentinel', 60], ['turret', 55], ['phaser', 50], ['artillery', 36], ['grunt', 34]],
+    pool: [['sentinel', 62], ['turret', 34], ['phaser', 46], ['artillery', 28], ['grunt', 46]],   // 2.0: fewer turrets (it was a wall of rings)
     boss: 'archivist' },
 
   { name: 'THE VOID', tag: 'sector 05',
@@ -5469,6 +5482,124 @@ function altPool() {
   return RUN.deepFracture ? ALT_STAGES : ALT_STAGES.filter(s => !s.deep);
 }
 
+/* ============================ VOIDRUNNER 2.0 ===============================
+   The run has an end (the user, 8 Dec 2026: "at first, end at wave 25, after
+   2 25s the fracture unlocks, and the end is now either beat wave 25 and touch
+   the exit portal or go to fracture; when deep fracture unlocks and the player
+   beats root there's a separate ending ... after defeating any final boss you
+   can choose VOIDRUNNER INFINITE in the menu").
+
+     THE RUN       sectors 1-5 in order; NULL at wave 25, then the end room:
+                   THE WAY OUT (the run is won), and once THE FRACTURE is open
+                   (two clears) its gate beside it.
+     THE FRACTURE  a sector at a time, each ending in a room: out (won, with
+                   what the fracture paid) or deeper. Without the deep floor
+                   THE MIRROR is as far as it goes; with it THE LEAK, THE
+                   RECURSION and THE HALT, and ROOT at the bottom: beaten, the
+                   room is handed back and its way out is an ending of its own.
+     INFINITE      opened by any final boss (ONE POINT OH, THE AMALGAM, ROOT, THE
+                   FOUNDER): the game as it always ran, loops and gates, on the
+                   2.0 curve, until the curve wins.
+   Score is depth and speed: a wave and a boss pay by how deep they are, a boss
+   more for beating its par, an untouched wave more again, and a run won pays
+   for being won and for how fast. A kill pays a little and never more for being
+   late. Rush, challenges, events and freeplay keep their own scoring.
+   ========================================================================= */
+const V2 = {
+  ramp: 1.13, bossRamp: 1.11, dmgRamp: 1.06,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve)
+  waveClear: 600,          // a wave cleared, × how deep
+  noHit: 0.5,              // and half again if nothing touched you
+  bossDown: 6000,          // a boss down, × how deep
+  bossPar: 75, bossFast: 0.5,   // seconds; up to half again for beating it
+  killPer: 4,              // a kill: its xp × this, flat
+  win: { clear: 60000, fracture: 60000, root: 250000 },
+  winPerDeep: 25000,       // and each fracture sector cleared on top
+  winPar: { clear: 30 * 60, fracture: 45 * 60, root: 60 * 60 }, winFast: 0.6,
+  flushMax: 3, plateMax: 3, injectMax: 4    // the shop's boosts, a run (SHOP_SVC)
+};
+/* A screen already this full of enemy fire: ordinary shooters hold theirs
+   until it thins (bosses never do). Bullet hell is a boss's to deal, not
+   a sum of every turret in the room. */
+const EB_SOFT = 150;
+const ebFull = () => ebullets.length > EB_SOFT;
+const EXIT_COL = '#f8fafc';
+const EXIT_DEF = { name: 'THE WAY OUT', accent: EXIT_COL, exit: true };
+let runWon = '';          // '', or how this run was won: 'clear', 'fracture', 'root'
+let bossBornAt = 0;       // when the boss on the floor arrived (its par)
+let waveHit = false;      // whether anything has landed on you this wave
+let rootThisRun = false;  // ROOT went down in this run: its way out is its ending
+let endRoomDue = false;   // the end room waits for THE INTRUSION to finish typing
+/* A deep sector keeps sending while its nodes stand: that was the farm (forty
+   hours in THE LEAK). It pays for DEEP_PAY kills, about a sector's worth, and
+   then nothing at all, experience or score, until the nodes are down. */
+const DEEP_PAY = 240;
+let deepKills = 0;
+const deepPaid = () => deepKills > DEEP_PAY;
+function deepKill() {
+  deepKills++;
+  if (deepKills === DEEP_PAY + 1) banner('THE ROOM HAS STOPPED PAYING   ·   BREAK THE NODES', '#84cc16', 4.2);
+}
+// the runs that end: a standard run and a daily. Everything else plays as it always did
+const runEnds = () => !RUN.infinite && !freeRun && !PVP && !rushOn() && !snowOn() && !hlAreaOn() && (!Chal.on || !!Chal.on.daily);
+// scored by 2.0's rules: the runs that end, and INFINITE
+const v2Scored = () => runEnds() || (!!RUN.infinite && !freeRun && !Chal.on);
+// how deep: sectors 1-5, the fracture's 6-10, INFINITE past that
+const depthNow = () => Math.max(1, Math.floor((Math.max(1, wave) - 1) / 5) + 1);
+
+// the gates a room between sectors offers
+function gatesFor() {
+  if (!runEnds()) return ['normal', 'alt'];
+  if (!stage.alt) {
+    if (stageIdx < STAGES.length - 1) return ['normal'];
+    return RUN.altPath ? ['exit', 'alt'] : ['exit'];
+  }
+  if (rootThisRun) return ['exit'];
+  return altIdx + 1 < altPool().length ? ['exit', 'alt'] : ['exit'];
+}
+// what winning this run is worth: its kind, how deep it went, and how fast
+function victoryBonus(kind) {
+  const base = (V2.win[kind] || V2.win.clear) + (kind === 'clear' ? 0 : Math.max(0, depthNow() - 5) * V2.winPerDeep);
+  const par = V2.winPar[kind] || V2.winPar.clear;
+  return Math.round(base * (1 + clamp((par - elapsed) / par, 0, V2.winFast)) * hardScore());
+}
+// the run is won: banked as a run (the standard record, or the daily's), with a victory on it
+function runVictory(kind) {
+  if (state === 'dead' || runWon) return;
+  runWon = kind;
+  const bonus = victoryBonus(kind);
+  score += bonus;
+  runVictoryBonus = bonus;
+  gameOver(false);
+}
+let runVictoryBonus = 0;
+const VICTORY_SAY = {
+  clear:    { t: 'RUN COMPLETE',       s: 'THE VOID IS CLEARED',   col: '#fde68a', glow: '#fbbf24' },
+  fracture: { t: 'OUT OF THE FRACTURE', s: 'YOU KNEW WHEN TO LEAVE', col: '#e2e8f0', glow: '#a78bfa' },
+  root:     { t: 'THE ROOM IS YOURS',  s: 'ROOT IS BEATEN',         col: '#f5d0fe', glow: '#f0abfc' }
+};
+// a run won goes out bright, not in pieces
+function victoryFx() {
+  for (let i = 0; i < 4; i++) ringFx(P.x, P.y, 20 + i * 10, 520 + i * 260, i % 2 ? '#fde68a' : EXIT_COL, 1.2, 6);
+  burst(P.x, P.y, 120, '#fde68a', 520, 4.4, 1.3);
+  drawFlashT = 0.4; shake(0.8);
+  Audio_.levelup(); Audio_.boss();
+}
+
+/* VOIDRUNNER INFINITE is opened by any final boss: ONE POINT OH, THE AMALGAM,
+   ROOT or THE FOUNDER (his tribunal). Read off the save, so a finale beaten
+   before 2.0 opens it too. */
+const infiniteOpen = () => { const p = Save.profile || {}; return !!(p.opoDone || p.amalgamDone || p.rootDone || p.tribunalDone); };
+// the menu is on INFINITE: PLAY starts one (the choice is kept on the save, and gives way to an event)
+const infMode = () => infiniteOpen() && !!(Save.profile && Save.profile.infMode) && !fsEventMode();
+function infSet(on) {
+  if (!Save.profile) return;
+  if (on && !infiniteOpen()) return;
+  Save.profile.infMode = !!on; Save.writeLocal();
+  if (on && fsEventMode()) fsSetMode('game');
+  try { NM.sig = ''; } catch (e) {}
+  Audio_.select();
+}
+
 let stage = STAGES[0], stageIdx = 0, loopNum = 0;
 
 /* BOSSES is declared in progression order and is the only list that holds
@@ -5499,7 +5630,7 @@ function spawnEnemy(type, x, y, opts = {}) {
     r: (bd ? bd.r : t.r) * (opts.rs || 1) * (elite ? 1.28 : 1),
     maxHp: t.hp * hpScale * (opts.hs || 1) * (elite ? 2.6 : 1) * chalEHp() * hardHp(),
     spd: (bd ? bd.spd : t.spd) * (elite ? 0.92 : 1) * (opts.ss || 1) * chalESpd() * hardSpd(),
-    dmg: t.dmg * (1 + (w - 1) * 0.05) * (elite ? 1.4 : 1) * chalEDmg() * hardDmg(),
+    dmg: t.dmg * dmgCurve(w) * (elite ? 1.4 : 1) * chalEDmg() * hardDmg(),
     /* The one seam a skin needs. Appearance was always copied from a
        table onto the entity and read back off it by the renderer, so a
        skin is a second table consulted on the way past. Bosses take
@@ -6909,7 +7040,9 @@ function killBody(e, ang) {
      and measured against the rush a slow fight with THE NULL was worth some
      25,000 in adds alone — enough to buy a rung by stalling at boss five rather
      than going deeper. Depth and speed are what the ladder is for. */
-  if (!rushOn() || e.type === 'boss')
+  if (stage.deep && e.type !== 'boss') deepKill();   // VOIDRUNNER 2.0: what a deep sector has paid
+  if (v2Scored()) { if (e.type !== 'boss' && !(stage.deep && deepPaid())) score += Math.round((e.xp || 1) * V2.killPer * hardScore()); }   // VOIDRUNNER 2.0: a kill pays a little, flat
+  else if (!rushOn() || e.type === 'boss')
     score += Math.round(e.score * (1 + wave * 0.05) * hardScore());
   if (btlKillTap(e)) {
     // KHEPRI: burnt out in blue cinders, or a boss to ash, its own way
@@ -6936,10 +7069,11 @@ function killBody(e, ang) {
   Audio_.kill();
   shakeAt(e.x, e.y, e.type === 'boss' ? 1 : 0.05 + e.r * 0.003);
 
-  // xp
+  // xp (VOIDRUNNER 2.0: a deep sector held open past what it pays drops nothing: break the nodes)
   const n = clamp(Math.round(e.xp), 1, 14);
   const v = e.xp / n;
-  for (let i = 0; i < n; i++) {
+  if (stage.deep && e.type !== 'boss' && deepPaid()) { /* the room has stopped paying */ }
+  else for (let i = 0; i < n; i++) {
     const a = simRnd(TAU), s = simRnd(150, 40);
     gems.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
       v, r: 4 + Math.min(3, v), life: 26 });
@@ -7110,6 +7244,7 @@ function hurtPlayer(dmg, opts) {
   if (freeGod) return;
   if (opts && opts.pure) {
     P.hp -= Math.max(0.5, dmg);
+    waveHit = true;                      // VOIDRUNNER 2.0: this wave is no longer untouched
     P.hitBy = '';                        // the floor, or the pilot's own build: nobody to name
     P.hurtFlash = Math.max(P.hurtFlash, 0.5);
     if (P.hp <= 0) { if (P.roninVow) vowUndead(); else reviveOrDie(); }   // RONIN's V: the dead do not die twice
@@ -7689,6 +7824,7 @@ function pickEnemyType() {
    before that — so this no longer derives anything from the wave number. */
 function enterStage(def) {
   stage = def;
+  deepKills = 0;                        // VOIDRUNNER 2.0: a new sector pays afresh
   tale('stage', def);
   if (FXO.mat) matTile(def);            // build the material before the first frame
   COL.bg = stage.bg; COL.grid = stage.grid; COL.wall = stage.wall;
@@ -7766,11 +7902,12 @@ function startWave() {
     banner(bd.name + '   INBOUND', bd.col);
     Audio_.boss();
     spawnRing('boss');
+    bossBornAt = elapsed;                // VOIDRUNNER 2.0: its par runs from here
     spawnBudget = Math.round((5 + Math.floor(wave * 0.7)) * chalBudget() * hardBudget());
     upWave(true);                        // a sector's light goes out as its boss comes (THE WAY UP)
   } else {
-    banner(fresh ? stage.name : 'WAVE ' + wave,
-           fresh ? stage.accent : COL.player);
+    banner(fresh ? (wave === 1 && RUN.infinite ? '∞  INFINITE  ·  ' + stage.name : stage.name) : 'WAVE ' + wave,
+           fresh ? (wave === 1 && RUN.infinite ? '#c4b5fd' : stage.accent) : COL.player);
     Audio_.wave();
     spawnBudget = Math.round((7 + wave * 3.1 + Math.pow(wave, 1.55) * 0.5)
                              * chalBudget() * hardBudget());
@@ -7778,6 +7915,7 @@ function startWave() {
   }
   spawnT = 0;
   waveTimer = 0;
+  waveHit = false;                       // VOIDRUNNER 2.0: an untouched wave pays more
   longWaveStart(bossAlive);              // LONG RUNS: its pace, and its specialists
 }
 
@@ -7816,7 +7954,9 @@ function updateWaves(dt) {
     onRewardWave();
     pilotsEach(() => zWave(shopPending));   // THE PLANETARIUM: the climb, interest, the tide's shields
     if (P.deadman) P.brakeUsed = 0;       // the brake is once a wave (twice at II)
-    const bonus = Math.round(50 * wave * hardScore());
+    // VOIDRUNNER 2.0: a wave pays by how deep it is, and half again untouched
+    const bonus = v2Scored() ? Math.round(V2.waveClear * depthNow() * (waveHit ? 1 : 1 + V2.noHit) * hardScore())
+                             : Math.round(50 * wave * hardScore());
     const cr = Math.round((12 + wave * 2.4) * P.credMul * hardCred());
     score += bonus; credits += cr;
     // THE FRACTURE runs hot enough to be worth a hazard bonus: every wave
@@ -7869,6 +8009,7 @@ function onBossDefeat(e) {
   if (e && e.boss === 'root') {
     root = null;
     bossAlive = false;
+    rootThisRun = true;                  // VOIDRUNNER 2.0: this run's way out is ROOT's ending
     if (!RUN.rootDone) {
       runSet('rootDone', true);
       Save.writeLocal(); Save.flush();
@@ -7964,7 +8105,14 @@ function onBossDefeat(e) {
 
   const cr = Math.round((70 + wave * 6) * (wasVirus ? 2.2 : 1) * P.credMul * hardCred());
   credits += cr;
-  score += Math.round(500 * (stageAbs + 1) * (wasVirus ? 3 : 1) * hardScore());
+  if (v2Scored()) {   // VOIDRUNNER 2.0: by how deep, and more for beating its par
+    const fast = clamp((V2.bossPar - (elapsed - bossBornAt)) / V2.bossPar, 0, V2.bossFast);
+    score += Math.round(V2.bossDown * depthNow() * (1 + fast) * (wasVirus ? 3 : 1) * hardScore());
+  } else score += Math.round(500 * (stageAbs + 1) * (wasVirus ? 3 : 1) * hardScore());
+  /* NULL down, in a run that ends: that is a clear (two open THE FRACTURE). It
+     used to be counted on the way into the second loop, which a run that ends
+     at wave 25 never takes. */
+  if (runEnds() && !stage.alt && stageIdx === STAGES.length - 1 && e && e.boss === stage.boss) noteClear();
   for (let i = 0; i < 5; i++)
     setTimeout(() => { if (state === 'play') shake(0.5); }, i * 90);
 }
@@ -8000,8 +8148,8 @@ const SHOP_SVC = [
       run: () => { const a = Math.round(P.maxHp * 0.6); P.hp = Math.min(P.maxHp, P.hp + a);
                    floatText(P.x, P.y - 30, '+' + a + ' HP', COL.hp, 17); Audio_.heal(); } },
     { name: 'Hull Plating',   desc: '+30 max HP, fully repaired', rar: 'rare',   cost: 88,
-      ok: () => !(Chal.on && (Chal.on.m.oneShot || Chal.on.m.noHeal)),
-      run: () => { P.maxHp += 30; P.hp = P.maxHp; Audio_.heal(); } },
+      ok: () => !(Chal.on && (Chal.on.m.oneShot || Chal.on.m.noHeal)) && svcN('plate') < V2.plateMax,
+      run: () => { P.maxHp += 30; P.hp = P.maxHp; svcAdd('plate'); Audio_.heal(); } },
     { name: 'Phase Cell',     desc: '+1 dash charge',             rar: 'epic',   cost: 132,
       ok: () => P.dashMax < 4,
       run: () => { P.dashMax++; P.dashCh = P.dashMax; } },
@@ -8009,12 +8157,18 @@ const SHOP_SVC = [
       ok: () => P.shieldMax < 4 && !(Chal.on && Chal.on.m.oneShot),
       run: () => { P.shieldMax++; P.shield++; } },
     { name: 'Data Injection', desc: 'Gain a level immediately',   rar: 'legend', cost: 145,
-      ok: () => !chalNoLevel(),
-      run: () => { P.xp += P.xpNext; } },
+      ok: () => !chalNoLevel() && svcN('inject') < V2.injectMax,
+      run: () => { P.xp += P.xpNext; svcAdd('inject'); } },
+    /* No longer without end (VOIDRUNNER 2.0): three a run. Always in stock and
+       never capped, it was what let a long enough run compound past anything
+       the room could send. */
     { name: 'Coolant Flush',  desc: '+12% fire rate permanently', rar: 'rare',   cost: 76,
-      ok: () => true,
-      run: () => { P.fireRate *= 1.12; } }
+      ok: () => svcN('flush') < V2.flushMax,
+      run: () => { P.fireRate *= 1.12; svcAdd('flush'); } }
 ];
+// how many of a shop's boosts this pilot has bought this run
+const svcN = k => (P.svc && P.svc[k]) || 0;
+const svcAdd = k => { if (!P.svc) P.svc = {}; P.svc[k] = svcN(k) + 1; };
 function shopServices() {
   return SHOP_SVC.filter(s => s.ok())
     .map(s => ({ kind: 'svc', svc: s, name: s.name, desc: s.desc, rar: s.rar, cost: s.cost }));
@@ -8897,6 +9051,7 @@ function intrusionTick(dt) {
   if (q.t > 4.6) {
     intrusion = null;
     banner('THE FRACTURE OPENS', '#e2e8f0', 3.6);
+    if (endRoomDue) { endRoomDue = false; afterReward(); }   // VOIDRUNNER 2.0: and its gate is in the room
   }
 }
 
@@ -33699,11 +33854,23 @@ function afterReward() {
   if (rushOn()) { betweenWaves = RUSH_BREATH; return; }
   if (snowOn()) { betweenWaves = 2.4; return; }   // and THE TWELVE DAYS': the next day
   if (upAfter()) return;                 // THE WAY UP: the light to the next room (and after the last, the rotation's way on)
-  if (RUN.altPath) openPortalRoom();
+  /* VOIDRUNNER 2.0: a run that ends gets the room its place in the run asks
+     for (gatesFor); between the first sectors with THE FRACTURE still shut
+     there is nothing to choose, and the next wave just comes. THE INTRUSION
+     (the second clear) types first, and the room opens after it. */
+  if (runEnds()) {
+    if (intrusion) { endRoomDue = true; return; }
+    const g = gatesFor();
+    if (g.length === 1 && g[0] === 'normal' && !RUN.altPath) { betweenWaves = 2.0; return; }
+    openPortalRoom(g);
+    return;
+  }
+  if (RUN.altPath) openPortalRoom(['normal', 'alt']);
   else betweenWaves = 2.0;
 }
 
-function openPortalRoom() {
+function openPortalRoom(kinds) {
+  kinds = kinds || ['normal', 'alt'];
   awaitingPortal = true;
   portals.length = 0;
   hackKeepArmy(false); ebullets.length = 0;   // THE HACKER's army waits with you
@@ -33724,8 +33891,8 @@ function openPortalRoom() {
     x: ox + Math.cos(ang) * R,
     y: oy + Math.sin(ang) * R
   });
-  place(a, 'normal', nDef);
-  place(a + Math.PI, 'alt', aDef);
+  // VOIDRUNNER 2.0: one gate, two or three, evenly round the spot (THE WAY OUT first)
+  kinds.forEach((k, i) => place(a + i * TAU / kinds.length, k, k === 'exit' ? EXIT_DEF : k === 'alt' ? aDef : nDef));
 
   /* A gate buried in an embedded shard cannot be entered at all: the shard
      holds you r+P.r away while the gate only opens within p.r+P.r, and that
@@ -33755,7 +33922,8 @@ function openPortalRoom() {
     ringFx(libraryPortal.x, libraryPortal.y, 10, 300, '#fcd34d', 0.9, 5);
     Audio_.tone(300, 0.9, 'sine', 0.1, 900);
   } else {
-    banner('CHOOSE A GATE', '#e2e8f0', 3.0);
+    banner(kinds.length === 1 ? (kinds[0] === 'exit' ? (rootThisRun ? 'THE WAY OUT IS OPEN' : 'THE WAY OUT') : 'ONWARD')
+           : kinds.includes('exit') ? (stage.alt ? 'OUT, OR DEEPER' : 'OUT, OR INTO THE FRACTURE') : 'CHOOSE A GATE', '#e2e8f0', 3.0);
   }
   Audio_.tone(180, 1.1, 'sine', 0.12, 520);
   opoPortalRoom(ox, oy, R, a);           // ONE POINT OH: the moment the game makes you choose, he speaks
@@ -33810,6 +33978,7 @@ function takePortal(p) {
   awaitingPortal = false;
   libraryPortal = null;            // the door belonged to the room you just left
   opoDoor = null;                  // and so did his
+  if (p.kind === 'exit') { runVictory(rootThisRun ? 'root' : stage.alt ? 'fracture' : 'clear'); return; }   // VOIDRUNNER 2.0: the run is won
   if (p.kind === 'alt') advanceAlt(); else advanceNormal();
   // step through: recentre in the new arena so you arrive somewhere safe
   P.x = WORLD.w / 2; P.y = WORLD.h / 2; P.vx = P.vy = 0;
@@ -43355,6 +43524,7 @@ function resetGame() {
   diaryBeams = []; diaryMirrors = [];
   gwaves = []; malFx = [];
   awaitingPortal = false; normalIdx = 0; altIdx = -1;
+  runWon = ''; runVictoryBonus = 0; bossBornAt = 0; waveHit = false; rootThisRun = false; endRoomDue = false;   // VOIDRUNNER 2.0
   /* ROOT's delete runs on a clock of its own, and pausing out of it froze the
      clock rather than stopping it: the next run picked it up where it left off
      and played the finale over whatever that run was, key and portal and all,
@@ -43516,10 +43686,12 @@ function gameOverRun(quiet) {
                   sector: stage.name, loop: loopNum, isRecord: false,
                   chal: Chal.on, chalWon: false, reward: null,
                   daily: true, dailyRanked: ranked };
+    if (runWon) { lastStats.victory = runWon; lastStats.victoryBonus = runVictoryBonus; }   // VOIDRUNNER 2.0: a daily ends at its way out too
     Daily.finish(ranked);
     Weekly.file('daily', lastStats);      // THE WEEKLY QUESTS, ranked or practice
     Codex.flush();
-    if (!quiet) {
+    if (!quiet && runWon) victoryFx();
+    else if (!quiet) {
       explode(P.x, P.y, 180, 0, COL.player);
       burst(P.x, P.y, 90, COL.player, 460, 4, 1.1);
       shake(1); Audio_.over();
@@ -43558,6 +43730,8 @@ function gameOverRun(quiet) {
   lastStats = { score, wave, kills: mine.kills, level: mine.level, time: elapsed,
                 sector: stage.name, loop: loopNum, pilot: mine.charId,
                 isRecord: score > Save.profile.best };
+  if (runWon) { lastStats.victory = runWon; lastStats.victoryBonus = runVictoryBonus; }   // VOIDRUNNER 2.0
+  if (RUN.infinite) lastStats.infinite = true;
   const wasHard = Save.profile.hardened;
   Save.recordRun(Object.assign({ build }, lastStats));
   // the run that tips the window over is the one that gets told
@@ -43569,6 +43743,7 @@ function gameOverRun(quiet) {
   Weekly.file('run', lastStats);         // THE WEEKLY QUESTS: solo or co-op, this machine's own record, boards open or not
   Codex.flush();                         // bank whatever this run introduced
   if (quiet) return;                     // quitting records, but does not detonate
+  if (runWon) { victoryFx(); return; }   // VOIDRUNNER 2.0: a run won goes out bright
   explode(P.x, P.y, 180, 0, COL.player);
   burst(P.x, P.y, 90, COL.player, 460, 4, 1.1);
   shake(1); Audio_.over();
@@ -44171,7 +44346,7 @@ function handleClick() {
    gets easier or harder without touching a single item. */
 function bladeLevel() {
   P.maxHp += 7; P.hp = Math.min(P.maxHp, P.hp + 7);
-  P.dmg *= 1.055;
+  P.dmg *= P.level <= 60 ? 1.055 : 1.008;   // VOIDRUNNER 2.0: tapers past 60 (it compounded without end)
   if (P.level % 2 === 0) P.speed *= 1.012;
   if (P.level % 4 === 0) P.crit += 0.01;
   floatText(P.x, P.y - 48, 'LEVEL ' + P.level, COL.player, 17);
@@ -45453,9 +45628,11 @@ function updateEnemies(dt) {
         e.ang += dt * 1.1;
         steer(e, ux * sp, uy * sp, 1.1, dt);
         e.cd -= dt;
-        if (e.cd <= 0 && d < 780) {
-          e.cd = Math.max(0.9, 2.3 - wave * 0.05);
-          const n = 8 + Math.min(6, (wave / 3) | 0);
+        if (e.cd <= 0 && d < 780 && !ebFull()) {
+          /* VOIDRUNNER 2.0: fewer, slower rings (THE VAULT stacked them into a
+             wall: 13 shots every 1.4 s from every turret on the floor) */
+          e.cd = Math.max(1.6, 2.6 - wave * 0.03);
+          const n = 6 + Math.min(4, (wave / 5) | 0);
           for (let k = 0; k < n; k++) eshoot(e, e.ang + k * TAU / n, 190, e.dmg);
           ringFx(e.x, e.y, e.r, e.r + 26, e.col, 0.3, 2);
         }
@@ -45503,7 +45680,7 @@ function updateEnemies(dt) {
           ringFx(e.x, e.y, 4, e.r + 34, e.col, 0.35, 3);
           tale('blink', e);
           const base = Math.atan2(TG.y - e.y, TG.x - e.x);
-          for (let k = -1; k <= 1; k++) eshoot(e, base + k * 0.23, 300, e.dmg, 6);
+          if (!ebFull()) for (let k = -1; k <= 1; k++) eshoot(e, base + k * 0.23, 300, e.dmg, 6);
           Audio_.tone(680, 0.12, 'sine', 0.08, 190);
         }
         break;
@@ -75818,11 +75995,49 @@ function drawHazards() {
   }
 }
 
+/* THE WAY OUT (VOIDRUNNER 2.0): whole, still and bright where the others spin,
+   a ring of light standing up off the floor, and what taking it means written
+   over it. */
+function drawExitGate(p, armed) {
+  const t = p.t, R = p.r, gold = rootThisRun ? '#f0abfc' : '#fde68a';
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(p.x, p.y, R * 3.2, gold, armed ? 0.4 : 0.15);
+  drawGlow(p.x, p.y, R * 1.6, EXIT_COL, armed ? 0.55 : 0.2);
+  // rays, slowly turning
+  for (let k = 0; k < 12; k++) {
+    const a = t * 0.25 + k * TAU / 12, L = R * (1.7 + 0.25 * Math.sin(t * 2 + k));
+    ctx.strokeStyle = rgba(k % 2 ? gold : EXIT_COL, armed ? 0.22 : 0.08); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * R * 1.05, p.y + Math.sin(a) * R * 1.05);
+    ctx.lineTo(p.x + Math.cos(a) * L, p.y + Math.sin(a) * L); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = armed ? 1 : 0.45;
+  for (let k = 0; k < 3; k++) {
+    ctx.strokeStyle = rgba(k === 1 ? gold : EXIT_COL, 0.9 - k * 0.22); ctx.lineWidth = 3 - k * 0.7;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R * (1 - k * 0.16) * (1 + 0.03 * Math.sin(t * 3 + k)), 0, TAU); ctx.stroke();
+  }
+  const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R * 0.8);
+  g.addColorStop(0, rgba(EXIT_COL, 0.85)); g.addColorStop(0.5, rgba(gold, 0.3)); g.addColorStop(1, rgba(gold, 0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, R * 0.8, 0, TAU); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = gold;
+  ctx.fillText(rootThisRun ? 'ROOT\u2019S ENDING' : stage.alt ? 'TAKE WHAT YOU HAVE' : 'END THE RUN, WON', p.x, p.y - R - 30);
+  ctx.font = "800 15px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = EXIT_COL;
+  ctx.fillText(p.def.name, p.x, p.y - R - 14);
+  ctx.restore();
+}
 function drawPortals() {
   for (const p of portals) {
     const col = p.def.accent;
     const alt = p.kind === 'alt';
     const armed = p.arm <= 0;
+    if (p.kind === 'exit') { drawExitGate(p, armed); continue; }   // VOIDRUNNER 2.0
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     drawGlow(p.x, p.y, p.r * 2.4, col, armed ? 0.5 : 0.22);
@@ -82043,13 +82258,30 @@ function drawDead() {
     ctx.restore();
   });
 
-  row(62, y => {
-    const t = cw ? 'CHALLENGE CLEARED' : 'SIGNAL LOST';
+  const won = s.victory && VICTORY_SAY[s.victory];   // VOIDRUNNER 2.0: a run won
+  if (s.infinite && !won) row(20, y => {
     ctx.save();
-    ctx.shadowColor = cw ? '#fbbf24' : '#ef4444'; ctx.shadowBlur = 30;
+    ctx.letterSpacing = '0.3em';
+    ctx.font = "700 11px Barlow, 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = '#c4b5fd';
+    ctx.fillText('∞   VOIDRUNNER INFINITE   ·   ' + (s.wave || 0) + ' WAVES', CENTER, y + 10);
+    ctx.restore();
+  });
+  if (won) row(20, y => {
+    ctx.save();
+    ctx.letterSpacing = '0.3em';
+    ctx.font = "700 11px Barlow, 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = won.glow;
+    ctx.fillText((s.infinite ? 'INFINITE   ·   ' : '') + won.s, CENTER, y + 10);
+    ctx.restore();
+  });
+  row(62, y => {
+    const t = won ? won.t : cw ? 'CHALLENGE CLEARED' : 'SIGNAL LOST';
+    ctx.save();
+    ctx.shadowColor = won ? won.glow : cw ? '#fbbf24' : '#ef4444'; ctx.shadowBlur = won ? 40 + Math.sin(uiTime * 3) * 10 : 30;
     ctx.letterSpacing = '0.05em';
     fitFont(t, wide, '700', 54, "'Chakra Petch', Barlow, system-ui, sans-serif", 24);
-    ctx.fillStyle = cw ? '#fde68a' : '#f87171';
+    ctx.fillStyle = won ? won.col : cw ? '#fde68a' : '#f87171';
     ctx.fillText(t, CENTER, y + 33);
     ctx.restore();
   });
@@ -82064,14 +82296,14 @@ function drawDead() {
     ctx.letterSpacing = '0.2em';
     ctx.font = "600 10px Barlow, 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = '#5b6b82';
-    ctx.fillText('FINAL SCORE', CENTER, y + 62);
+    ctx.fillText(s.victoryBonus ? 'FINAL SCORE   ·   +' + s.victoryBonus.toLocaleString() + ' FOR THE WIN' : 'FINAL SCORE', CENTER, y + 62);
     ctx.restore();
   });
 
   if (s.sector) row(24, y => {
     ctx.save();
     ctx.letterSpacing = '0.1em';
-    const t = 'REACHED   ' + s.sector + (s.loop ? '   ×' + (s.loop + 1) : '');
+    const t = (s.victory ? 'CLEARED   ' : 'REACHED   ') + s.sector + (s.loop && !s.victory ? '   ×' + (s.loop + 1) : '');
     fitFont(t, wide, '600', 12, "'Chakra Petch', Barlow, system-ui, sans-serif", 8);
     ctx.fillStyle = '#94a3b8';
     ctx.fillText(t, CENTER, y + 12);
@@ -82080,7 +82312,7 @@ function drawDead() {
 
   // what put you down: the codex's name for the last thing that landed (AFTER THE RUN)
   const recap = deadRecap(s);
-  if (recap.by && !cw) row(22, y => {
+  if (recap.by && !cw && !s.victory) row(22, y => {
     ctx.save();
     ctx.letterSpacing = '0.14em';
     const t = 'DOWNED BY   ' + recap.by;
@@ -88156,12 +88388,14 @@ function startRun() {
     return;
   }
   runAssistNext = w === 'on';
+  infiniteNext = infMode();              // VOIDRUNNER INFINITE, if the menu is on it
   resetGame(); state = 'play';
 }
 function tutChoose(on) {
   tutSet(on ? 'on' : 'off');
   Tut.card = false;
   runAssistNext = on;
+  infiniteNext = infMode();              // VOIDRUNNER INFINITE, if the menu is on it
   resetGame(); state = 'play';
   if (on) tourStart();                   // the first assisted run opens on its HUD, held (the tour)
   Audio_.select();
@@ -90521,6 +90755,10 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 #nm .tile{box-shadow:0 12px 34px rgba(0,0,0,.32)}
 /* PLAY's picture leans with the pointer, and dust drifts across it */
 #nm .pbg{will-change:transform;transition:none}
+#nm .seg.inf .infg{font-family:'Chakra Petch',Barlow,sans-serif;font-size:22px;line-height:1;color:#c4b5fd;text-shadow:0 0 12px #a78bfa;margin-right:2px}
+#nm .seg.inf.on{background:linear-gradient(90deg,rgba(124,58,237,.35),rgba(56,189,248,.18))}
+#nm .play.inf{background:linear-gradient(100deg,#7c3aed,#38bdf8);color:#f5f3ff;box-shadow:0 0 34px rgba(167,139,250,.45)}
+#nm .pbg canvas[data-r="infbg"]{animation:none}
 #nm .pbg .dust{position:absolute;left:0;top:0;width:100%;height:200%;background-image:var(--stars);background-size:640px 640px;opacity:.35;mix-blend-mode:screen;animation:nmStars 120s linear infinite;pointer-events:none}
 /* screens: in from the side you went toward, out the other way; anything that closes fades */
 #nm .scr.enter.fr > *,#nm .scr.enter.fr .grid > *{animation-name:nmInR}
@@ -90773,7 +91011,7 @@ const NM = {
     try { live = Live.what() ? 1 : 0; } catch (e) {}
     try { surv = Survey.up() ? 1 : 0; } catch (e) {}
     return [NM.tab, NM.sub, NM.store, NM.gear, NM.modes, NM.packInfo, NM.packSel, NM.op ? NM.op.stage : '',
-      fsToggleUp(), fsEventMode(), hlHatchUp(), Wallet.balance, Wallet.status, Account.me ? Account.me.name : '', Account.admin,
+      fsToggleUp(), fsEventMode(), hlHatchUp(), infMode(), infiniteOpen(), Wallet.balance, Wallet.status, Account.me ? Account.me.name : '', Account.admin,
       Save.profile.name, Save.profile.best, held, side, live, surv, !!QOL.install, Board.status, Board.top.length,
       Daily.day, NM.recent().length, Save.profile.outsiderIn ? 1 : 0, NM.compact, fsWolfShown(), CHARS.length,
       Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : '',
@@ -90915,6 +91153,50 @@ const NM = {
     if (NM.op && NM.op.stage === 'focus') NM.ripPaint();
   },
 
+  /* VOIDRUNNER INFINITE's picture: a tunnel of rings with no end to it, turning,
+     with the stars it is falling past streaking out of the middle and the
+     sign itself, breathing, where the tunnel goes. Drawn at a third of the
+     screen and scaled up (the canvas is 960 × 540), at most thirty times a
+     second. */
+  infBg(now) {
+    const c = NM.f.querySelector('canvas[data-r="infbg"]');
+    if (!c || now - (NM.infAt || 0) < 33) return;
+    NM.infAt = now;
+    const g = c.getContext('2d'), w = c.width, h = c.height, t = now / 1000;
+    const cx = w * 0.62, cy = h * 0.44, R = Math.hypot(w, h) * 0.7;
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#030208'; g.fillRect(0, 0, w, h);
+    let rg = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.6);
+    rg.addColorStop(0, 'rgba(124,58,237,0.45)'); rg.addColorStop(0.35, 'rgba(56,189,248,0.12)'); rg.addColorStop(1, 'rgba(3,2,8,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    // the rings, from far to near: hexagons, each turned a little more than the last
+    const N = 22;
+    for (let k = 0; k < N; k++) {
+      const u = ((k / N) + t * 0.07) % 1, r = Math.pow(u, 2.4) * R, a = (1 - u) * u * 3.2;
+      if (r < 4) continue;
+      const hue = 255 - u * 70 + Math.sin(t * 0.3) * 20;
+      g.strokeStyle = `hsla(${hue},90%,${60 + u * 15}%,${Math.min(0.85, a)})`; g.lineWidth = 0.6 + u * 3.2;
+      g.beginPath();
+      for (let i = 0; i <= 6; i++) { const q = t * 0.18 + k * 0.21 + i * Math.PI / 3; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(q) * r, cy + Math.sin(q) * r * 0.86); }
+      g.stroke();
+    }
+    // the stars, out of the middle
+    for (let i = 0; i < 140; i++) {
+      const sa = (i * 2.399963) % (Math.PI * 2), sp = 0.08 + ((i * 7919) % 97) / 97 * 0.18;
+      const u = ((i * 0.618034) % 1 + t * sp) % 1, r0 = Math.pow(u, 2.6) * R, r1 = r0 * (1.04 + u * 0.12);
+      g.strokeStyle = `rgba(${i % 5 ? '226,232,240' : '196,181,253'},${Math.min(0.9, u * 1.4)})`; g.lineWidth = 0.5 + u * 1.8;
+      g.beginPath(); g.moveTo(cx + Math.cos(sa) * r0, cy + Math.sin(sa) * r0); g.lineTo(cx + Math.cos(sa) * r1, cy + Math.sin(sa) * r1); g.stroke();
+    }
+    // the sign, where the tunnel goes
+    const A = 64 + Math.sin(t * 1.4) * 4, br = 0.55 + 0.25 * Math.sin(t * 1.4);
+    for (const [lw, al, col] of [[14, 0.12, '167,139,250'], [6, 0.35, '196,181,253'], [2, 0.9 * br + 0.1, '255,255,255']]) {
+      g.strokeStyle = `rgba(${col},${al})`; g.lineWidth = lw; g.beginPath();
+      for (let i = 0; i <= 80; i++) { const q = i / 80 * Math.PI * 2, d = 1 + Math.sin(q) * Math.sin(q);
+        g[i ? 'lineTo' : 'moveTo'](cx + A * Math.cos(q) / d, cy + A * Math.sin(q) * Math.cos(q) / d); }
+      g.stroke();
+    }
+  },
   // where a view sits, left to right (tabs, then a tab's own screens), for which way a new one comes in
   viewRank(v) {
     const [t, sb, st] = String(v).split('/'), T = ['play', 'hangar', 'career', 'store'].indexOf(t);
@@ -90928,7 +91210,7 @@ const NM = {
             : NM.tab === 'hangar' ? (NM.sub === 'packs' ? '#fb923c' : '#38bdf8')
             : NM.tab === 'career' ? '#a78bfa'
             : NM.store === 'market' ? '#c084fc' : '#f59e0b';
-    const col = fsEventMode() ? '#bae6fd' : c;
+    const col = fsEventMode() ? '#bae6fd' : NM.tab === 'play' && infMode() ? '#a78bfa' : c;
     if (NM.bdc !== col) { NM.bdc = col; NM.bd.style.setProperty('--bdc', col); }
   },
   slideTabBar() {
@@ -90962,7 +91244,8 @@ const NM = {
   footHTML() {
     const keys = NM.tab === 'play'
       ? (fsEventMode() ? [['SPACE', 'THE HAUL'], ['T', 'THE TWELVE DAYS'], ['P', 'CALENDAR'], ['Q', 'QUESTS'], ['E', 'NORMAL']]
-                       : [['SPACE', 'PLAY'], ['D', 'DAILY'], ['C', 'PILOT'], fsToggleUp() ? ['E', 'EVENT'] : ['B', 'BOSS RUSH'], ['S', 'SETTINGS']])
+                       : [['SPACE', infMode() ? 'INFINITE' : 'PLAY'], ['D', 'DAILY'], ['C', 'PILOT'], fsToggleUp() ? ['E', 'EVENT'] : ['B', 'BOSS RUSH']]
+                           .concat(infiniteOpen() ? [['I', infMode() ? 'NORMAL' : 'INFINITE']] : [['S', 'SETTINGS']]))
       : NM.tab === 'hangar' && NM.sub === 'packs' ? [['A / D', 'BROWSE'], ['ENTER', 'OPEN'], ['ESC', 'HANGAR']]
       : [['1–4', 'TABS'], ['ESC', 'BACK'], ['S', 'SETTINGS'], ['X', 'CODEX']];
     const note = NM.note && uiTime < NM.noteT ? `<span style="color:#67e8f9">${nmEsc(NM.note)}</span>` : '';
@@ -91016,6 +91299,9 @@ const NM = {
   /* --------------------------------------------------------------- PLAY */
   playBg() {
     const p = NM.pilots()[selectedChar] || NM.pilots()[0], ev = fsEventMode();
+    // VOIDRUNNER INFINITE has a picture of its own, drawn as it plays (NM.infBg)
+    if (infMode()) return `<div class="pbg" aria-hidden="true" data-r="pbg" data-k="pbg:inf" data-keep data-out="f" style="background:#030208">` +
+      `<canvas data-r="infbg" width="960" height="540"></canvas><i class="dust"></i><div class="sh1"></div><div class="sh2"></div></div>`;
     return `<div class="pbg" aria-hidden="true" data-r="pbg" data-k="pbg" data-keep data-out="f" style="background:radial-gradient(ellipse 60% 70% at 62% 42%, ${p.col}33, #05060a 70%)">` +
       `<img data-r="bgn" src="${nmEsc(NM.bgOf(p))}" alt="" style="opacity:${ev || !NM.bgOf(p) ? 0 : 1}">` +
       `<img data-r="bge" src="${nmImg('bg_event.webp')}" alt="" style="opacity:${ev ? 1 : 0}"><i class="dust"></i><div class="sh1"></div><div class="sh2"></div></div>`;
@@ -91024,13 +91310,17 @@ const NM = {
     const ev = fsEventMode(), up = fsToggleUp(), hl = hlHatchUp();
     const black = `<svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor"><ellipse cx="16" cy="16" rx="14" ry="5" transform="rotate(-20 16 16)" stroke-width="1.5" opacity="0.7"/><circle cx="16" cy="16" r="6.4" fill="#000" stroke-width="1.6"/><path d="M2.84 20.79 A14 5 -20 0 0 29.16 11.21" stroke-width="2.2"/></svg>`;
     const tree = `<svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M16 7 L22 14 H19 L24.5 21 H20.5 L26 28 H6 L11.5 21 H7.5 L13 14 H10 Z"/><path d="M14.5 28 V31 H17.5 V28"/><path d="M16 0.6 L16.73 2.59 L18.85 2.67 L17.19 3.99 L17.76 6.03 L16 4.85 L14.24 6.03 L14.81 3.99 L13.15 2.67 L15.27 2.59 Z" fill="#fde68a" stroke="none"/></svg>`;
-    let sw = `<div class="sw"><button class="ar" data-a="flip" tabindex="-1" aria-label="Previous mode"${up ? '' : ' disabled'}>‹</button>` +
-      `<button class="seg${ev ? '' : ' on'}" data-a="toNormal" tabindex="-1"><span>VOIDRUNNER</span>${black}</button>`;
+    const io = infiniteOpen(), inf = infMode(), cyc = up || io;
+    let sw = `<div class="sw"><button class="ar" data-a="flip" tabindex="-1" aria-label="Previous mode"${cyc ? '' : ' disabled'}>‹</button>` +
+      `<button class="seg${ev || inf ? '' : ' on'}" data-a="toNormal" tabindex="-1"><span>VOIDRUNNER</span>${black}</button>`;
+    // VOIDRUNNER INFINITE: opened by any final boss
+    if (io) sw += `<div class="swd"></div><button class="seg inf${inf ? ' on' : ''}" data-a="toInfinite" tabindex="-1"><b class="infg">∞</b><span>INFINITE</span></button>`;
     if (up) sw += `<div class="swd"></div><button class="seg ev${ev ? ' on' : ''}" data-a="toEvent" tabindex="-1">${tree}<span>${nmEsc(FS_EVENT.n)}</span></button>`;
     if (hl) sw += `<div class="swd"></div><button class="seg hl" data-a="vigil" tabindex="-1"><span>ALL HALLOWS</span></button>`;
-    sw += `<button class="ar" data-a="flip" tabindex="-1" aria-label="Next mode"${up ? '' : ' disabled'}>›</button></div>`;
+    sw += `<button class="ar" data-a="flip" tabindex="-1" aria-label="Next mode"${cyc ? '' : ' disabled'}>›</button></div>`;
     const cap = ev ? 'THE FROST LEGION HAS COME DOWN · ' + (Snow.side() ? 'YOU FLY FOR ' + FS_SIDES[Snow.side()].n : 'PICK YOUR SIDE BELOW')
-              : up ? 'E FLIPS TO ' + FS_EVENT.n : 'SURVIVE THE ARENA';
+              : inf ? 'NO WAY OUT · THE SECTORS OVER AND OVER · THE CURVE WINS IN THE END'
+              : up ? 'E FLIPS TO ' + FS_EVENT.n : io ? 'I FOR INFINITE · CLEAR WAVE 25 AND TAKE THE WAY OUT' : 'CLEAR WAVE 25 AND TAKE THE WAY OUT';
     // PLAY, its ▾, the second button
     const modes = [];
     if (!ev) {
@@ -91043,6 +91333,7 @@ const NM = {
     }
     const play = ev
       ? `<button class="play solo" data-a="play" tabindex="-1"><b>PLAY</b><span>THE HAUL · SPACE</span></button>`
+      : inf ? `<button class="play solo inf" data-a="play" tabindex="-1"><b>PLAY</b><span>∞ INFINITE · SPACE</span></button>`
       : `<button class="play" data-a="play" tabindex="-1"><b>PLAY</b><span>STANDARD RUN · SPACE</span></button>` +
         `<button class="mbtn${NM.modes ? ' on' : ''}" data-a="modes" tabindex="-1" aria-label="Choose a mode">▾</button>`;
     let second;
@@ -91124,6 +91415,7 @@ const NM = {
   live(now) {
     try { ShipLook.tick(); } catch (e) {}
     NM.counts();
+    if (NM.tab === 'play' && infMode()) NM.infBg(now);
     if (NM.tab === 'play') {   // the picture leans a little toward the pointer, eased
       const pbg = NM.f.querySelector('[data-r="pbg"]');
       if (pbg && !NM.reduced) {
@@ -91168,7 +91460,7 @@ const NM = {
           } else bg.style.opacity = fsEventMode() || !src ? 0 : 1;
         }
         if (pbg) pbg.style.background = `radial-gradient(ellipse 60% 70% at 62% 42%, ${cur.col}33, #05060a 70%)`;
-        const bge = NM.f.querySelector('[data-r="bge"]');
+        const bge = NM.f.querySelector('[data-r="bge"]');   // (INFINITE's picture has none: it is its own, NM.infBg)
         if (bge) bge.style.opacity = fsEventMode() ? 1 : 0;   // the event's picture (the background is kept: nmMorph does not touch it)
         NM.backdrop();
       }
@@ -91623,6 +91915,7 @@ const NM = {
       if (k === 'enter' || k === ' ') { NM.act('packOpen'); return true; }
     }
     if (NM.tab === 'play') {
+      if (k === 'i' && infiniteOpen() && !fsEventMode()) { infSet(!infMode()); return true; }   // VOIDRUNNER INFINITE
       if (k === 'arrowleft') { NM.act('prev'); return true; }
       if (k === 'arrowright') { NM.act('next'); return true; }
       if (fsEventMode()) {
@@ -91675,9 +91968,16 @@ const NM = {
         }
         T.lastPilot = -1; return;
       }
-      case 'flip': if (fsToggleUp()) { fsToggle(); T.sig = ''; } return;
-      case 'toNormal': if (fsEventMode()) { fsToggle(); T.sig = ''; } return;
-      case 'toEvent': if (!fsEventMode() && fsToggleUp()) { fsToggle(); T.sig = ''; } return;
+      case 'flip': {   // round the modes there are: VOIDRUNNER, INFINITE, the event
+        const M = ['game'].concat(infiniteOpen() ? ['inf'] : [], fsToggleUp() ? ['event'] : []);
+        if (M.length < 2) return;
+        const cur = fsEventMode() ? 'event' : infMode() ? 'inf' : 'game', nx = M[(M.indexOf(cur) + 1) % M.length];
+        if (nx === 'event') { infSet(false); fsSetMode('event'); } else if (nx === 'inf') infSet(true); else { infSet(false); if (fsEventMode()) fsSetMode('game'); }
+        T.sig = ''; return;
+      }
+      case 'toNormal': if (fsEventMode()) fsToggle(); if (infMode()) infSet(false); T.sig = ''; return;
+      case 'toInfinite': infSet(true); T.sig = ''; return;
+      case 'toEvent': if (!fsEventMode() && fsToggleUp()) { infSet(false); fsToggle(); T.sig = ''; } return;
       case 'vigil': hlOpenVigil(); return;
       case 'hole': enterHub(); return;
       case 'sign': try { Live.watch(); } catch (e) {} return;
@@ -107904,6 +108204,7 @@ function runPack() {
   for (const k of RUN_FLAGS) o[k] = RUN[k];
   o.hlLive = !!RUN.hlLive; o.medals = (RUN.medals || []).slice(); o.chal = (RUN.chal || []).slice();
   o.above = !!RUN.above;
+  o.infinite = !!RUN.infinite;          // VOIDRUNNER INFINITE
   o.up = RUN.up || '';
   o.codex = {};
   for (const k of ['e', 'u', 'm', 'b', 'z']) o.codex[k] = [...(RUN.codex ? RUN.codex[k] : [])];
