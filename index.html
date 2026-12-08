@@ -45628,11 +45628,12 @@ function updateEnemies(dt) {
         e.ang += dt * 1.1;
         steer(e, ux * sp, uy * sp, 1.1, dt);
         e.cd -= dt;
-        if (e.cd <= 0 && d < 780 && !ebFull()) {
-          /* VOIDRUNNER 2.0: fewer, slower rings (THE VAULT stacked them into a
-             wall: 13 shots every 1.4 s from every turret on the floor) */
-          e.cd = Math.max(1.6, 2.6 - wave * 0.03);
-          const n = 6 + Math.min(4, (wave / 5) | 0);
+        const mine = !!(e.hacked || e.stitch);   // one on your side (THE HACKER's, a STITCHES shape) fires as it always did
+        if (e.cd <= 0 && d < 780 && (mine || !ebFull())) {
+          /* VOIDRUNNER 2.0: a hostile one fires fewer, slower rings (THE VAULT
+             stacked them into a wall: 13 shots every 1.4 s from every turret) */
+          e.cd = mine ? Math.max(0.9, 2.3 - wave * 0.05) : Math.max(1.6, 2.6 - wave * 0.03);
+          const n = mine ? 8 + Math.min(6, (wave / 3) | 0) : 6 + Math.min(4, (wave / 5) | 0);
           for (let k = 0; k < n; k++) eshoot(e, e.ang + k * TAU / n, 190, e.dmg);
           ringFx(e.x, e.y, e.r, e.r + 26, e.col, 0.3, 2);
         }

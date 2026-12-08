@@ -183,7 +183,8 @@ section('its weapon, its blink, and the blow: its own');
      { blinks: run(G, 'P.ox.blinks'), moved: run(G, 'P.x') - x0 });
   // the blow: two guards take it whole, then half lands
   run(G, 'enemies.length = 0; ebullets.length = 0');
-  const hp0 = run(G, 'P.hp = P.maxHp = 1000');
+  // its guards as the kit starts them: whatever the flight above already spent (stray fire) is not this check's
+  const hp0 = run(G, 'P.ox.guard = 2; P.ox.blocked = 0; P.ox.halved = 0; P.hp = P.maxHp = 1000');
   const blow = () => run(G, 'P.iframe = 0; hurtPlayer(40); P.hp');
   ok(blow() === 1000 && blow() === 1000 && run(G, 'P.ox.blocked') === 2, 'hurt(): true takes a blow whole', run(G, 'JSON.stringify(P.ox)'));
   ok(blow() === 980 && run(G, 'P.ox.halved') === 1, 'and a number is what lands instead (half of 40)', run(G, 'P.hp'));
