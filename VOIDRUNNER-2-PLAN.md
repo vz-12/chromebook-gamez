@@ -351,6 +351,12 @@ were, then climbs 13% a wave (bosses 11%, damage 6%) instead of jumping ×151.
 - **Bullet hell.** Enemy rounds past 150 on screen: ordinary shooters hold
   fire. Hostile turrets fire fewer, slower rings. THE VAULT sends fewer
   turrets. THE ARCHIVIST: four decoys at most, thinner blooms and box.
+- **Sector bosses** (tuned after the first publish, 8 Dec). Boss health eases
+  in: 72% at wave 1, whole by wave 25 (`V2.bossEase`). Boss armour and DR climb
+  gentler past wave 10 (3 a wave and 1.2%, were 5.5 and 1.6%; same ceilings),
+  since the flat armour taxed thin builds hardest. Measured (12 runs, skill
+  0.75): most sector bosses 15-60 s; NULLCORE against a thin build 83-87 s,
+  was 97-161 s.
 - **Healers** never mend each other (a heal-locked wave stalled a balance run
   on wave 21 for twenty minutes).
 - **The deep floor** stops paying past 240 kills a sector until its nodes are

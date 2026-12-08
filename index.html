@@ -5927,7 +5927,12 @@ const hpCurve     = w => !v2On() ? hpCurve1(w) : hpBase(w) * (w > LOOP_WAVES ? M
    both land on wave 0. */
 const bossHpCurve = w => { w = Math.max(1, w);
   if (!v2On()) return (0.5 + Math.pow(1.125, waveLocal(w) - 1) * 0.36) * loopHpMul(waveLoop(w));   // the normal game's
-  return (0.5 + Math.pow(1.125, Math.min(w, LOOP_WAVES) - 1) * 0.36) * (w > LOOP_WAVES ? Math.pow(V2.bossRamp, w - LOOP_WAVES) : 1); };
+  /* VOIDRUNNER 2.0: the first bosses are met by the thinnest builds, and ran
+     longest against them (WARDEN and FORGEHEART near 90 s in the balance
+     runs, against a 75 s par), so they come in lighter: 72% at wave 1, back
+     to whole by wave 25 (V2.bossEase). */
+  const ease = w >= LOOP_WAVES ? 1 : V2.bossEase + (1 - V2.bossEase) * (w - 1) / (LOOP_WAVES - 1);
+  return ease * (0.5 + Math.pow(1.125, Math.min(w, LOOP_WAVES) - 1) * 0.36) * (w > LOOP_WAVES ? Math.pow(V2.bossRamp, w - LOOP_WAVES) : 1); };
 /* and what a body hits for: 5% a wave through the first 25 (as it was), then
    V2.dmgRamp a wave, so the deep and the endless threaten a finished build */
 const dmgCurve    = w => !v2On() ? 1 + (w - 1) * 0.05   // the normal game's, every wave
@@ -5944,7 +5949,11 @@ const dmgCurve    = w => !v2On() ? 1 + (w - 1) * 0.05   // the normal game's, ev
    sectors so early bosses play exactly as they did, then climbing to a cap. */
 const bossArmorCurve = w => {
   const gate = hardArmorGate();
-  return w <= gate ? 0 : Math.min(320, (w - gate) * 5.5);
+  /* VOIDRUNNER 2.0: a gentler climb. A flat 80-odd a second at wave 25 was a
+     third of a thin build's damage and a twentieth of a stacked one's, so it
+     punished exactly the builds that were already slow: NULLCORE took up to
+     160 s against them in the balance runs. The ceiling is the same. */
+  return w <= gate ? 0 : Math.min(320, (w - gate) * (v2On() ? V2.armorStep : 5.5));
 };
 
 /* And a scaling fraction on top, because flat reduction alone cannot do the job
@@ -5955,7 +5964,7 @@ const bossArmorCurve = w => {
    Flat armour handles the mid game; this handles the end of it. */
 const bossDRCurve = w => {
   const gate = hardArmorGate();
-  return w <= gate ? 0 : Math.min(0.55, (w - gate) * 0.016);
+  return w <= gate ? 0 : Math.min(0.55, (w - gate) * (v2On() ? V2.drStep : 0.016));   // VOIDRUNNER 2.0: gentler, same ceiling
 };
 
 /* ------------------------------- bosses ----------------------------------
@@ -6135,6 +6144,8 @@ function altPool() {
 const v2On = () => !!RUN.v2 && !(Chal.on && Chal.on.daily);
 const V2 = {
   ramp: 1.13, bossRamp: 1.11, dmgRamp: 1.06,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve)
+  bossEase: 0.72,          // a boss's health at wave 1, eased up to whole by wave 25 (bossHpCurve)
+  armorStep: 3.0, drStep: 0.012,   // boss armour and DR a wave past the gate (the normal game's: 5.5 and 0.016)
   waveClear: 600,          // a wave cleared, × how deep
   noHit: 0.5,              // and half again if nothing touched you
   bossDown: 6000,          // a boss down, × how deep
@@ -89940,6 +89951,16 @@ function drawPauseAssist() {
    notes that nobody is ever shown.
    ========================================================================= */
 const CHANGELOG = [
+  { id: 19, v: '2.2', date: '8 DEC 2026', lines: [
+    ['new', 'VOICES. Everyone talks now: the story, every boss, THE RECORD, the shop, and the pilots, who '
+          + 'call out what happens and talk over the radio in co-op. VOICES and CHATTER are in SETTINGS.'],
+    ['new', 'VOIDRUNNER 2.0, a beta you choose. The whole game rebalanced: a run ends at wave 25 by THE WAY '
+          + 'OUT, or goes on into THE FRACTURE, and ROOT and THE AMALGAM each end it their own way.'],
+    ['new', 'In 2.0, score is depth and speed, two maxed cards that belong together FUSE, any final boss '
+          + 'opens VOIDRUNNER INFINITE, and THE AMALGAM is a real fight that you can lose.'],
+    ['note', 'The menu asks after your first run, and the 2.0 chip under PLAY asks again. Signed in, saying '
+           + 'yes comes with 500 VOID CREDITS for testing. Say no and nothing changes.']
+  ] },
   { id: 18, v: '2.1', date: '19 NOV 2026', lines: [
     ['new', 'THE PLANETARIUM, reworked. A reading is worth the shop it stands in for now: three signs '
           + 'rise, face up, and every one is a blessing. You take one.'],
