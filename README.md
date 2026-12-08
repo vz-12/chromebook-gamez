@@ -1216,6 +1216,45 @@ beside the menu. It is off until it is given an ad unit id:
 How often it shows is `ADS.every`; the smallest window it shows in is
 `ADS.minW` × `ADS.minH`.
 
+## VOIDRUNNER 2.0 (an opt-in beta)
+
+The main loop, rebuilt (VOIDRUNNER 2.0 in `index.html`; the measurements and
+the reasons are in `VOIDRUNNER-2-PLAN.md`). While it is a beta, a player
+chooses it:
+
+- **The question.** The menu asks once (a card, after anything else that
+  asks): PLAY 2.0, with 500 VOID CREDITS for testing, or the normal game. The
+  answer is `Save.profile.v2beta` (`'in'` or `'out'`, with `v2betaAt`; two
+  machines' saves keep the later answer). The chip under PLAY's caption
+  (`2.0 BETA ON` / `OFF`) asks again.
+- **The run.** `runTake` sets `RUN.v2` from the save, and every 2.0 rule asks
+  `v2On()`. A co-op guest plays the host's rules (`runPack` carries `v2`). A
+  daily is never 2.0 while it is a beta, so one day's board is one game. A
+  save that said no, or was never asked, plays the normal game exactly as it
+  was. The voice acting is everyone's.
+- **The gift.** The wallet's `v2-beta:tester` gift (`src/wallet.js`): 500
+  VOID CREDITS, a *claimed* gift, paid only to a wallet read that asks for it
+  (`?claim=v2beta`, which the game sends once its save is in). Signed in, once
+  an account, spent on packs before anything else, like every gift. A guest is
+  told to sign in to collect.
+- **What 2.0 changes.** A run ends: wave 25 and THE WAY OUT, or into THE
+  FRACTURE (open after two clears), out of any sector of it, and ROOT's own
+  ending at the bottom. VOIDRUNNER INFINITE (opened by any final boss) is the
+  old endless game on the 2.0 curve. Score is depth and speed, and a win pays.
+  THE AMALGAM is mortal, sized to the run, and fights one piece at a time;
+  losing to him re-arms his question. Card FUSIONS (two related cards maxed).
+  Capped shop boosts, THE HOARD and THE CLIMB; calmer turrets, THE VAULT and
+  THE ARCHIVIST; healers never mend each other.
+
+To make 2.0 everyone's game, `v2In()` returns true for every save (and the
+card and the chip go).
+
+```sh
+npm run test:v2                                   # a few seconds: both sides of the gate
+node scripts/balance.mjs --amalgam 25             # THE AMALGAM, met by the builds real runs make
+node scripts/balance.mjs --route deep --open      # the fracture, as deep as the bot gets
+```
+
 ## Running it locally
 
 ```sh

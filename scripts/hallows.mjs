@@ -78,7 +78,7 @@ take(g.run(`(() => { ${KIT}
   day('2026-10-10');
   const b = book(); b.q = { q1: 2, q2: 2 }; b.seen = { prologue: 1, first: 1, 'q1:shown': 1, 'q1:done': 1, 'q2:shown': 1, 'q2:done': 1 };
   chk(hlCurrent() === null, 'before 14 Oct the chain waits in front of the house');
-  chk(hlWaitLines() === HL_SAY.wait && /house is not open/.test(HL_SAY.wait[0][1]), 'and he says the house is not open');
+  chk(hlWaitLines() === HL_SAY.wait && /house isn't open/i.test(HL_SAY.wait[0][1]), 'and he says the house is not open');
   enterVigil();
   chk(inVigil, 'the vigil opens');
   vig.near = 'way'; vig.nearI = 1; vigilInteract();

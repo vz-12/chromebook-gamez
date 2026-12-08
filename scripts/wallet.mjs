@@ -297,5 +297,30 @@ section('the Christmas gift');
   giftsShut();
 }
 
+/* ---------------------------------------------------------------------- */
+section('the 2.0 beta gift');
+{
+  const G = 'v2-beta:tester', real = GIFTS_REAL[G];
+  ok(real && real.amount === 500 && real.claim === 'v2beta' && real.from <= '2026-12-08', '500 for testing VOIDRUNNER 2.0, claimed', real);
+  const g = GIFTS[G];
+  [g.from, g.to] = [today, today];
+  const claim = d => d.call('GET', '/api/wallet?pid=' + d.pid + '&claim=v2beta');
+  const a = await signUp('beta_a');
+  const plain = await purse(a);
+  ok(plain.d.gift === 0 && plain.d.balance === 0, 'a read that does not ask for it is not paid it (the save has not opted in)', plain.d);
+  const asked = await claim(a);
+  ok(asked.d.gift === 500 && asked.d.balance === 500, 'a read that asks: paid', asked.d);
+  ok(Array.isArray(asked.d.giftNotes) && asked.d.giftNotes[0] === g.note, 'and the reply says what for', asked.d.giftNotes);
+  const again = await claim(await signIn('beta_a'));
+  ok(again.d.gift === 0 && again.d.balance === 500, 'once an account, whichever device asks', again.d);
+  const guest = device();
+  const gw = await claim(guest);
+  ok(gw.d.gift === 0 && gw.d.balance === 0, 'a guest is not paid it', gw.d);
+  await signUp('beta_g', guest);
+  ok((await claim(guest)).d.gift === 500, 'until it signs in');
+  ok((await guest.call('GET', '/api/wallet?pid=' + guest.pid + '&claim=' + encodeURIComponent('x;drop'))).status === 200, 'a malformed claim is ignored');
+  giftsShut();
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

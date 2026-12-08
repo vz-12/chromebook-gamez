@@ -80,8 +80,9 @@ function fresh({ keeps = true, https = false, noStore = false } = {}) {
   return g;
 }
 
+// (the VOIDRUNNER 2.0 beta's question answered, so its card is not on the menu: it is tested in test:v2)
 const SETUP = `pageDead = true; Save.profile.gfxSeen = GFX_VER; Save.profile.logSeen = LOG_VER;
-  Save.profile.name = 'FLIGHT'; state = 'menu';`;
+  Save.profile.name = 'FLIGHT'; Save.profile.v2beta = 'out'; state = 'menu';`;
 // inside the game: checks, a clock, and the two answers
 const KIT = `
   var C = [];

@@ -139,6 +139,11 @@ console.log('· SIGNS');
   g.run(`zGive('taurus', 1)`);
   ok(J(g, `zDmgMul({ x: 0, y: 0, r: 1 })`) / d0 > 1.49, 'TAURUS I: 500 credits carried is +50% damage');
   ok(J(g, `zArmorAdd()`) === 5, 'TAURUS I: and +5 armour');
+  g.run(`globalThis.__cr = credits; credits = 50000;`);
+  ok(J(g, `zDmgMul({ x: 0, y: 0, r: 1 })`) / d0 > 40, 'TAURUS I: in the normal game the hoard has no ceiling');
+  g.run(`RUN.v2 = true;`);
+  ok(Math.abs(J(g, `zDmgMul({ x: 0, y: 0, r: 1 })`) / d0 - 1.6) < 1e-6, 'TAURUS I: in VOIDRUNNER 2.0 it pays to a ceiling (+60%), however much is carried');
+  g.run(`RUN.v2 = false; credits = __cr;`);
   ok(J(g, `zShopMul()`) === 0.6, 'TAURUS I: shops charge 40% less', p0);
   g.run(`zGive('taurus', 2)`);
   ok(J(g, `makeShopStock().length`) === 6 && J(g, `makeShopStock().some(i => i.rar === 'legend')`), 'TAURUS II: a legendary on the counter, and it still holds six');
@@ -247,6 +252,18 @@ console.log('· SIGNS');
   ok(Math.abs(J(g, `P.dmg / __d0`) - 1.08) < 1e-6, 'CAPRICORN I: +8% a wave');
   g.run(`zGive('capricorn', 2); __d0 = P.dmg; zWave(true);`);
   ok(Math.abs(J(g, `P.dmg / __d0`) - Math.pow(1.08, 5)) < 1e-6, 'CAPRICORN II: a boss counts five');
+  // VOIDRUNNER 2.0: the steps add up (+6% of where the climb began) instead of compounding
+  enter(g);
+  g.run(`RUN.v2 = true; wave = 10; globalThis.__d0 = P.dmg; globalThis.__base = P.dmg; zGive('capricorn', 1);`);
+  ok(Math.abs(J(g, `P.dmg / __d0`) - 1.30) < 1e-6, 'CAPRICORN I (2.0): starts half way up the waves cleared (5 steps, +30%)');
+  g.run(`__d0 = P.dmg; zWave(false);`);
+  ok(Math.abs(J(g, `P.dmg / __d0`) - 1.36 / 1.30) < 1e-6, 'CAPRICORN I (2.0): a wave is a step, +6% of the base');
+  g.run(`zGive('capricorn', 2); __d0 = P.dmg; zWave(true);`);
+  ok(Math.abs(J(g, `P.dmg / __base`) - 1.66) < 1e-6, 'CAPRICORN II (2.0): a boss counts five');
+  g.run(`zGive('capricorn', 3); globalThis.__r0 = P.fireRate / (1 + 0.02 * P.zx.climbN); globalThis.__s0 = P.speed; zClimb(400, true);   /* III adds speed from its next step on, for every step so far */`);
+  ok(Math.abs(J(g, `P.dmg / __base`) - (1 + 0.06 * 411)) < 1e-6 && J(g, `P.fireRate / __r0`) <= 1.6 + 1e-9 && J(g, `P.speed / __s0`) <= 1.3 + 1e-9,
+     'CAPRICORN: four hundred steps add up, and fire rate and speed stop at their ceilings', [J(g, `P.dmg / __base`), J(g, `P.fireRate / __r0`), J(g, `P.speed / __s0`)]);
+  ok(J(g, `zSign('capricorn').mags[0]`).includes('+6%') && (g.run(`RUN.v2 = false`), J(g, `zSign('capricorn').mags[0]`).includes('compounding')), 'and the sign says the rules the run is on');
 
   // AQUARIUS
   enter(g);

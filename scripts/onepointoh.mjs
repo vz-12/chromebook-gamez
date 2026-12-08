@@ -172,14 +172,14 @@ section('the coaxing, and the old door');
   for (let i = 0; i < 5; i++) lines.push(JSON.parse(room()));
   ok(lines.every((l, i) => l.kind === 'coax' && l.line && !l.door && l.n === i + 1), 'one line a portal room, five rooms, no door yet', lines);
   ok(lines[4].saved === 5, 'counted on the profile (opoCoax), so a new run picks up where this left off', lines[4]);
-  ok(lines[0].line === 'There were no doors. The next room just came.', 'in his words', lines[0].line);
+  ok(lines[0].line === 'There were no doors back then. The next room just... came.', 'in his words', lines[0].line);
   const first = JSON.parse(room());
-  ok(first.door && first.kind === 'door' && first.line === 'Just go in. You will see.', 'the next portal room: the old door, always', first);
+  ok(first.door && first.kind === 'door' && first.line === 'Just go in. You\'ll see.', 'the next portal room: the old door, always', first);
   const more = [];
   for (let i = 0; i < 24; i++) more.push(JSON.parse(room()));
   const doors = more.filter(r => r.door).length;
   ok(doors >= 6 && doors <= 18, 'walked past, it comes back in about half the portal rooms', doors);
-  ok(more.filter(r => r.door).every(r => r.kind === 'still'), 'and he keeps on: "Still here." "It is not far."', more.filter(r => r.door).map(r => r.line));
+  ok(more.filter(r => r.door).every(r => r.kind === 'still'), 'and he keeps on: "Still here." "It\'s right there."', more.filter(r => r.door).map(r => r.line));
   // only ordinary solo runs
   g.run(`Save.profile.opoCoax = 0;`);
   const not = {

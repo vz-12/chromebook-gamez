@@ -321,6 +321,15 @@ const S = [
   // the rush), and from the start again each time it rewinds
   { name: 'unwritten',  char: 'runner', seed: 107, steps: 7200,  starter: 'resetGame(); startUnwritten(); unwJump(3)' },
   { name: 'amalgam',    char: 'ember',  seed: 108, steps: 7200,  kit: true, starter: 'resetGame(); startAmalgam()' },
+  /* VOIDRUNNER 2.0 (the beta): a run on its rules, the shops and the rooms
+     between sectors as the bot meets them; THE AMALGAM on them (mortal, sized
+     to the run, one piece at a time); and the end room at wave 25, THE WAY
+     OUT and THE FRACTURE side by side, with a fusion's cards already maxed */
+  { name: 'v2',         char: 'runner', seed: 134, steps: 18000, shops: true, gates: true, starter: 'RUN.v2 = true' },
+  { name: 'v2-amalgam', char: 'runner', seed: 135, steps: 7200,  kit: true,
+    starter: 'RUN.v2 = true; wave = 25; P.maxHp = P.hp = 4000; P.dmg *= 60; startAmalgam()' },
+  { name: 'v2-end',     char: 'runner', seed: 136, steps: 10800, shops: true, gates: true,
+    starter: "RUN.v2 = true; RUN.altPath = true; P.up.rate = 6; P.up.multi = 4; P.dmg *= 40; normalIdx = stageIdx = STAGES.length - 1; enterStage(STAGES[stageIdx]); wave = 24" },
   { name: 'root',       char: 'hacker', seed: 109, steps: 7200,  kit: true, starter: 'resetGame(); startRoot()' },
   { name: 'tribunal',   char: 'melee',  seed: 110, steps: 7200,  kit: true, starter: 'resetGame(); startTribunal()' },
   { name: 'rite-ember', char: 'ember',  seed: 111, steps: 7200,  kit: true, starter: "enterRite('ember')" },
