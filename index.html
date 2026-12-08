@@ -2014,6 +2014,7 @@ function voxPairMoment(kind, chance) {
 }
 // a line about the partner in my pilot's voice: theirs by name if it has one ('pup.stitches'), or the plain one
 function voxMyAbout(evt, charId, pri, mode) {
+  if (!Vox.man) return false;              // no voices loaded (offline, a test, PvP's own site): nothing to say
   const w = voxMe(), g = w && w + '.' + evt + '.' + voxCallKey(charId);
   return g && (Vox.groups.has(g) || Vox.man.clips[g]) ? Vox.bark(g, pri, mode) : voxMy(evt, pri, mode);
 }
