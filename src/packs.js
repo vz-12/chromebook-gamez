@@ -22,7 +22,7 @@
 
    BOUGHT WITH CREDITS, NEVER WITH MONEY. A pack is bought with VOID CREDITS,
    any of them, however they came (the user, 5 Dec 2026: credits are one
-   currency, and the aftermarket to come is a free way to earn them by selling
+   currency, and the aftermarket (src/market.js) is a free way to earn them by selling
    looks). Nothing takes money for a pack directly: money buys credits.
 
    THE CALENDAR. A door a day from the event's first day to its last, one
@@ -31,9 +31,22 @@
    ends: the calendar rewards coming back, it does not punish a day away.
    CAL_ANYTIME (or SNOW_ANYTIME) in the environment opens the first door
    early, for a local test.
+
+   A DOOR IS AN ACCOUNT'S (7 Dec 2026). A guest sees the calendar but opens
+   no door: clearing the browser starts a new profile with a calendar of its
+   own, and its packs could be gathered into one account by signing in, door
+   after door. Signed in, a door gives its pack once across the account, to
+   the account's first profile, which every device adds up.
+
+   ONE PACK A REASON. A reason gives its pack once across an account (a
+   door, a quest, a pack by hand), but only across the profiles the account
+   has when it gives. Profiles that each got it as guests, then signed in
+   together, still count it once: the one opened, or else the oldest
+   (canonical). The others are not shown and cannot be opened. A bought pack
+   has a reason of its own, so it is always its own.
    ========================================================================= */
-import { originOk, sessionOf, accountPids, ensureAuth } from './auth.js';
-import { ensureWallet, pay, isPid } from './wallet.js';
+import { originOk, ensureAuth } from './auth.js';
+import { ensureWallet, pay, isPid, pidsOf, balanceSql } from './wallet.js';
 import { PACKS, PACK_ITEMS, RARITIES, DUPE_REFUND } from './pack-items.js';
 
 export const CALENDAR = {
@@ -91,11 +104,18 @@ function doorsOf(cal, today) {
   return out;
 }
 
-/* Who is asking: the pid, and signed in, every pid of the account. */
-async function who(req, env, pid) {
-  const s = await sessionOf(req, env, { peek: true }).catch(() => null);
-  const mine = s ? await accountPids(env.DB, s.account.id).catch(() => []) : [];
-  return { account: s ? s.account : null, pids: [...new Set([...(isPid(pid) ? [pid] : []), ...mine])].slice(0, 200) };
+/* Who is asking: the pid, and signed in, every pid of the account (wallet.js). */
+const who = (req, env, pid) => pidsOf(req, env, pid);
+
+/* ONE PACK A REASON: of these rows (one account's), the ones that count, by
+   id. For each reason, the row opened (the earliest, if more than one was),
+   else the oldest. */
+export function canonical(rows) {
+  const best = new Map();
+  const rank = r => [r.opened ? 0 : 1, r.opened || r.at, r.id];
+  const less = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
+  for (const r of rows) { const b = best.get(r.reason); if (!b || less(r, b)) best.set(r.reason, r); }
+  return new Set([...best.values()].map(r => r.id));
 }
 
 /* Gives `pid` a pack of `kind` for `reason`, once across these pids. True if this call gave it. */
@@ -153,17 +173,17 @@ async function view(db, today, w) {
   await ensurePacks(db);
   await ensureWallet(db);
   const pids = w.pids;
-  let held = [], recent = [], claimed = new Set(), earned = 0, paid = 0, spent = 0;
+  let held = [], recent = [], claimed = new Set(), balance = 0;
   if (pids.length) {
-    const rows = ((await db.prepare(`SELECT id, kind, reason, at, opened, contents FROM packs WHERE pid IN (${marks(pids.length, 1)}) ORDER BY at`)
+    const all = ((await db.prepare(`SELECT id, kind, reason, at, opened, contents FROM packs WHERE pid IN (${marks(pids.length, 1)}) ORDER BY at`)
       .bind(...pids).all()).results) || [];
+    const keep = canonical(all), rows = all.filter(r => keep.has(r.id));
     held = rows.filter(r => !r.opened).map(r => ({ id: r.id, kind: r.kind, at: r.at }));
     recent = rows.filter(r => r.opened).sort((a, b) => b.opened - a.opened).slice(0, 5)
       .map(r => ({ id: r.id, kind: r.kind, opened: r.opened, contents: JSON.parse(r.contents || '{}') }));
     for (const r of rows) if (r.reason.startsWith('cal:')) claimed.add(r.reason);
-    const sums = ((await db.prepare(`SELECT kind, SUM(amount) AS n FROM wallet WHERE pid IN (${marks(pids.length, 1)}) GROUP BY kind`)
-      .bind(...pids).all()).results) || [];
-    for (const s of sums) { if (s.kind === 'earned') earned = Number(s.n) || 0; else if (s.kind === 'paid') paid = Number(s.n) || 0; else if (s.kind === 'spent') spent = Number(s.n) || 0; }
+    const bal = await db.prepare(`SELECT ${balanceSql(pids.length)} AS n`).bind(...pids).first();
+    balance = Number(bal && bal.n) || 0;
   }
   const out = {};
   for (const [k, P] of Object.entries(PACKS)) {
@@ -175,7 +195,7 @@ async function view(db, today, w) {
   }
   const cal = CALENDAR[CAL_ID];
   const doors = doorsOf(cal, today).map(d => Object.assign(d, { claimed: claimed.has('cal:' + CAL_ID + ':' + d.day) }));
-  return { signedIn: !!w.account, packs: out, held, recent, balance: earned + paid + spent, refundEach: DUPE_REFUND,
+  return { signedIn: !!w.account, packs: out, held, recent, balance, refundEach: DUPE_REFUND,
            calendar: { event: CAL_ID, n: cal.n, from: cal.from, to: cal.to, today, doors } };
 }
 
@@ -184,7 +204,10 @@ async function door(env, w, b, today) {
   const d = doorsOf(cal, today).find(x => x.day === day);
   if (!d) return reply({ error: 'no such door' }, 404);
   if (!d.ready) return reply({ error: 'that door is not open' }, 409);
-  const gave = await givePack(env.DB, b.pid, d.kind, 'cal:' + CAL_ID + ':' + day, w.pids);
+  // A DOOR IS AN ACCOUNT'S: to its first profile, once across all of them
+  if (!w.account || !w.pid) return reply(Object.assign({ error: 'sign in to open a door' }, await view(env.DB, today, w)), 401);
+  const to = w.mine[0] || w.pid;
+  const gave = await givePack(env.DB, to, d.kind, 'cal:' + CAL_ID + ':' + day, w.pids);
   return reply(Object.assign({ door: day, gave: gave ? d.kind : null, already: !gave }, await view(env.DB, today, w)));
 }
 
@@ -193,16 +216,17 @@ async function buy(env, w, b, today) {
   if (!P) return reply({ error: 'no such pack' }, 404);
   if (!P.buy || !(P.price > 0)) return reply({ error: 'that pack is not sold' }, 409);
   await ensurePacks(env.DB); await ensureWallet(env.DB);
+  if (!w.pid) return reply({ error: 'bad pid' }, 400);
   const id = newId(), reason = 'buy:' + id, now = Date.now(), ps = w.pids;
-  // the spend, only if the balance covers it, and the pack, only if the spend landed: one batch
+  // the spend, only if the balance (each reason once) covers it, and the pack, only if the spend landed: one batch
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO wallet (pid, reason, amount, kind, note, at)
        SELECT ?1, ?2, ?3, 'spent', ?4, ?5
-       WHERE (SELECT COALESCE(SUM(amount), 0) FROM wallet WHERE pid IN (${marks(ps.length, 7)})) >= ?6`)
-      .bind(b.pid, reason, -P.price, P.n, now, P.price, ...ps),
+       WHERE ${balanceSql(ps.length, 7)} >= ?6`)
+      .bind(w.pid, reason, -P.price, P.n, now, P.price, ...ps),
     env.DB.prepare(`INSERT INTO packs (id, pid, kind, reason, at)
        SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM wallet WHERE pid = ?2 AND reason = ?4)`)
-      .bind(id, b.pid, kind, reason, now)
+      .bind(id, w.pid, kind, reason, now)
   ]);
   const got = await env.DB.prepare('SELECT 1 AS ok FROM packs WHERE id = ?1').bind(id).first();
   if (!got) return reply(Object.assign({ error: 'not enough VOID CREDITS' }, await view(env.DB, today, w)), 402);
@@ -213,10 +237,14 @@ async function open(env, w, b, today) {
   if (!w.account) return reply({ error: 'sign in to open packs' }, 401);
   const id = String(b.id || ''), db = env.DB;
   await ensurePacks(db); await ensureAuth(db);
-  const row = await db.prepare(`SELECT id, pid, kind, opened, contents FROM packs WHERE id = ?1 AND pid IN (${marks(w.pids.length, 2)})`)
+  const row = await db.prepare(`SELECT id, pid, kind, reason, opened, contents FROM packs WHERE id = ?1 AND pid IN (${marks(w.pids.length, 2)})`)
     .bind(id, ...w.pids).first();
   if (!row) return reply({ error: 'no such pack' }, 404);
   if (row.opened) return reply(Object.assign({ opened: row.kind, already: true }, JSON.parse(row.contents || '{}'), await view(db, today, w)));
+  // ONE PACK A REASON: a second copy of a door's or a quest's pack, gathered from another profile, never opens
+  const same = ((await db.prepare(`SELECT id, reason, at, opened FROM packs WHERE reason = ?1 AND pid IN (${marks(w.pids.length, 2)})`)
+    .bind(row.reason, ...w.pids).all()).results) || [];
+  if (!canonical(same).has(row.id)) return reply(Object.assign({ error: 'that pack is already yours once' }, await view(db, today, w)), 409);
   const held = await heldLooks(db, w.account.id, row.kind);
   const drawn = drawPack(row.kind, held);
   const now = Date.now();
@@ -249,6 +277,9 @@ export default async function packs(req, env) {
   try { b = await req.json(); } catch (e) { return reply({ error: 'bad json' }, 400); }
   if (!b || typeof b !== 'object' || !isPid(b.pid)) return reply({ error: 'bad pid' }, 400);
   const w = await who(req, env, b.pid);
+  // written to the profile asking, unless it is another account's: then to this account's first (wallet.js, pidsOf)
+  if (!w.pid) return reply({ error: 'that profile is another account\'s' }, 403);
+  b.pid = w.pid;
   if (b.op === 'door') return door(env, w, b, today);
   if (b.op === 'buy') return buy(env, w, b, today);
   if (b.op === 'open') return open(env, w, b, today);

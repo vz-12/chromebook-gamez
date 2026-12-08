@@ -100,6 +100,10 @@ section('the calendar');
   CAL.from = shift(today, -2); CAL.to = shift(today, 20); CAL.celebration = [today];
   const v1 = (await look(d)).d;
   ok(v1.calendar.doors.filter(x => x.ready).length === 3, 'the doors up to today are open, none after', v1.calendar.doors.map(x => x.ready));
+  // A DOOR IS AN ACCOUNT'S: a guest sees the doors and opens none
+  const g = await post(d, { op: 'door', day: today });
+  ok(g.status === 401 && !g.d.gave && g.d.calendar && g.d.held.length === 0, 'a guest: 401, and no pack', g);
+  await signUp('cal_door', d);                // the same device, signed in
   const r = await post(d, { op: 'door', day: today });
   ok(r.status === 200 && r.d.gave === 'celebration-y1', 'a starred door: the CELEBRATION pack', r.d);
   const r2 = await post(d, { op: 'door', day: today });
@@ -111,6 +115,7 @@ section('the calendar');
   const v2 = (await look(d)).d;
   ok(v2.held.length === 2 && v2.packs['celebration-y1'].held === 1 && v2.packs['og-y1'].held === 1, 'two packs held', v2.held);
   ok(v2.calendar.doors.filter(x => x.claimed).length === 2, 'and two doors marked claimed');
+  ok(one('SELECT pid FROM packs WHERE reason = ?', 'cal:' + CAL_ID + ':' + today).pid === d.pid, 'given to the account\'s first profile');
   // an account: a door opened on one device is opened on every one
   const a1 = await signUp('cal_a'), a2 = await signIn('cal_a');
   ok((await post(a1, { op: 'door', day: today })).d.gave, 'the account\'s first device opens it');
@@ -121,6 +126,56 @@ section('the calendar');
   const evil = await d.call('POST', '/api/packs', { pid: d.pid, op: 'door', day: today }, { origin: 'https://evil.example' });
   ok(evil.status === 403, 'from another site: 403', evil);
   [CAL.from, CAL.to, CAL.celebration] = was;
+}
+
+/* ---------------------------------------------------------------------- */
+section('a fresh profile for every door (cleared cookies, 7 Dec 2026)');
+{
+  const was = [CAL.from, CAL.to, CAL.celebration.slice()];
+  CAL.from = shift(today, -1); CAL.to = shift(today, 20); CAL.celebration = [today];
+  // the exploit as it was: clear the browser, a new pid, today's door, again and again
+  const fresh = [device(), device(), device()];
+  for (const f of fresh) ok((await post(f, { op: 'door', day: today })).status === 401, 'a cleared browser opens no door');
+  ok(!one("SELECT COUNT(*) AS n FROM packs WHERE reason LIKE 'cal:%' AND pid IN (?, ?, ?)", ...fresh.map(f => f.pid)).n, 'and holds no pack');
+  // the packs guests took before this: each gathered into one account by signing it in
+  const reason = 'cal:' + CAL_ID + ':' + today, quest = 'quest:week:' + today + ':warm-up';
+  for (const f of fresh) { await givePack(DB, f.pid, 'celebration-y1', reason); await givePack(DB, f.pid, 'og-y1', quest); }
+  const main = await signUp('gatherer', fresh[0]);
+  await signIn('gatherer', fresh[1]); await signIn('gatherer', fresh[2]);
+  const v = (await look(main)).d;
+  ok(v.held.length === 2 && v.packs['celebration-y1'].held === 1 && v.packs['og-y1'].held === 1,
+     'three profiles\' packs, one account: each door and each quest counted once', v.held);
+  ok((await post(main, { op: 'door', day: today })).d.already, 'today\'s door: already open');
+  // a copy left behind cannot be opened by asking for it by id
+  const ids = DB.sql.prepare('SELECT id FROM packs WHERE reason = ? AND pid IN (?, ?, ?) ORDER BY at, id').all(reason, ...fresh.map(f => f.pid)).map(r => r.id);
+  const kept = v.held.find(h => h.kind === 'celebration-y1').id;
+  const copy = ids.find(id => id !== kept);
+  const r = await post(main, { op: 'open', id: copy });
+  ok(r.status === 409 && !r.d.items, 'a copy, asked for by id: 409, nothing drawn', r.status);
+  const o = await post(main, { op: 'open', id: kept });
+  ok(o.status === 200 && o.d.items.length === 3, 'the one kept opens');
+  ok((await post(main, { op: 'open', id: copy })).status === 409, 'and the copies still do not');
+  ok((await look(main)).d.held.length === 1, 'one pack left: the quest\'s');
+  [CAL.from, CAL.to, CAL.celebration] = was;
+}
+
+/* ---------------------------------------------------------------------- */
+section('a profile is one account\'s');
+{
+  const victim = await signUp('victim_p');
+  await givePack(DB, victim.pid, 'og-y1', 'test:victim-1');
+  await pay(DB, victim.pid, 300, 'test:victim-credits');
+  const thief = await signUp('thief_p');
+  // the thief's session, asking with the victim's pid
+  const as = (body) => thief.call('POST', '/api/packs', Object.assign({ pid: victim.pid }, body));
+  const peek = (await thief.call('GET', '/api/packs?pid=' + victim.pid)).d;
+  ok(peek.held.length === 0 && peek.balance === 0, 'another account\'s pid shows nothing of theirs', peek.held);
+  const vid = (await look(victim)).d.held[0].id;
+  ok((await as({ op: 'open', id: vid })).status === 404, 'and opens none of their packs');
+  ok((await as({ op: 'buy', kind: 'og-y1' })).status === 402, 'nor spends their credits');
+  ok((await look(victim)).d.held.length === 1 && (await look(victim)).d.balance === 300, 'the victim\'s pack and credits are where they were');
+  const w = (await thief.call('GET', '/api/wallet?pid=' + victim.pid)).d;
+  ok(w.balance === 0, 'the wallet too', w);
 }
 
 /* ---------------------------------------------------------------------- */

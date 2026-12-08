@@ -91,6 +91,9 @@ export default async function quests(req, env) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return reply({ error: 'bad json' }, 400);
   if (!isPid(b.pid)) return reply({ error: 'bad pid' }, 400);
   const who = await pidsOf(req, env, b.pid);
+  // written to the profile asking, unless it is another account's: then to this account's first (wallet.js, pidsOf)
+  if (!who.pid) return reply({ error: 'that profile is another account\'s' }, 403);
+  b.pid = who.pid;
   if (b.op === 'run') return run(env, b, today, who);
   return reply({ error: 'bad op' }, 400);
 }

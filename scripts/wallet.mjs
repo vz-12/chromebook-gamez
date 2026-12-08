@@ -116,6 +116,26 @@ section('an account adds up its profiles, and pays a reason once across them');
 }
 
 /* ---------------------------------------------------------------------- */
+section('a reason gathered from fresh profiles counts once (cleared cookies, 7 Dec 2026)');
+{
+  // a fresh profile for each run prize: clear the browser, fly a minute, again
+  const fresh = [device(), device(), device()];
+  for (const f of fresh) await pay(DB, f.pid, EV.pay.run, ID + ':run', { note: EV.notes.run });
+  for (const f of fresh) await pay(DB, f.pid, 15, 'test:own-' + f.pid);     // each one's own reason: these all count
+  const main = await signUp('gather_w', fresh[0]);
+  await signIn('gather_w', fresh[1]); await signIn('gather_w', fresh[2]);
+  const w = (await purse(main)).d;
+  ok(w.balance === EV.pay.run + 45, 'three run prizes, one account: paid once; the other reasons all count', w);
+  ok(w.rows.filter(r => r.reason === ID + ':run').length === 1, 'and its history shows it once', w.rows);
+  // a spend is checked against the same balance
+  await pay(DB, fresh[2].pid, 100 - (EV.pay.run + 45) + 10, 'test:top-up');
+  const b1 = await main.call('POST', '/api/packs', { op: 'buy', pid: main.pid, kind: 'og-y1' });
+  ok(b1.status === 200 && b1.d.balance === 10, 'a pack is bought from the balance counted once', b1.d && b1.d.balance);
+  const b2 = await main.call('POST', '/api/packs', { op: 'buy', pid: main.pid, kind: 'og-y1' });
+  ok(b2.status === 402, 'and the copies left behind buy nothing more', b2.status);
+}
+
+/* ---------------------------------------------------------------------- */
 section('the window');
 {
   const was = [EV.from, EV.to];

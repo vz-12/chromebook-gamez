@@ -27,6 +27,7 @@ import { vaultOpen } from './vault.js';
 import { TYRANTS } from './felled.js';
 import { PILOTS } from '../pvp/src/rules.js';
 import { challengeWaits, doorOf, sceneFor } from '../pvp/src/challenge.js';
+import { ensureMarket } from './market.js';
 
 const MIN_PASS = 8, MAX_PASS = 200;
 const MAX_SAVE = 300 * 1024;             // characters of JSON; a save is tens of KB
@@ -455,7 +456,10 @@ const OPS = {
     const row = await accountByName(db, s.account.name);
     if (!row || !passOk(row.pass, b.pass)) { await gateBump(db, [pair]); return no('no', 401); }
     const id = row.id;
+    await ensureMarket(db);
     await db.batch([
+      // THE AFTERMARKET: its listings come down with it (the looks go with the account)
+      db.prepare("UPDATE market SET status = 'off', sold = ?2 WHERE seller = ?1 AND status = 'open'").bind(id, Date.now()),
       db.prepare('DELETE FROM sessions WHERE account = ?1').bind(id),
       db.prepare('DELETE FROM account_pids WHERE account = ?1').bind(id),
       db.prepare('DELETE FROM saves WHERE account = ?1').bind(id),

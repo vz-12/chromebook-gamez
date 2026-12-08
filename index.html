@@ -78662,7 +78662,9 @@ function drawShipHull(colStroke, colFill) {
    is lit by whatever charge is actually in it. Nothing crosses the outline,
    so the ship reads exactly the same at a glance. */
 function hullDetail(hullCol) {
-  const dark = 'rgba(9,15,28,0.8)';
+  const fin = ShipLook.trim();             // SHIP LOOKS: a skin's finish colours its panel lines and lit lines
+  const dark = fin ? fin.panel : 'rgba(9,15,28,0.8)';
+  if (fin && fin.line) hullCol = fin.line;
   if (P.charId === 'ember') {
     // the rail: a channel down the nose, ending at the emitter
     ctx.strokeStyle = dark; ctx.lineWidth = 3.4;
@@ -78740,7 +78742,7 @@ function hullDetail(hullCol) {
     ctx.restore();
     return;
   }
-  ctx.strokeStyle = 'rgba(11,18,32,0.75)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = fin ? dark : 'rgba(11,18,32,0.75)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(14, 0); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(-2, -6.4); ctx.lineTo(-2, 6.4); ctx.stroke();
   ctx.strokeStyle = rgba(hullCol, 0.85); ctx.lineWidth = 1.2;
@@ -79015,7 +79017,8 @@ function drawPlayer() {
     return;
   }
 
-  ctx.lineWidth = 2.4;
+  const fin = ShipLook.trim();             // SHIP LOOKS: a skin's finish sets the edge and the canopy
+  ctx.lineWidth = fin && fin.edge ? fin.edge : 2.4;
   ctx.strokeStyle = hullCol;
   // while phasing the hull is barely filled — you are not really there
   const hullFill = phasing ? 'rgba(167,139,250,0.10)'
@@ -79025,8 +79028,8 @@ function drawPlayer() {
   ShipLook.paint(phasing);               // SHIP LOOKS: a worn skin, under the detail
   if (FXO.mat) hullDetail(hullCol);
   ShipLook.over();                       // and the decals, over it
-  // canopy: a blister on the runner, a slit set back behind EMBER's rail
-  ctx.fillStyle = '#e0f2fe';
+  // canopy: a blister on the runner, a slit set back behind EMBER's rail (a skin's glass, if it has one)
+  ctx.fillStyle = fin && fin.glass ? fin.glass : '#e0f2fe';
   ctx.beginPath();
   if (P.charId === 'ember') ctx.ellipse(-1.4, 0, 2.5, 1.8, 0, 0, TAU);
   else if (P.charId === 'runner') ctx.ellipse(3, 0, 3.1, 1.9, 0, 0, TAU);
@@ -89723,9 +89726,12 @@ function drawMenuDaily() {
 
    GENERATED parts: SHIP_ART_VER and SHIP_GLOW are written by the pack kit
    (C:/voidrunner-xmas/packs/game/build.py <repo>), which lifts this block from
-   the kit between its markers. Edit it there, never here.
+   the kit between its markers. Edit it there, never here. SHIP_SHOT_VER is
+   the version of the pictures (ship-looks/*.webp), written by
+   scripts/look-renders.mjs when it redraws them.
    ========================================================================= */
-const SHIP_ART_VER = '8d426c91da';
+const SHIP_ART_VER = 'f8f5c5b105';
+const SHIP_SHOT_VER = 'cd33d03bf2';
 const SHIP_KINDS = ['skin', 'wing', 'trail'];
 const SHIP_KIND_N = { skin: 'SKIN', wing: 'DECAL', trail: 'TRAIL' };
 const SHIP_SET_N = { 'og-y1': 'YEAR 1 OG PACK', 'celebration-y1': 'YEAR 1 CELEBRATION PACK' };
@@ -89898,7 +89904,12 @@ const ShipLook = {
         drawGlow = (x, y, r, c, a) => k.drawGlow(x, y, map[c] ? r * 1.4 : r, map[c] || c, a);
       }
     }
-    if (wolf) { k.st = { COL: ST.COL, SEAM: ST.SEAM, PIN: ST.PIN }; Object.assign(ST, SHIP_ART.wolf); }
+    if (wolf) {
+      const w = SHIP_ART.wolf;
+      k.st = { COL: ST.COL, SEAM: ST.SEAM, PIN: ST.PIN }; Object.assign(ST, w);
+      // the dummy's art keeps its own five colours (STA): the cloth, the seams and the pins are the season's
+      if (typeof STA !== 'undefined') { k.sta = { cloth: STA.cloth, seam: STA.seam, pin: STA.pin }; Object.assign(STA, { cloth: w.COL, seam: w.SEAM, pin: w.PIN }); }
+    }
     return true;
   },
   end() {
@@ -89907,6 +89918,15 @@ const ShipLook = {
     if (!k) return;
     rgba = k.rgba; drawGlow = k.drawGlow;
     if (k.st) Object.assign(ST, k.st);
+    if (k.sta) Object.assign(STA, k.sta);
+  },
+  /* a worn skin's finish, for the hull's own lines and canopy (SHIP_ART.trim): its panel
+     lines' colour, its lit lines', its canopy's and its edge's width; null when none is
+     worn, the art is not in, or the hull is flashing or phasing (then the stock look) */
+  trim() {
+    if (!ShipLook.ready() || !P || P.hurtFlash > 0 || (P.ghost > 0 && P.dashT > 0)) return null;
+    const id = ShipLook.worn(P.charId, 'skin');
+    try { return id && SHIP_ART.trim ? SHIP_ART.trim(id) : null; } catch (e) { return null; }
   },
   // a worn skin's paint: over the hull's fill, under its detail (`tint`: over THE VAGRANT's kit, as colour)
   paint(phasing, tint) {
@@ -89959,7 +89979,167 @@ const ShipLook = {
 };
 /* ---- SHIP LOOKS: end ---- */
 
+/* =========================== THE AFTERMARKET ================================
+   Players' looks, for VOID CREDITS (src/market.js; the user, 7 Dec 2026:
+   player to player, open to everyone signed in). This is its data: what is
+   up, what this account has up and may list, what it may spend there. THE
+   MENU draws it (NM.marketHTML, STORE ›  THE AFTERMARKET) and acts through it.
+   A listed look leaves the account until it sells or comes down, so the
+   looks are asked for again after a listing (ShipLook.load), and a look
+   bought is the account's at once (ShipLook.got).
+   ========================================================================= */
+const Market = {
+  d: null, status: 'idle', busy: false, err: '', at: 0,
+  async load() {
+    if (typeof location === 'undefined' || location.protocol === 'file:') { Market.status = 'offline'; return; }
+    if (Market.loading) return;
+    Market.loading = true; Market.at = Date.now();
+    if (Market.status !== 'ok') Market.status = 'loading';
+    try {
+      const r = await fetch('/api/market?pid=' + encodeURIComponent(myPid()), { cache: 'no-store' });
+      if (!r.ok) throw new Error('http ' + r.status);
+      Market.take(await r.json());
+      Market.status = 'ok';
+    } catch (e) { Market.status = 'offline'; }
+    Market.loading = false;
+  },
+  take(d) { if (d && Array.isArray(d.looks) && Array.isArray(d.mine)) Market.d = d; },
+  // while the market (or the store, for its tile) is up: asked again every 20 s
+  tick(onMarket) { if (!Market.loading && Date.now() - Market.at > (onMarket ? 20000 : 60000)) Market.load(); },
+  async act(body, done) {
+    if (Market.busy) return false;
+    Market.busy = true; Market.err = '';
+    let ok = false;
+    try {
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
+      let r;
+      try {
+        r = await fetch('/api/market', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                         body: JSON.stringify(Object.assign({ pid: myPid() }, body)), signal: ac ? ac.signal : undefined });
+      } finally { clearTimeout(t); }
+      let d = null;
+      try { d = await r.json(); } catch (e) {}
+      if (d) Market.take(d);
+      if (r.ok) { ok = true; try { done(d || {}); } catch (e) {} }
+      else {
+        const why = String((d && d.error) || '');
+        Market.err = r.status === 401 ? 'SIGN IN TO TRADE ON THE AFTERMARKET'
+                   : r.status === 402 ? (/gift/.test(why) ? 'GIFT CREDITS BUY PACKS, NOT PLAYERS’ LOOKS' : 'NOT ENOUGH ' + CUR.n)
+                   : r.status === 503 ? 'THE AFTERMARKET IS CLOSED FOR NOW'
+                   : why ? why.toUpperCase() : 'COULD NOT DO THAT: TRY AGAIN';
+      }
+    } catch (e) { Market.err = 'COULD NOT REACH THE SERVER'; }
+    Market.busy = false;
+    Market.at = Date.now();
+    try { Wallet.load(); } catch (e) {}
+    return ok;
+  },
+  list(item, price) {
+    return Market.act({ op: 'list', item, price }, d => {
+      const it = (Market.d && Market.d.mine.find(x => x.item === item)) || {};
+      NM.say('LISTED: ' + (it.n || 'YOUR LOOK') + '  ·  ' + CUR.sym + ' ' + price);
+      Audio_.select();
+      ShipLook.load(true);
+    });
+  },
+  off(lid) {
+    const it = Market.d && Market.d.mine.find(x => x.lid === lid);
+    return Market.act({ op: 'off', id: lid }, () => {
+      NM.say('TAKEN DOWN: ' + ((it && it.n) || 'YOUR LOOK') + ' IS YOURS AGAIN');
+      Audio_.select();
+      ShipLook.load(true);
+    });
+  },
+  buy(lid, price) {
+    return Market.act({ op: 'buy', id: lid, price }, d => {
+      const b = d.bought || {};
+      NM.say('BOUGHT: ' + (b.n || 'A LOOK') + '  ·  WEAR IT IN CUSTOMIZE');
+      Audio_.levelup();
+      // into RECENT, and the account's looks (NM.got does both)
+      if (b.kind && b.id) NM.got([{ kind: b.kind, id: b.id, n: b.n, r: b.r }], 'THE AFTERMARKET');
+    });
+  },
+  // what THE MENU redraws on
+  sig() {
+    const d = Market.d;
+    return [Market.status, Market.busy, Market.err, d ? [d.looks.map(x => x.lid + x.price + (x.own ? 1 : 0)).join(','), d.mine.map(x => x.lid).join(','),
+            d.sellable.length, d.history.length, d.spendable, d.buysLeft, d.signedIn, d.open].join(';') : ''].join('/');
+  }
+};
+
 /* ---- THE MENU: begin (lifted from the art kit, menu-art/nm; edit there) ---- */
+/* nmMorph: the menu patched in place rather than rebuilt (VOIDRUNNER, 8 Dec 2026: "smoother
+   animations"). Its markup is built as a string, as ever; this lays the string over what is
+   there, keeping every element that is still the same element (its tag, and its data-k if it
+   has one) and changing only what differs: an attribute, a text, a child. So a hover holds, a
+   bar's width or a button's colour moves under its CSS transition, an image never reloads, and
+   nothing restarts its animation because some unrelated figure changed.
+     data-k      an element's identity among its siblings: a different key is a different element
+     data-keep   its children are its own (live code moves them): attributes only
+     data-out    on its way out it animates first: l / r (a screen leaving to that side), d, f (a fade)
+     data-cnt    a number counted to by NM.counts, so its text is left alone
+   A canvas keeps its size (setting it, even to the same, would clear it). */
+const nmTpl = typeof document !== 'undefined' ? document.createElement('template') : null;
+function nmKey(n) { return n.nodeType === 1 ? n.getAttribute('data-k') || '' : ''; }
+function nmSame(a, b) { return a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && nmKey(a) === nmKey(b))); }
+function nmMorph(root, html) { nmTpl.innerHTML = html; nmKids(root, nmTpl.content); }
+function nmKids(par, next) {
+  const olds = Array.from(par.childNodes).filter(o => !(o.nodeType === 1 && o.classList.contains('nm-out'))), news = Array.from(next.childNodes);
+  const byKey = new Map(), plain = [];
+  for (const o of olds) { const k = nmKey(o); if (k) byKey.set(k, o); else plain.push(o); }
+  const used = new Set(), out = [];
+  let pi = 0;
+  for (const n of news) {
+    const k = nmKey(n);
+    let o = null;
+    if (k) { const c = byKey.get(k); if (c && nmSame(c, n)) o = c; }
+    else { const c = plain[pi]; if (c) { pi++; if (nmSame(c, n)) o = c; } }
+    if (o) { used.add(o); nmPatch(o, n); out.push(o); } else out.push(n);
+  }
+  for (const o of olds) if (!used.has(o)) nmLeave(o);
+  out.forEach((n, i) => { const at = par.childNodes[i]; if (at !== n) par.insertBefore(n, at || null); });
+}
+function nmPatch(a, b) {
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  const canvas = a.tagName === 'CANVAS';
+  for (const at of Array.from(b.attributes)) {
+    if (canvas && (at.name === 'width' || at.name === 'height')) continue;
+    if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  }
+  for (const at of Array.from(a.attributes)) if (!b.hasAttribute(at.name) && at.name !== 'data-shown' && !(canvas && (at.name === 'width' || at.name === 'height'))) a.removeAttribute(at.name);
+  if (b.hasAttribute('data-keep') || (b.hasAttribute('data-cnt') && a.hasAttribute('data-shown'))) return;
+  nmKids(a, b);
+}
+// an element that is no longer in the menu: gone, or first out the way it was told
+function nmLeave(o) {
+  let how = o.nodeType === 1 ? o.getAttribute('data-out') : null;
+  if (!how || (NM && NM.reduced)) { o.remove(); return; }
+  if (nmKey(o).startsWith('scr:')) how = NM.outDir || how;   // a screen leaves the way this move goes, not the way it came
+  const x = o.offsetLeft, y = o.offsetTop, w = o.offsetWidth, h = o.offsetHeight, par = o.parentNode;
+  o.removeAttribute('data-k');
+  // out of the flow, where it stood, so what replaces it has the room at once
+  const pos = getComputedStyle(o).position;
+  if (pos !== 'absolute' && pos !== 'fixed') Object.assign(o.style, { position: 'absolute', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', margin: '0' });
+  par.appendChild(o);
+  o.classList.add('nm-out', 'nm-out-' + how);
+  setTimeout(() => o.remove(), 300);
+}
+// the backdrop's stars: one tile, drawn once, at three brightnesses
+function nmStarTile() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  let seed = 7;
+  const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 90; i++) {
+    const x = R() * 512, y = R() * 512, r = 0.4 + Math.pow(R(), 4) * 1.6, a = 0.25 + R() * 0.75;
+    const tint = R() < 0.15 ? '186,230,253' : R() < 0.1 ? '253,230,138' : '255,255,255';
+    g.fillStyle = `rgba(${tint},${a})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    if (r > 1.2) { const gl = g.createRadialGradient(x, y, 0, x, y, r * 4); gl.addColorStop(0, `rgba(${tint},${a * 0.35})`); gl.addColorStop(1, `rgba(${tint},0)`); g.fillStyle = gl; g.beginPath(); g.arc(x, y, r * 4, 0, Math.PI * 2); g.fill(); }
+  }
+  return c.toDataURL('image/png');
+}
+
 /* ================================= THE MENU =================================
    The main menu, rebuilt (user, 6 Dec 2026) as it was designed and approved on
    the canvas "VOIDRUNNER — the new menu". It is HTML over the canvas, as
@@ -89977,8 +90157,9 @@ const ShipLook = {
              and ripped by hand), GARAGE (3D: Steam first, locked on the web),
              CUSTOMIZE (the 2D looks: pack looks, dev skins, colours), RECENT (the last 15)
      CAREER  the profile, statistics, achievements, the boards, the codex, quests
-     STORE   VOID CREDITS on their pile; the aftermarket and the exchange, both
-             previews until a legal check; supporting; the way to the packs
+     STORE   VOID CREDITS on their pile; THE AFTERMARKET (players' looks, bought
+             and sold: Market, 7 Dec 2026); the exchange, a preview until a legal
+             check; supporting; the way to the packs
 
    What comes over the menu (CONTINUE, FIRST FLIGHT, STITCHES' call, the
    film's card) is the canvas's still, drawn over this menu's picture; ALL
@@ -90168,6 +90349,42 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
 #nm .bigbtn{flex:1;padding:14px 16px;border-radius:3px;font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:15px;letter-spacing:.12em;text-align:center}
 #nm .prev{max-width:760px;margin:30px auto 0;padding:30px 34px;border:1px solid #1e293b;border-radius:6px;background:rgba(7,10,18,.9);display:flex;flex-direction:column;gap:16px}
 #nm .prev p{margin:0;font-size:15px;line-height:1.55;color:#cbd5e1}
+/* THE AFTERMARKET */
+#nm .mkm{margin-left:auto;align-self:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.12em;color:#94a3b8}
+#nm .mkm b{color:#fde68a;font-size:13px}
+#nm .mk{display:flex;gap:16px;flex:1;min-height:0}
+#nm .mkl{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;min-height:0}
+#nm .mkr{width:440px;flex:none;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;padding-right:4px}
+#nm .mkf{display:flex;gap:6px;align-items:center;flex:none}
+#nm .mkf button{padding:8px 13px;border:1px solid #1e293b;border-radius:3px;font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#94a3b8}
+#nm .mkf button:hover{border-color:#475569;color:#e2e8f0}
+#nm .mkf button.on{border-color:#c084fc;color:#f5f3ff;background:rgba(192,132,252,.12)}
+#nm .mkg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:max-content;gap:10px;align-content:start;overflow-y:auto;min-height:0;padding-right:4px}
+#nm .mkt{position:relative;display:flex;flex-direction:column;border:1px solid #1e293b;border-radius:4px;overflow:hidden;background:#070a12;transition:transform .18s cubic-bezier(.2,.8,.2,1),border-color .18s}
+#nm .mkt:hover{transform:translateY(-2px);border-color:var(--rc)}
+#nm .mkt img{display:block;width:100%;height:128px;object-fit:cover;background:#05070d}
+#nm .mkt .m{display:flex;flex-direction:column;gap:3px;padding:8px 10px 10px;min-width:0}
+#nm .mkt .m b{font-size:14.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nm .mkt .n{position:absolute;right:8px;top:8px;padding:3px 7px;border-radius:2px;background:rgba(5,7,13,.82);font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;color:#cbd5e1}
+#nm .mkb{margin-top:7px;padding:9px 8px;border-radius:3px;border:1px solid #fbbf24;color:#fde68a;font:700 12px 'Chakra Petch',Barlow,sans-serif;letter-spacing:.08em;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s,color .15s}
+#nm .mkb:hover:not(:disabled){background:rgba(251,191,36,.16)}
+#nm .mkb.ask{background:#fbbf24;color:#1c1404;animation:nmPulse2 .9s ease-in-out infinite}
+#nm .mkb:disabled{border-color:#334155;color:#64748b;cursor:default}
+#nm .mkp{flex:none;padding:14px;border:1px solid #1e293b;border-radius:4px;background:rgba(7,10,18,.9);display:flex;flex-direction:column;gap:10px}
+#nm .mkrow{display:flex;align-items:center;gap:10px;padding-top:8px;border-top:1px solid #111827}
+#nm .mkrow img{width:66px;height:54px;object-fit:cover;border-radius:3px;flex:none;background:#05070d}
+#nm .mkrow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#nm .mkrow .t b{font-size:14px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nm .mkrow .t span{font-size:12px;color:#94a3b8}
+#nm .mks{flex:none;padding:7px 10px;border:1px solid #334155;border-radius:3px;font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.1em;color:#cbd5e1;transition:border-color .15s,color .15s}
+#nm .mks:hover{border-color:#c084fc;color:#f5f3ff}
+#nm .mkpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#nm .mkpick button{border:1px solid #1e293b;border-radius:3px;overflow:hidden;background:#05070d;transition:transform .15s,border-color .15s}
+#nm .mkpick button:hover{transform:translateY(-2px);border-color:var(--rc) !important}
+#nm .mkpick img{display:block;width:100%;height:58px;object-fit:cover}
+#nm .mkprice{display:flex;align-items:center;gap:6px}
+#nm .mkprice .v{flex:1;text-align:center;font:700 28px 'Chakra Petch',Barlow,sans-serif;color:#fde68a}
+#nm .mkchips{display:flex;gap:6px;flex-wrap:wrap}
 #nm .bund{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 #nm .bund > div{border:1px solid #1e293b;border-radius:4px;overflow:hidden;background:#050403;display:flex;flex-direction:column}
 #nm .bund img{width:100%;height:190px;object-fit:cover;display:block}
@@ -90190,10 +90407,20 @@ const NM_CSS = `#nm{position:fixed;inset:0;z-index:9;overflow:hidden;background:
 #nm .ophint{position:absolute;left:0;right:0;bottom:34px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;letter-spacing:.18em;color:#cbd5e1}
 #nm .cards{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
 #nm .crow{display:flex;gap:30px;perspective:1600px}
-#nm .card{position:relative;width:250px;height:375px}
-#nm .card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .7s ease}
+#nm .op.cs .dim{background:radial-gradient(ellipse 70% 62% at 50% 46%,#0c1120,#010206 72%)}
+#nm .card{position:relative;width:250px;height:375px;transition:translate .25s ease}
+#nm .card:not(.f):hover,#nm .card:not(.f):focus-visible{translate:0 -10px}
+#nm .card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.35,.5,1)}
 #nm .card .bk,#nm .card .fr{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:10px;overflow:hidden}
-#nm .card .bk{background:#0b1220;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#nm .card .bk{background:radial-gradient(ellipse at 50% 38%,#16213a,#0b1220 62%,#070b15);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#nm .card .bk::before{content:'';position:absolute;inset:12px;border:1px solid var(--pc);border-radius:6px;opacity:.45;
+  background:repeating-linear-gradient(45deg,transparent 0 13px,color-mix(in srgb,var(--pc) 9%,transparent) 13px 14px),repeating-linear-gradient(-45deg,transparent 0 13px,color-mix(in srgb,var(--pc) 9%,transparent) 13px 14px)}
+#nm .card .bk::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.1) 46%,transparent 60%);background-size:260% 100%;animation:nmBackSheen 3.2s ease-in-out infinite}
+#nm .card .bk .em{position:relative;width:58px;height:58px;transform:rotate(45deg);border:2px solid var(--pc);box-shadow:0 0 18px var(--pc),inset 0 0 14px color-mix(in srgb,var(--pc) 40%,transparent);margin-bottom:12px}
+#nm .card .bk .em::after{content:'';position:absolute;inset:14px;background:var(--pc);opacity:.85}
+#nm .card .bk>span{position:relative}
+#nm .card .burst{position:absolute;inset:-30px;pointer-events:none;border-radius:20px;opacity:0}
+#nm .card.f .burst{animation:nmCardBurst .9s .32s ease-out both}
 #nm .card .fr{transform:rotateY(180deg);background:#05070d}
 #nm .card .fr canvas,#nm .card .fr img{width:100%;height:100%;display:block}
 #nm .done{padding:14px 30px;border-radius:3px;font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:16px;letter-spacing:.12em}
@@ -90271,6 +90498,48 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 @keyframes nmLimit{to{background-position:-300% 0}}
 @keyframes nmLimitJolt{0%,86%,100%{transform:none}88%{transform:translateX(2px) skewX(-8deg)}92%{transform:translateX(-1px) skewX(4deg)}}
 @keyframes nmLimitGhost{0%,86%,100%{opacity:0;transform:none}88%{opacity:1;transform:translate(-4px,1px)}92%{opacity:.7;transform:translate(3px,-1px)}}
+/* the backdrop behind every screen: deep space lit in the tab's colour, stars drifting at two depths,
+   a floor of light far below, all of it transforms only (composited: nothing repaints as it moves) */
+#nm .bd{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;color:var(--bdc,#38bdf8);transition:color 1.4s ease}
+#nm .bd > i{position:absolute;display:block}
+#nm .bd .sky{inset:0;background:radial-gradient(ellipse 130% 85% at 50% 115%,#0c1626 0%,#060910 52%,#030408 100%)}
+#nm .bd .neb{width:90vmax;height:90vmax;border-radius:50%;background:radial-gradient(circle,currentColor 0%,transparent 60%);will-change:transform}
+#nm .bd .n1{left:-28vmax;top:-46vmax;opacity:.2;animation:nmNeb1 70s ease-in-out infinite alternate}
+#nm .bd .n2{right:-34vmax;bottom:-50vmax;opacity:.16;animation:nmNeb2 90s ease-in-out infinite alternate}
+#nm .bd .n3{left:34%;top:8%;width:60vmax;height:60vmax;opacity:.07;color:#a78bfa;animation:nmNeb1 110s ease-in-out infinite alternate-reverse}
+#nm .bd .hz{left:-10%;right:-10%;top:58%;height:22%;background:radial-gradient(ellipse 50% 50% at 50% 50%,currentColor 0%,transparent 70%);opacity:.12}
+#nm .bd .st{left:0;top:0;width:100%;height:200%;background-image:var(--stars);background-repeat:repeat;will-change:transform}
+#nm .bd .s1{background-size:520px 520px;opacity:.35;animation:nmStars 240s linear infinite}
+#nm .bd .s2{background-size:1100px 1100px;opacity:.6;animation:nmStars 150s linear infinite}
+#nm .bd .s3{background-size:700px 700px;opacity:0;animation:nmStars 190s linear infinite,nmTwinkle 6s ease-in-out infinite}
+#nm .bd .fl{left:-60%;right:-60%;bottom:-4%;height:44%;overflow:hidden;transform:perspective(520px) rotateX(62deg);transform-origin:50% 100%;opacity:.22;
+  -webkit-mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.6) 40%,transparent 92%);mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.6) 40%,transparent 92%)}
+#nm .bd .fl b{position:absolute;left:0;right:0;top:-90px;bottom:0;background-image:linear-gradient(currentColor 1.5px,transparent 1.5px),linear-gradient(90deg,currentColor 1.5px,transparent 1.5px);
+  background-size:90px 90px;will-change:transform;animation:nmFloor 6s linear infinite}
+#nm .bd .vg{inset:0;background:radial-gradient(ellipse 85% 75% at 50% 45%,transparent 50%,rgba(0,0,0,.7) 100%)}
+#nm .f{z-index:1}
+#nm .tile{box-shadow:0 12px 34px rgba(0,0,0,.32)}
+/* PLAY's picture leans with the pointer, and dust drifts across it */
+#nm .pbg{will-change:transform;transition:none}
+#nm .pbg .dust{position:absolute;left:0;top:0;width:100%;height:200%;background-image:var(--stars);background-size:640px 640px;opacity:.35;mix-blend-mode:screen;animation:nmStars 120s linear infinite;pointer-events:none}
+/* screens: in from the side you went toward, out the other way; anything that closes fades */
+#nm .scr.enter.fr > *,#nm .scr.enter.fr .grid > *{animation-name:nmInR}
+#nm .scr.enter.fl > *,#nm .scr.enter.fl .grid > *{animation-name:nmInL}
+#nm .nm-out{pointer-events:none !important;animation:nmOutF .2s ease-in both}
+#nm .nm-out-l{animation:nmOutL .26s cubic-bezier(.4,0,.9,.6) both}
+#nm .nm-out-r{animation:nmOutR .26s cubic-bezier(.4,0,.9,.6) both}
+#nm .nm-out-d{animation:nmOutD .18s ease-in both}
+@keyframes nmInR{from{opacity:0;transform:translateX(46px)}to{opacity:1;transform:none}}
+@keyframes nmInL{from{opacity:0;transform:translateX(-46px)}to{opacity:1;transform:none}}
+@keyframes nmOutL{to{opacity:0;transform:translateX(-46px)}}
+@keyframes nmOutR{to{opacity:0;transform:translateX(46px)}}
+@keyframes nmOutD{to{opacity:0;transform:translateY(-6px) scale(.98)}}
+@keyframes nmOutF{to{opacity:0}}
+@keyframes nmNeb1{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(8vmax,6vmax,0) scale(1.12)}}
+@keyframes nmNeb2{from{transform:translate3d(0,0,0) scale(1.05)}to{transform:translate3d(-9vmax,-5vmax,0) scale(.95)}}
+@keyframes nmStars{to{transform:translate3d(0,-50%,0)}}
+@keyframes nmTwinkle{0%,100%{opacity:0}50%{opacity:.9}}
+@keyframes nmFloor{to{transform:translate3d(0,90px,0)}}
 @media (prefers-reduced-motion: reduce){#nm *,#nm *::after{animation:none !important;transition:none !important}}
 @keyframes nmAppear{from{opacity:0}to{opacity:1}}
 @keyframes nmIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -90286,6 +90555,9 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 @keyframes nmZoom{from{transform:translateY(-56px) scale(.76)}to{transform:none}}
 @keyframes nmHint{0%{left:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:92%;opacity:0}}
 @keyframes nmRise{from{transform:translateY(240px) scale(.5);opacity:0}to{transform:none;opacity:1}}
+@keyframes nmPulse2{0%,100%{filter:brightness(1)}50%{filter:brightness(1.2)}}
+@keyframes nmBackSheen{0%,55%{background-position:130% 0}100%{background-position:-30% 0}}
+@keyframes nmCardBurst{0%{opacity:0;transform:scale(.86)}25%{opacity:1}100%{opacity:0;transform:scale(1.12)}}
 @keyframes nmShake{0%,100%{transform:none}20%{transform:translate(-6px,3px) rotate(-1.5deg)}40%{transform:translate(6px,-2px) rotate(1.5deg)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-1px)}}
 @keyframes nmSink{to{transform:translateY(70px) scale(.9)}}
 @keyframes nmBeam{from{transform:scaleY(0);opacity:0}30%{opacity:1}to{transform:scaleY(1);opacity:.85}}
@@ -90326,7 +90598,8 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 /* a ship look's card, turned */
 #nm .card .fr .sf{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#0b1220,#05070d)}
 #nm .card .fr .sf img{width:100%;height:62%;object-fit:cover;flex:none}
-#nm .card .fr .sf .t{display:flex;flex-direction:column;gap:6px;padding:14px 16px}
+#nm .card .fr .sf .t{flex:1;display:flex;flex-direction:column;gap:6px;padding:14px 16px}
+#nm .card .fr .sf .t .nw{margin-top:auto;padding-top:8px;border-top:1px solid rgba(148,163,184,.14);font-family:'JetBrains Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.14em;color:#64748b}
 #nm .card .fr .sf .t b{font-family:'Chakra Petch',Barlow,sans-serif;font-size:22px;line-height:1.05;letter-spacing:.04em;color:#f8fafc}
 
 /* THE CALENDAR: the wooden box */
@@ -90371,6 +90644,7 @@ const nmImg = n => 'menu/' + n + '?v=' + NM_VER;
 const nmEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const NM_PATREON = 'https://www.patreon.com/VOIDRUNNER';
 const NM_RAR = { common: ['COMMON', '#cbd5e1'], rare: ['RARE', '#38bdf8'], epic: ['EPIC', '#c084fc'], legendary: ['LEGENDARY', '#fbbf24'] };
+const NM_RAR_ORDER = r => ['common', 'rare', 'epic', 'legendary'].indexOf(r);
 /* THE CALENDAR's box: each door's rectangle in its renders (0..1 from the top left), from box.py's cells.json */
 const NM_CAL_CELLS = /*@CAL@*/[{"day":7,"star":true,"x0":0.19522,"y0":0.31226,"x1":0.29106,"y1":0.39683},{"day":8,"star":false,"x0":0.32365,"y0":0.31226,"x1":0.41949,"y1":0.39683},{"day":9,"star":false,"x0":0.45208,"y0":0.31226,"x1":0.54792,"y1":0.39683},{"day":10,"star":false,"x0":0.58051,"y0":0.31226,"x1":0.67635,"y1":0.39683},{"day":11,"star":false,"x0":0.70894,"y0":0.31226,"x1":0.80478,"y1":0.39683},{"day":12,"star":false,"x0":0.19522,"y0":0.42558,"x1":0.29106,"y1":0.51015},{"day":13,"star":false,"x0":0.32365,"y0":0.42558,"x1":0.41949,"y1":0.51015},{"day":14,"star":true,"x0":0.45208,"y0":0.42558,"x1":0.54792,"y1":0.51015},{"day":15,"star":false,"x0":0.58051,"y0":0.42558,"x1":0.67635,"y1":0.51015},{"day":16,"star":false,"x0":0.70894,"y0":0.42558,"x1":0.80478,"y1":0.51015},{"day":17,"star":false,"x0":0.19522,"y0":0.5389,"x1":0.29106,"y1":0.62347},{"day":18,"star":false,"x0":0.32365,"y0":0.5389,"x1":0.41949,"y1":0.62347},{"day":19,"star":false,"x0":0.45208,"y0":0.5389,"x1":0.54792,"y1":0.62347},{"day":20,"star":false,"x0":0.58051,"y0":0.5389,"x1":0.67635,"y1":0.62347},{"day":21,"star":true,"x0":0.70894,"y0":0.5389,"x1":0.80478,"y1":0.62347},{"day":22,"star":false,"x0":0.19522,"y0":0.65222,"x1":0.29106,"y1":0.73679},{"day":23,"star":false,"x0":0.32365,"y0":0.65222,"x1":0.41949,"y1":0.73679},{"day":24,"star":true,"x0":0.45208,"y0":0.65222,"x1":0.54792,"y1":0.73679},{"day":25,"star":true,"x0":0.58051,"y0":0.65222,"x1":0.67635,"y1":0.73679},{"day":26,"star":false,"x0":0.70894,"y0":0.65222,"x1":0.80478,"y1":0.73679},{"day":27,"star":false,"x0":0.19522,"y0":0.76554,"x1":0.29106,"y1":0.85011},{"day":28,"star":false,"x0":0.32365,"y0":0.76554,"x1":0.41949,"y1":0.85011},{"day":29,"star":false,"x0":0.45208,"y0":0.76554,"x1":0.54792,"y1":0.85011},{"day":30,"star":false,"x0":0.58051,"y0":0.76554,"x1":0.67635,"y1":0.85011},{"day":31,"star":true,"x0":0.70894,"y0":0.76554,"x1":0.80478,"y1":0.85011}];
 const NM_PACKS = {
@@ -90406,7 +90680,10 @@ const NM = {
     document.head.appendChild(st);
     const el = document.createElement('div');
     el.id = 'nm'; el.hidden = true;
-    el.innerHTML = '<div class="f"></div>';
+    el.innerHTML = '<div class="bd" aria-hidden="true"><i class="sky"></i><i class="neb n1"></i><i class="neb n2"></i><i class="neb n3"></i><i class="hz"></i>' +
+      '<i class="fl"><b></b></i><i class="st s1"></i><i class="st s2"></i><i class="st s3"></i><i class="vg"></i></div><div class="f"></div>';
+    try { el.style.setProperty('--stars', 'url(' + nmStarTile() + ')'); } catch (e) {}
+    try { NM.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { NM.reduced = false; }
     el.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // never focused: Space stays the game's
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-a]');
@@ -90429,7 +90706,7 @@ const NM = {
       if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2 && NM.tab !== 'hangar') NM.stepTab(dx < 0 ? 1 : -1);
     }, { passive: true });
     document.body.appendChild(el);
-    NM.el = el; NM.f = el.firstChild;
+    NM.el = el; NM.f = el.querySelector('.f'); NM.bd = el.querySelector('.bd');
     const back = document.createElement('button');
     back.id = 'nm-back'; back.hidden = true;
     back.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
@@ -90463,9 +90740,10 @@ const NM = {
     if (want && Pad.active) { NM.cur.style.left = mouse.x * VIEW_S + 'px'; NM.cur.style.top = mouse.y * VIEW_S + 'px'; }
     if (!want) return;
     NM.fit();
+    if (NM.tab === 'store') Market.tick(NM.store === 'market');   // THE AFTERMARKET: what is up, kept fresh while the store is
     const now = performance.now();
     const calMoving = NM.cal && (NM.cal.stage === 'swing' || NM.cal.stage === 'fly');   // the door and the pack move in the page: no redraw under them
-    if (now - NM.sigAt > 350 && !calMoving) {
+    if ((NM.sig === '' || now - NM.sigAt > 350) && !calMoving) {   // asked for (sig emptied): now; otherwise a few times a second
       NM.sigAt = now;
       const s = NM.signature();
       if (s !== NM.sig) { NM.sig = s; NM.render(); }
@@ -90501,7 +90779,8 @@ const NM = {
       Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : '',
       FS.arm && Date.now() - FS.armAt < FS_SIDE_ARM_MS ? FS.arm : '', Snow.busy, Snow.err, NM.sides,
       ShipLook.art, ShipLook.status, ShipLook.ownedList().length, JSON.stringify(Save.profile.shipLook || {}),
-      NM.cal ? NM.cal.stage + ':' + NM.cal.day + ':' + Packs.busy + ':' + Packs.err : ''].join('|');
+      NM.cal ? NM.cal.stage + ':' + NM.cal.day + ':' + Packs.busy + ':' + Packs.err : '',
+      NM.tab === 'store' ? Market.sig() + ':' + JSON.stringify(NM.mkt || {}) : ''].join('|');
   },
 
   /* ---------------------------------------------------------------- data */
@@ -90549,6 +90828,20 @@ const NM = {
   },
   picOf(p) { return p.pic || NM.hullPic(p.id, p.col); },
   bgOf(p) { return NM_PIC[p.id] ? nmImg('bg_' + p.id + '.webp') : ''; },
+  // a balance that counts its way to a new figure rather than jumping (nmMorph leaves its text to NM.counts)
+  cntAttr() { return Wallet.balance === null ? '' : ` data-cnt="${Math.max(0, Wallet.balance | 0)}"`; },
+  counts() {
+    NM.f.querySelectorAll('[data-cnt]').forEach(el => {
+      const t = +el.getAttribute('data-cnt');
+      if (!Number.isFinite(t)) return;
+      let v = el.dataset.shown == null ? t : +el.dataset.shown;
+      if (v === t) return;
+      const step = (t - v) * 0.16;
+      v = Math.abs(t - v) < 1 ? t : v + (Math.abs(step) < 1 ? Math.sign(step) : step);
+      el.dataset.shown = String(v);
+      el.textContent = Math.round(v).toLocaleString();
+    });
+  },
   credits() { return Wallet.balance === null ? (Wallet.status === 'offline' ? '—' : '…') : Math.max(0, Wallet.balance | 0).toLocaleString(); },
   callsign() { return (Account.me && (Account.me.display || Account.me.name)) || Save.profile.name || 'CALLSIGN'; },
   // RECENT: the looks this machine has seen arrive, newest first (Save.profile.nmGot)
@@ -90592,9 +90885,10 @@ const NM = {
   cardFace(it) {
     if (!SHIP_KINDS.includes(it.kind)) return `<img src="${NM.face(it, 250, 375)}" alt="${nmEsc(it.n)}">`;
     const rr = NM_RAR[it.r] || NM_RAR.common, c = CHARS.find(x => x.id === it.hull);
-    return `<span class="sf"><img src="ship-looks/${nmEsc(it.id)}.webp?v=${SHIP_ART_VER}" alt="${nmEsc(it.n)}">` +
+    return `<span class="sf"><img src="ship-looks/${nmEsc(it.id)}.webp?v=${SHIP_SHOT_VER}" alt="${nmEsc(it.n)}">` +
       `<span class="t"><span class="lbl" style="color:${rr[1]}">${SHIP_KIND_N[it.kind]}${c ? ' · ' + nmEsc(fsCharName(c)) : ''}</span>` +
-      `<b>${nmEsc(it.n)}</b><span class="lbl" style="color:${rr[1]}">${rr[0]}</span></span></span>`;
+      `<b>${nmEsc(it.n)}</b><span class="lbl" style="color:${rr[1]}">${rr[0]}</span>` +
+      `<span class="nw">NEW · WEAR IT IN CUSTOMIZE</span></span></span>`;
   },
 
   /* -------------------------------------------------------------- render */
@@ -90604,17 +90898,39 @@ const NM = {
     NM.f.style.setProperty('--acc2', acc2);
     const scr = NM.tab === 'play' ? NM.playHTML() : NM.tab === 'hangar' ? NM.hangarHTML()
               : NM.tab === 'career' ? NM.careerHTML() : NM.storeHTML();
-    const view = NM.tab + '/' + NM.sub + '/' + NM.store, fresh = view !== NM.view;
-    NM.f.innerHTML = (NM.tab === 'play' ? NM.playBg() : '') + NM.barHTML() +
-      '<div class="scr' + (fresh || NM.entering ? ' enter' : '') + '">' + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.sides && fsLive() ? NM.sidesHTML() : '') + (NM.op ? NM.opHTML() : '') + (NM.cal ? NM.calHTML() : '');
+    const view = NM.tab + '/' + NM.sub + '/' + NM.store, fresh = view !== NM.view, now = performance.now();
+    if (fresh) { NM.dir = NM.view ? Math.sign(NM.viewRank(view) - NM.viewRank(NM.view)) : 0; NM.viewAt = now; NM.outDir = NM.dir > 0 ? 'l' : NM.dir < 0 ? 'r' : 'f'; }
+    // a screen keeps its way in for a moment, so a render a beat after it (data arriving) does not cut it short
+    const enter = fresh || NM.entering || now - (NM.viewAt || 0) < 700;
+    const d = NM.dir || 0, cls = 'scr' + (enter ? ' enter' + (d > 0 ? ' fr' : d < 0 ? ' fl' : '') : '');
+    const html = (NM.tab === 'play' ? NM.playBg() : '') + NM.barHTML() +
+      `<div class="${cls}" data-k="scr:${view}" data-out="${d > 0 ? 'l' : d < 0 ? 'r' : 'f'}">` + scr + '</div>' + NM.footHTML() + (NM.gear ? NM.gearHTML() : '') + (NM.sides && fsLive() ? NM.sidesHTML() : '') + (NM.op ? NM.opHTML() : '') + (NM.cal ? NM.calHTML() : '');
+    if (NM.f.firstChild) nmMorph(NM.f, html); else NM.f.innerHTML = html;
     if (NM.entering) { NM.f.classList.remove('appear'); void NM.f.offsetWidth; NM.f.classList.add('appear'); }
     NM.view = view; NM.entering = false;
+    NM.backdrop();
     NM.slideTabBar();
     NM.lastPilot = -1;
     NM.live(performance.now());
     if (NM.op && NM.op.stage === 'focus') NM.ripPaint();
   },
 
+  // where a view sits, left to right (tabs, then a tab's own screens), for which way a new one comes in
+  viewRank(v) {
+    const [t, sb, st] = String(v).split('/'), T = ['play', 'hangar', 'career', 'store'].indexOf(t);
+    const S = t === 'hangar' ? ['home', 'packs', 'garage', 'custom', 'recent'].indexOf(sb) : t === 'store' ? ['home', 'market', 'exchange'].indexOf(st) : 0;
+    return T * 10 + Math.max(0, S);
+  },
+  // the backdrop takes the colour of where you are
+  backdrop() {
+    if (!NM.bd) return;
+    const c = NM.tab === 'play' ? (NM.pilots()[selectedChar] || {}).col || '#67e8f9'
+            : NM.tab === 'hangar' ? (NM.sub === 'packs' ? '#fb923c' : '#38bdf8')
+            : NM.tab === 'career' ? '#a78bfa'
+            : NM.store === 'market' ? '#c084fc' : '#f59e0b';
+    const col = fsEventMode() ? '#bae6fd' : c;
+    if (NM.bdc !== col) { NM.bdc = col; NM.bd.style.setProperty('--bdc', col); }
+  },
   slideTabBar() {
     const bar = NM.f.querySelector('[data-r="tabbar"]'), on = NM.f.querySelector('.tab.on');
     if (!bar || !on) return;
@@ -90637,8 +90953,8 @@ const NM = {
         `<span class="nm">${nmEsc(NM.callsign().toUpperCase())}</span><span class="lbl" style="font-size:9px;color:#fbbf24">${nmEsc(best)}</span></span></button>`
       : '';
     const sign = Account.me || Account.off() ? '' : `<button class="signin" data-a="signin" tabindex="-1">SIGN IN</button>`;
-    return `<div class="bar${NM.tab === 'play' ? '' : ' solid'}"><div class="word">VOIDRUNNER</div><nav class="tabs" aria-label="Menu tabs">${tabs}<span class="tabbar" data-r="tabbar"></span></nav>` +
-      `<div class="right"><button class="cr" data-a="tab" data-v="store" tabindex="-1" aria-label="${CUR.n}"><b>${CUR.sym}</b><span>${NM.credits()}</span></button>` +
+    return `<div class="bar${NM.tab === 'play' ? '' : ' solid'}" data-k="bar"><div class="word">VOIDRUNNER</div><nav class="tabs" aria-label="Menu tabs">${tabs}<span class="tabbar" data-r="tabbar"></span></nav>` +
+      `<div class="right"><button class="cr" data-a="tab" data-v="store" tabindex="-1" aria-label="${CUR.n}"><b>${CUR.sym}</b><span${NM.cntAttr()}>${NM.credits()}</span></button>` +
       who + sign +
       `<button class="gearb${NM.gear ? ' on' : ''}" data-a="gear" tabindex="-1" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div>`;
   },
@@ -90650,7 +90966,7 @@ const NM = {
       : NM.tab === 'hangar' && NM.sub === 'packs' ? [['A / D', 'BROWSE'], ['ENTER', 'OPEN'], ['ESC', 'HANGAR']]
       : [['1–4', 'TABS'], ['ESC', 'BACK'], ['S', 'SETTINGS'], ['X', 'CODEX']];
     const note = NM.note && uiTime < NM.noteT ? `<span style="color:#67e8f9">${nmEsc(NM.note)}</span>` : '';
-    return `<div class="ft">${keys.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('')}${note}` +
+    return `<div class="ft" data-k="ft">${keys.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('')}${note}` +
       (BETA ? `<span class="beta">BETA · EVERYTHING UNLOCKED · NOTHING IS SAVED</span>` : '') +
       `<span class="ver">${nmEsc(location.hostname === 'voidrunner.online' ? 'BLOCKED AT SCHOOL?  ' + SCHOOL_HOST.toUpperCase() : '')}</span></div>`;
   },
@@ -90663,7 +90979,7 @@ const NM = {
     try { if (ostDoorUp()) g.push(['ost', 'THE SOUNDTRACK', 'M']); } catch (e) {}
     if (QOL.install) g.push(['install', 'INSTALL AS AN APP', '']);
     try { if (labDoorUp()) g.push(['lab', 'THE LAB (ADMIN)', '']); } catch (e) {}
-    return `<div class="gear" role="menu">${g.map(x => `<button class="gi" data-a="${x[0]}" tabindex="-1"><span>${x[1]}</span><i>${x[2]}</i></button>`).join('')}</div>`;
+    return `<div class="gear" role="menu" data-k="gear" data-out="d">${g.map(x => `<button class="gi" data-a="${x[0]}" tabindex="-1"><span>${x[1]}</span><i>${x[2]}</i></button>`).join('')}</div>`;
   },
 
   /* THE SIDES: the two sides' standings, per head, and the way to join one */
@@ -90685,7 +91001,7 @@ const NM = {
         (names ? `<span style="font-size:13px;line-height:1.5;color:#94a3b8">${names}</span>` : '') + join + `</div>`;
     };
     // centred by its wrapper, not a transform: nmDrop animates transform and would undo it
-    return `<div class="op" style="z-index:15"><div class="dim" data-a="sidesX"></div>` +
+    return `<div class="op" style="z-index:15" data-k="sides" data-out="f"><div class="dim" data-a="sidesX"></div>` +
       `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none">` +
       `<div style="pointer-events:auto;width:900px;max-width:94%;max-height:94%;overflow:auto;box-sizing:border-box;` +
       `padding:26px;border:1px solid #1e293b;border-radius:6px;background:rgba(7,10,18,.97);display:flex;flex-direction:column;gap:16px;animation:nmDrop .25s cubic-bezier(.2,.8,.2,1) both">` +
@@ -90700,9 +91016,9 @@ const NM = {
   /* --------------------------------------------------------------- PLAY */
   playBg() {
     const p = NM.pilots()[selectedChar] || NM.pilots()[0], ev = fsEventMode();
-    return `<div class="pbg" aria-hidden="true" data-r="pbg" style="background:radial-gradient(ellipse 60% 70% at 62% 42%, ${p.col}33, #05060a 70%)">` +
+    return `<div class="pbg" aria-hidden="true" data-r="pbg" data-k="pbg" data-keep data-out="f" style="background:radial-gradient(ellipse 60% 70% at 62% 42%, ${p.col}33, #05060a 70%)">` +
       `<img data-r="bgn" src="${nmEsc(NM.bgOf(p))}" alt="" style="opacity:${ev || !NM.bgOf(p) ? 0 : 1}">` +
-      `<img src="${nmImg('bg_event.webp')}" alt="" style="opacity:${ev ? 1 : 0}"><div class="sh1"></div><div class="sh2"></div></div>`;
+      `<img data-r="bge" src="${nmImg('bg_event.webp')}" alt="" style="opacity:${ev ? 1 : 0}"><i class="dust"></i><div class="sh1"></div><div class="sh2"></div></div>`;
   },
   playHTML() {
     const ev = fsEventMode(), up = fsToggleUp(), hl = hlHatchUp();
@@ -90807,6 +91123,16 @@ const NM = {
   /* Every frame: the carousel when the pilot changed, the box turning, the clock. */
   live(now) {
     try { ShipLook.tick(); } catch (e) {}
+    NM.counts();
+    if (NM.tab === 'play') {   // the picture leans a little toward the pointer, eased
+      const pbg = NM.f.querySelector('[data-r="pbg"]');
+      if (pbg && !NM.reduced) {
+        const tx = (0.5 - mouse.x / Math.max(1, W)) * 18, ty = (0.5 - mouse.y / Math.max(1, H)) * 12;
+        NM.lean = NM.lean || { x: 0, y: 0 };
+        NM.lean.x += (tx - NM.lean.x) * 0.06; NM.lean.y += (ty - NM.lean.y) * 0.06;
+        pbg.style.transform = `translate3d(${NM.lean.x.toFixed(2)}px,${NM.lean.y.toFixed(2)}px,0) scale(1.03)`;
+      }
+    }
     try { NM.calTick(); } catch (e) {}
     if (NM.tab === 'hangar' && NM.sub === 'custom' && NM.f) NM.customLive();
     if (NM.tab === 'play' && NM.f) {
@@ -90842,6 +91168,9 @@ const NM = {
           } else bg.style.opacity = fsEventMode() || !src ? 0 : 1;
         }
         if (pbg) pbg.style.background = `radial-gradient(ellipse 60% 70% at 62% 42%, ${cur.col}33, #05060a 70%)`;
+        const bge = NM.f.querySelector('[data-r="bge"]');
+        if (bge) bge.style.opacity = fsEventMode() ? 1 : 0;   // the event's picture (the background is kept: nmMorph does not touch it)
+        NM.backdrop();
       }
       const n = NM.slides.length;
       if (n) {
@@ -90902,7 +91231,7 @@ const NM = {
       `</div>`;
   },
   lookImg(r, w, h) {
-    if (SHIP_KINDS.includes(r.kind)) return `<img src="ship-looks/${nmEsc(r.id)}.webp?v=${SHIP_ART_VER}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`;
+    if (SHIP_KINDS.includes(r.kind)) return `<img src="ship-looks/${nmEsc(r.id)}.webp?v=${SHIP_SHOT_VER}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`;
     if (r.kind === 'banner' || r.kind === 'picture' || r.kind === 'decal') {
       const src = NM.face({ id: r.id, n: r.n, kind: r.kind, r: r.r }, w, h);
       if (src) return `<img src="${src}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`;
@@ -90999,7 +91328,7 @@ const NM = {
       const on = worn[x.kind] === x.id, rr = NM_RAR[x.r] || NM_RAR.common;
       const say = on ? 'WEARING · CLICK TO TAKE OFF' : x.own ? 'OWNED · CLICK TO WEAR' : (x.lock || 'FROM A ' + (SHIP_SET_N[x.set] || 'PACK'));
       return `<button class="slk${on ? ' on' : ''}${x.own ? '' : ' lk'}" data-a="${x.own ? 'swear' : ''}" data-v="${nmEsc(x.kind + ':' + x.id)}" tabindex="-1"${x.own ? '' : ' disabled'} style="--rc:${rr[1]}">` +
-        `<img src="ship-looks/${nmEsc(x.id)}.webp?v=${SHIP_ART_VER}" alt="" loading="lazy">` +
+        `<img src="ship-looks/${nmEsc(x.id)}.webp?v=${SHIP_SHOT_VER}" alt="" loading="lazy">` +
         `<span class="m"><span class="lbl" style="color:${rr[1]}">${SHIP_KIND_N[x.kind]} · ${rr[0]}</span><b>${nmEsc(x.n)}</b><i>${nmEsc(say)}</i></span></button>`;
     };
     const S = NM.skinsAll(), sOwn = S.filter(x => x.own).length;
@@ -91018,6 +91347,7 @@ const NM = {
     return `<div style="display:flex;gap:16px;height:100%">` +
       `<div style="position:relative;flex:1;min-width:0;overflow:hidden;border:1px solid #1e293b;border-radius:4px;background:#05070d">` +
       `<canvas data-r="pv" width="760" height="560" aria-label="The ship as it looks now" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block"></canvas>` +
+      `<canvas data-r="pvb" width="380" height="280" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;filter:blur(20px);mix-blend-mode:screen;opacity:.7"></canvas>` +
       `<div style="position:absolute;left:24px;top:20px;display:flex;flex-direction:column;gap:6px;pointer-events:none"><span class="lbl">2D · AS YOU FLY IT</span>` +
       `<span class="big" style="font-size:40px;color:${p.col}">${nmEsc(p.n)}</span><span style="font-size:15px;color:#cbd5e1">${nmEsc(p.tag)}</span></div>` +
       `<div style="position:absolute;right:18px;top:18px;display:flex;gap:6px;align-items:center"><span class="lbl" style="margin-right:4px">PILOT</span>${chips}</div>` +
@@ -91041,7 +91371,15 @@ const NM = {
         const k = Math.min(cv.width / pv.width, cv.height / pv.height);
         pv.width = Math.max(1, Math.floor(pv.width * k)); pv.height = Math.max(1, Math.floor(pv.height * k));
       }
-      ShipLook.shot(pv, { scale: 0.6, dy: -2 });
+      // its bloom: the same picture at half size, blurred and screened over it by the page (the outline's rings go soft)
+      if (ShipLook.shot(pv, { scale: 0.6, dy: -2 })) {
+        const b = NM.f.querySelector('canvas[data-r="pvb"]');
+        if (b) {
+          const bw = Math.max(1, pv.width >> 1), bh = Math.max(1, pv.height >> 1);
+          if (b.width !== bw || b.height !== bh) { b.width = bw; b.height = bh; }
+          b.getContext('2d').drawImage(pv, 0, 0, bw, bh);
+        }
+      }
     }
     const img = NM.f.querySelector('img[data-r="dv"]:not([src])');
     if (img) {
@@ -91120,9 +91458,7 @@ const NM = {
 
   /* --------------------------------------------------------------- STORE */
   storeHTML() {
-    if (NM.store === 'market') return NM.previewHTML('THE AFTERMARKET', '#c084fc', 'PLAYER TO PLAYER · A PREVIEW',
-      `<p>Players will list the looks they don't wear, and anyone can buy them for ${CUR.n}; you sell yours the same way, at a price you set, and the credits are yours to spend on packs or other players' looks.</p>` +
-      `<p>It opens after a legal check, because it is trading between players. Until then nothing here can be bought or sold.</p>`);
+    if (NM.store === 'market') return NM.marketHTML();
     if (NM.store === 'exchange') return NM.previewHTML('THE EXCHANGE', '#fbbf24', 'CREDITS FOR MONEY · A PREVIEW',
       `<p>${CUR.n} for money, at $1 = ${CUR.sym} 100: a YEAR 1 OG pack is a dollar. Bought credits and earned credits are the same credits.</p>` +
       `<div class="bund">${[[500, 5, 'credits_b1.webp'], [1200, 12, 'credits_b2.webp'], [2500, 25, 'credits_b3.webp'], [6500, 65, 'credits_b4.webp']].map(b =>
@@ -91132,18 +91468,19 @@ const NM = {
       `<div class="tile" style="grid-column:span 5;grid-row:span 2;background:#050403"><img class="bgi" src="${nmImg('credits_hero.webp')}" alt="A pile of ${CUR.n}" style="object-position:34% 70%">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,4,3,.94) 0%,rgba(5,4,3,.7) 34%,rgba(5,4,3,0) 60%,rgba(5,4,3,.55) 100%)"></div>` +
       `<div style="position:absolute;left:30px;right:30px;top:28px;display:flex;flex-direction:column;gap:8px"><span class="lbl" style="color:#fbbf24">${CUR.sym} ${CUR.n} · YOUR BALANCE</span>` +
-      `<span class="big" style="font-size:84px;color:#fde68a;text-shadow:0 4px 30px rgba(251,191,36,.35)">${NM.credits()}</span><span style="font-size:14px;color:#cbd5e1">Earned or bought, they are the same credits.</span></div>` +
+      `<span class="big" style="font-size:84px;color:#fde68a;text-shadow:0 4px 30px rgba(251,191,36,.35)"${NM.cntAttr()}>${NM.credits()}</span><span style="font-size:14px;color:#cbd5e1">Earned or bought, they are the same credits.</span></div>` +
       `<div style="position:absolute;left:30px;right:30px;bottom:26px;display:flex;flex-direction:column;gap:10px">` +
       `<div style="display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:4px;background:rgba(5,4,3,.72);border:1px solid rgba(251,191,36,.22);font-size:14px;color:#e2e8f0">` +
       `<span class="lbl" style="font-size:10px">HOW THEY ARE EARNED</span><span>a run of a minute or more in an event <span style="color:#fde68a">· ${FS_EVENT.pay.run}</span></span>` +
-      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a look you already have, from a pack <span style="color:#fde68a">· 15 back</span></span></div>` +
-      `<div style="display:flex;gap:10px"><button class="bigbtn" style="background:#fbbf24;color:#1c1404" data-a="store" data-v="exchange" tabindex="-1">GET MORE ›</button>` +
+      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a pack slot with nothing new left to give <span style="color:#fde68a">· ${(Packs.d && Packs.d.refundEach) || 15} back</span></span>` +
+      `<span>a look sold on THE AFTERMARKET <span style="color:#fde68a">· its price, less ${(Market.d && Market.d.cut) || 10}%</span></span></div>` +
+      `<div style="display:flex;gap:10px"><button class="bigbtn" style="background:#fbbf24;color:#1c1404" data-a="store" data-v="market" tabindex="-1">SELL A LOOK ›</button>` +
       `<button class="bigbtn" style="border:1px solid #fbbf24;color:#fde68a" data-a="goPacks" tabindex="-1">SPEND ON PACKS ›</button></div></div></div>` +
       `<button class="tile" data-a="store" data-v="market" tabindex="-1" style="grid-column:span 7;background:#070a12"><img class="bgi" src="${nmImg('cel_pack.webp')}" alt="" style="left:auto;right:30px;width:34%;object-fit:contain;opacity:.5;transform:rotate(4deg)">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,10,18,.98) 0%,rgba(7,10,18,.85) 40%,rgba(7,10,18,0) 70%)"></div>` +
-      `<div style="position:absolute;left:30px;bottom:28px;width:380px;display:flex;flex-direction:column;gap:10px"><span class="lbl" style="color:#c084fc">PLAYER TO PLAYER · A PREVIEW, OPENS LATER</span>` +
+      `<div style="position:absolute;left:30px;bottom:28px;width:380px;display:flex;flex-direction:column;gap:10px"><span class="lbl" style="color:#c084fc">PLAYER TO PLAYER${Market.d ? ' · ' + (Market.d.open ? (Market.d.looks.length ? Market.d.looks.length + ' LOOK' + (Market.d.looks.length === 1 ? '' : 'S') + ' UP' : 'OPEN') : 'CLOSED FOR NOW') : ' · OPEN'}</span>` +
       `<span class="big" style="font-size:46px;letter-spacing:.06em">THE AFTERMARKET</span><span style="font-size:15px;line-height:1.45;color:#cbd5e1">Players list the looks they don't wear; you buy them for ${CUR.n}, and sell yours the same way.</span>` +
-      `<span class="go" style="color:#d8b4fe">OPEN ›</span></div></button>` +
+      `<span class="go" style="color:#d8b4fe">BUY AND SELL ›</span></div></button>` +
       `<button class="tile" data-a="store" data-v="exchange" tabindex="-1" style="grid-column:span 4;background:#050403"><img class="bgi" src="${nmImg('credits_b3.webp')}" alt="" style="left:auto;right:-30px;width:70%">` +
       `<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,4,3,.97) 0%,rgba(5,4,3,.8) 45%,rgba(5,4,3,0) 80%)"></div>` +
       `<div style="position:absolute;left:26px;bottom:26px;width:250px;display:flex;flex-direction:column;gap:9px"><span class="lbl" style="color:#fbbf24">CREDITS FOR MONEY · A PREVIEW</span>` +
@@ -91154,6 +91491,81 @@ const NM = {
       `<div style="position:absolute;left:20px;bottom:18px;width:160px;display:flex;flex-direction:column;gap:5px"><span class="lbl" style="color:#f0abfc">SUPPORT THE GAME</span><span style="font-size:16px;font-weight:700;line-height:1.3;color:#f8fafc">Supporter looks, on Patreon ›</span></div></button>` +
       `<button class="tile" data-a="goPacks" tabindex="-1" style="background:#0d0a07"><img src="${nmImg('og_pack.webp')}" alt="" style="position:absolute;right:16px;top:12px;height:80%;border-radius:4px;transform:rotate(6deg)">` +
       `<div style="position:absolute;left:20px;bottom:18px;width:160px;display:flex;flex-direction:column;gap:5px"><span class="lbl" style="color:#fdba74">PACKS</span><span style="font-size:16px;font-weight:700;line-height:1.3;color:#f8fafc">Open and buy them in the HANGAR ›</span></div></button></div></div>`;
+  },
+  /* THE AFTERMARKET (Market, src/market.js): what is up for sale on the left,
+     a look each with its cheapest price; on the right, this account's
+     listings, a look to list with its price, and what was traded lately. */
+  mk() { return NM.mkt || (NM.mkt = { f: 'all', sel: '', price: 0, ask: '', askT: 0 }); },
+  marketHTML() {
+    const d = Market.d, m = NM.mk(), K = '#c084fc', img = id => `ship-looks/${nmEsc(id)}.webp?v=${SHIP_SHOT_VER}`;
+    const pilot = h => { const c = CHARS.find(x => x.id === h); return c ? fsCharName(c) : ''; };
+    const rar = r => NM_RAR[r] || NM_RAR.common;
+    const head = `<div class="sub"><button class="subb" data-a="store" data-v="home" tabindex="-1"><i>‹</i>STORE</button>` +
+      `<span class="big" style="align-self:center;font-size:22px;letter-spacing:.1em">THE AFTERMARKET</span>` +
+      `<span class="lbl" style="align-self:center;margin-left:14px;color:${K}">PLAYER TO PLAYER</span>` +
+      (d && d.signedIn ? `<span class="mkm"><b>${CUR.sym} ${d.spendable.toLocaleString()}</b> TO SPEND HERE · ${d.buysLeft} BUY${d.buysLeft === 1 ? '' : 'S'} LEFT TODAY</span>` : '') + `</div>`;
+    if (!d) return `<div class="col">${head}<div class="empty">${Market.status === 'offline' ? 'The aftermarket could not be reached. Try again in a moment.' : 'Opening the aftermarket…'}</div></div>`;
+    const closed = !d.open ? `<div class="cnote" style="border-color:${K}66;color:#e9d5ff">THE AFTERMARKET IS CLOSED FOR NOW: nothing can be listed or bought. Your listings can still be taken down.</div>` : '';
+    // FOR SALE
+    const kinds = [['all', 'ALL'], ['skin', 'SKINS'], ['wing', 'DECALS'], ['trail', 'TRAILS']];
+    const list = d.looks.filter(x => m.f === 'all' || x.kind === m.f);
+    const buyBtn = x => {
+      if (!d.signedIn) return `<button class="mkb" data-a="signin" tabindex="-1">SIGN IN TO BUY</button>`;
+      if (x.own) return `<button class="mkb" disabled tabindex="-1">YOU HAVE IT</button>`;
+      if (!d.open) return `<button class="mkb" disabled tabindex="-1">${CUR.sym} ${x.price.toLocaleString()}</button>`;
+      if (d.buysLeft <= 0) return `<button class="mkb" disabled tabindex="-1">MORE TOMORROW</button>`;
+      if (x.price > d.spendable) return `<button class="mkb" disabled tabindex="-1">${CUR.sym} ${x.price.toLocaleString()} · ${d.balance >= x.price ? 'GIFTS BUY PACKS' : 'NOT ENOUGH'}</button>`;
+      const ask = m.ask === x.lid && uiTime < m.askT;
+      return `<button class="mkb${ask ? ' ask' : ''}" data-a="mkBuy" data-v="${nmEsc(x.lid)}" tabindex="-1">${ask ? 'SURE? BUY · ' : 'BUY · '}${CUR.sym} ${x.price.toLocaleString()}</button>`;
+    };
+    const tile = x => { const rr = rar(x.r);
+      return `<div class="mkt" style="--rc:${rr[1]}"><img src="${img(x.id)}" alt="" loading="lazy">${x.count > 1 ? `<span class="n">${x.count} UP</span>` : ''}` +
+        `<span class="m"><span class="lbl" style="color:${rr[1]};font-size:9.5px">${SHIP_KIND_N[x.kind]} · ${rr[0]}</span><b>${nmEsc(x.n)}</b>` +
+        `<span class="lbl" style="font-size:9.5px">${nmEsc(pilot(x.hull))}${x.last ? ' · LAST SOLD ' + CUR.sym + ' ' + x.last.toLocaleString() : ''}</span>${buyBtn(x)}</span></div>`; };
+    const left = `<div class="mkl"><div class="mkf">${kinds.map(k => `<button class="${m.f === k[0] ? 'on' : ''}" data-a="mkF" data-v="${k[0]}" tabindex="-1">${k[1]}</button>`).join('')}` +
+      `<span class="lbl" style="margin-left:auto">${list.length} LOOK${list.length === 1 ? '' : 'S'} UP · THE CHEAPEST OF EACH</span></div>` +
+      (list.length ? `<div class="mkg">${list.map(tile).join('')}</div>`
+        : `<div class="empty" style="padding:50px 30px">${d.looks.length ? 'Nothing of that kind is up right now.' : 'Nothing is up for sale yet.'}<br>` +
+          `<span style="font-size:14px">${d.signedIn ? 'List a look you don\'t wear: other players buy it with ' + CUR.n + ', and the credits are yours.' : 'Sign in to sell the looks you don\'t wear.'}</span></div>`) + `</div>`;
+    // SELL
+    let right = '';
+    if (!d.signedIn) right += `<button class="cnote" data-a="signin" tabindex="-1" style="text-align:left;color:#cbd5e1">Buying and selling is signed in: the looks and the credits are your account's. <b style="color:#67e8f9">SIGN IN ›</b></button>`;
+    else {
+      right += `<div class="mkp"><span class="lbl">YOUR LISTINGS · ${d.mine.length} / ${d.maxOpen}</span>` +
+        (d.mine.length ? d.mine.map(x => `<div class="mkrow"><img src="${img(x.id)}" alt=""><span class="t"><b>${nmEsc(x.n)}</b>` +
+          `<span>${CUR.sym} ${x.price.toLocaleString()} · you get ${CUR.sym} ${x.net.toLocaleString()}</span></span>` +
+          `<button class="mks" data-a="mkOff" data-v="${nmEsc(x.lid)}" tabindex="-1">TAKE DOWN</button></div>`).join('')
+          : `<span style="font-size:13px;color:#64748b">Nothing up. A look you list leaves your ship until it sells or you take it down.</span>`) + `</div>`;
+      const sel = m.sel && d.sellable.find(x => x.item === m.sel);
+      if (sel) {
+        const b = d.bounds[sel.r] || [1, 1], rr = rar(sel.r), p = Math.max(b[0], Math.min(b[1], m.price || b[0]));
+        const cut = Math.max(1, Math.ceil(p * d.cut / 100));
+        const chips = [['FLOOR', b[0]], sel.last ? ['LAST SOLD', sel.last] : null, sel.cheapest ? ['UNDERCUT', Math.max(b[0], sel.cheapest - 1)] : null, ['CEILING', b[1]]].filter(Boolean);
+        right += `<div class="mkp" style="border-color:${rr[1]}66"><span class="lbl">LIST A LOOK</span>` +
+          `<div class="mkrow" style="border:0;padding:0"><img src="${img(sel.id)}" alt=""><span class="t"><b>${nmEsc(sel.n)}</b>` +
+          `<span style="color:${rr[1]}">${SHIP_KIND_N[sel.kind]} · ${rr[0]} · ${nmEsc(pilot(sel.hull))}</span></span><button class="mks" data-a="mkSel" data-v="" tabindex="-1">CHANGE</button></div>` +
+          `<div class="mkprice"><button class="mks" data-a="mkStep" data-v="-10" tabindex="-1">−10</button><button class="mks" data-a="mkStep" data-v="-1" tabindex="-1">−1</button>` +
+          `<span class="v">${CUR.sym} ${p.toLocaleString()}</span><button class="mks" data-a="mkStep" data-v="1" tabindex="-1">+1</button><button class="mks" data-a="mkStep" data-v="10" tabindex="-1">+10</button></div>` +
+          `<div class="mkchips">${chips.map(c => `<button class="mks" data-a="mkPrice" data-v="${c[1]}" tabindex="-1">${c[0]} · ${c[1].toLocaleString()}</button>`).join('')}</div>` +
+          `<span style="font-size:13px;color:#94a3b8">${sel.r === 'epic' ? 'An' : 'A'} ${rr[0].toLowerCase()} look sells for ${CUR.sym} ${b[0]}–${b[1].toLocaleString()}. Sold, you get <b style="color:#fde68a">${CUR.sym} ${(p - cut).toLocaleString()}</b> (the aftermarket keeps ${d.cut}%).</span>` +
+          (ShipLook.pick(sel.hull, sel.kind) === sel.id ? `<span class="lbl" style="color:#fca5a5">${nmEsc(pilot(sel.hull))} WEARS IT NOW: LISTED, IT COMES OFF THE SHIP</span>` : '') +
+          `<button class="bigbtn" style="background:${d.open ? K : '#334155'};color:#12061f" data-a="${d.open ? 'mkList' : ''}" tabindex="-1"${d.open ? '' : ' disabled'}>LIST IT · ${CUR.sym} ${p.toLocaleString()}</button></div>`;
+      } else {
+        const can = d.sellable.slice().sort((a, b) => NM_RAR_ORDER(b.r) - NM_RAR_ORDER(a.r) || (a.n < b.n ? -1 : 1));
+        right += `<div class="mkp"><span class="lbl">LIST A LOOK · PICK ONE</span>` +
+          (can.length ? `<div class="mkpick">${can.map(x => `<button data-a="mkSel" data-v="${nmEsc(x.item)}" tabindex="-1" title="${nmEsc(x.n)}" style="--rc:${rar(x.r)[1]};border-color:${rar(x.r)[1]}55">` +
+              `<img src="${img(x.id)}" alt="${nmEsc(x.n)}" loading="lazy"></button>`).join('')}</div>`
+            : `<span style="font-size:13px;color:#64748b">No looks to sell yet: the looks packs give can be sold here, and the looks bought here.</span>`) + `</div>`;
+      }
+      if (d.history.length) right += `<div class="mkp"><span class="lbl">YOUR TRADES</span>` + d.history.slice(0, 6).map(x =>
+        `<div class="mkrow"><img src="${img(x.id)}" alt=""><span class="t"><b>${nmEsc(x.n)}</b><span>${x.sold ? 'sold' : 'bought'}</span></span>` +
+        `<span class="lbl" style="color:${x.net > 0 ? '#86efac' : '#fca5a5'}">${x.net > 0 ? '+' : '−'}${CUR.sym} ${Math.abs(x.net).toLocaleString()}</span></div>`).join('') + `</div>`;
+    }
+    if (d.sales.length) right += `<div class="mkp"><span class="lbl">SOLD LATELY · EVERYONE</span>` + d.sales.slice(0, 5).map(x =>
+      `<div class="mkrow"><img src="${img(x.id)}" alt=""><span class="t"><b>${nmEsc(x.n)}</b><span style="color:${rar(x.r)[1]}">${rar(x.r)[0]}</span></span>` +
+      `<span class="lbl" style="color:#fde68a">${CUR.sym} ${x.price.toLocaleString()}</span></div>`).join('') + `</div>`;
+    right += `<span class="cnote">The aftermarket keeps ${d.cut}% of a sale. Gift credits buy packs, not other players' looks. ${d.buysADay} looks a day at most.</span>`;
+    return `<div class="col">${head}${closed}<div class="mk">${left}<div class="mkr">${right}</div></div></div>`;
   },
   previewHTML(title, col, tag, body) {
     return `<div class="col"><div class="sub"><button class="subb" data-a="store" data-v="home" tabindex="-1"><i>‹</i>STORE</button>` +
@@ -91182,13 +91594,24 @@ const NM = {
   },
   key(k) {
     if (NM.op) return NM.opKey(k);
-    if (NM.cal) { if ((k === 'escape' || (k === 'enter' && NM.cal.stage === 'got')) && NM.cal.stage !== 'swing' && NM.cal.stage !== 'fly') NM.act(k === 'enter' ? 'calPack' : 'calX'); return true; }
+    if (NM.cal) {
+      // ENTER or SPACE on the box: the first door that waits (a pad or a keyboard had no way to open one);
+      // a guest's SPACE stays put, since it is the key that plays and the door would ask them to sign in
+      if ((k === 'enter' || (k === ' ' && Packs.d && Packs.d.signedIn)) && NM.cal.stage === 'box') {
+        const x = Packs.d && Packs.d.calendar.doors.find(d => d.ready && !d.claimed);
+        if (x) NM.calDoor(x.day);
+        return true;
+      }
+      if ((k === 'escape' || (k === 'enter' && NM.cal.stage === 'got')) && NM.cal.stage !== 'swing' && NM.cal.stage !== 'fly') NM.act(k === 'enter' ? 'calPack' : 'calX');
+      return true;
+    }
     // THE SIDES, open: Esc, Enter or Space shuts it, a tab key shuts it and goes on to that tab, the rest stop here
     if (NM.sides) { if (k === 'escape' || k === 'enter' || k === ' ') { NM.act('sidesX'); return true; } if (!(k >= '1' && k <= '4' && k.length === 1)) return true; NM.sides = false; }
     if (k >= '1' && k <= '4' && k.length === 1) { NM.setTab(['play', 'hangar', 'career', 'store'][+k - 1]); return true; }
     if (k === 'escape') {
       if (NM.gear || NM.modes || NM.packInfo) { NM.gear = NM.modes = NM.packInfo = false; NM.sig = ''; return true; }
       if (NM.tab === 'hangar' && NM.sub !== 'home') { NM.sub = 'home'; NM.sig = ''; Audio_.select(); return true; }
+      if (NM.tab === 'store' && NM.store === 'market' && NM.mkt && NM.mkt.sel) { NM.mkt.sel = ''; NM.sig = ''; Audio_.select(); return true; }
       if (NM.tab === 'store' && NM.store !== 'home') { NM.store = 'home'; NM.sig = ''; Audio_.select(); return true; }
       if (NM.tab !== 'play') { NM.setTab('play'); return true; }
       return false;
@@ -91309,7 +91732,16 @@ const NM = {
       }
       case 'packOpen': T.opStart(); return;
       case 'opDone': T.op = null; T.sig = ''; Audio_.select(); return;
-      case 'opFlip': if (T.op && T.op.items) { T.op.flips[+v] = true; const c = T.f.querySelector(`[data-r="card${v}"]`); if (c) c.style.transform = 'rotateY(180deg)'; Audio_.select(); const d = T.f.querySelector('.done'); if (d && T.op.flips.every(Boolean)) d.textContent = 'DONE'; } return;
+      case 'opFlip': if (T.op && T.op.items) {
+        const j = +v, was = T.op.flips[j], it = T.op.items[j];
+        T.op.flips[j] = true;
+        const c = T.f.querySelector(`[data-r="card${v}"]`);
+        if (c) { c.style.transform = 'rotateY(180deg)'; if (c.parentNode) c.parentNode.classList.add('f'); }
+        if (!was && it && (it.r === 'epic' || it.r === 'legendary')) { Audio_.select(); setTimeout(() => Audio_.levelup(), 280); }
+        else if (!was && it && it.r === 'rare') { Audio_.select(); Audio_.tone(660, 0.16, 'triangle', 0.08, 990, 0.25); }
+        else Audio_.select();
+        const d = T.f.querySelector('.done'); if (d && T.op.flips.every(Boolean)) d.textContent = 'DONE';
+      } return;
       // CAREER
       case 'profile':
         if (Account.me) window.open('/leaderboard/#u/' + encodeURIComponent(String(Account.me.name || '').toLowerCase()), '_blank', 'noopener');
@@ -91320,7 +91752,38 @@ const NM = {
       case 'codex': openCodex('menu'); return;
       case 'boards': window.open('/leaderboard/', '_blank', 'noopener'); return;
       // the STORE
-      case 'store': T.store = v; T.sig = ''; Audio_.select(); return;
+      case 'store': T.store = v; T.sig = ''; Audio_.select(); if (v === 'market') Market.load(); return;
+      // THE AFTERMARKET
+      case 'mkF': T.mk().f = v; T.sig = ''; Audio_.select(); return;
+      case 'mkBuy': {
+        const m = T.mk(), x = Market.d && Market.d.looks.find(l => l.lid === v);
+        if (!x || Market.busy) return;
+        if (m.ask !== v || uiTime >= m.askT) { m.ask = v; m.askT = uiTime + 3.5; T.sig = ''; Audio_.select(); setTimeout(() => { T.sig = ''; }, 3600); return; }
+        m.ask = ''; T.sig = '';
+        Market.buy(x.lid, x.price).then(okd => { if (!okd && Market.err) T.say(Market.err); T.sig = ''; });
+        return;
+      }
+      case 'mkSel': {
+        const m = T.mk(), x = v && Market.d && Market.d.sellable.find(l => l.item === v);
+        m.sel = x ? v : '';
+        if (x) { const b = Market.d.bounds[x.r] || [1, 1]; m.price = Math.max(b[0], Math.min(b[1], x.last || x.cheapest || Math.round((b[0] + b[1]) / 4))); }
+        T.sig = ''; Audio_.select(); return;
+      }
+      case 'mkStep': case 'mkPrice': {
+        const m = T.mk(), x = Market.d && Market.d.sellable.find(l => l.item === m.sel);
+        if (!x) return;
+        const b = Market.d.bounds[x.r] || [1, 1];
+        m.price = Math.max(b[0], Math.min(b[1], a === 'mkStep' ? (m.price || b[0]) + (+v || 0) : (+v || b[0])));
+        T.sig = ''; Audio_.select(); return;
+      }
+      case 'mkList': {
+        const m = T.mk(), x = Market.d && Market.d.sellable.find(l => l.item === m.sel);
+        if (!x || Market.busy) return;
+        const b = Market.d.bounds[x.r] || [1, 1], p = Math.max(b[0], Math.min(b[1], m.price || b[0]));
+        Market.list(x.item, p).then(okd => { if (okd) m.sel = ''; else if (Market.err) T.say(Market.err); T.sig = ''; });
+        return;
+      }
+      case 'mkOff': if (!Market.busy) Market.off(v).then(okd => { if (!okd && Market.err) T.say(Market.err); T.sig = ''; }); return;
       case 'support': window.open(NM_PATREON, '_blank', 'noopener'); return;
     }
   },
@@ -91364,6 +91827,7 @@ const NM = {
     if (!c || c.stage !== 'box' || Packs.busy) return;
     const x = Packs.d && Packs.d.calendar.doors.find(d => d.day === day);
     if (!x || !x.ready || x.claimed) return;
+    if (!Packs.d.signedIn) { fsDoorSignIn(); return; }   // A DOOR IS AN ACCOUNT'S (src/packs.js)
     Packs.act({ op: 'door', day }, d => {
       if (!NM.cal || !d.gave) { NM.sig = ''; return; }
       NM.cal = { stage: 'swing', day, kind: d.gave, auto: c.auto };
@@ -91421,6 +91885,7 @@ const NM = {
     }).join('');
     const say = Packs.err ? `<span class="perr">${nmEsc(Packs.err)}</span>`
       : c.stage !== 'box' ? '' : !d ? `<span class="lbl">${Packs.status === 'offline' ? 'THE CALENDAR CANNOT BE READ: OFFLINE' : 'ONE MOMENT…'}</span>`
+      : wait && !d.signedIn ? `<span class="lbl" style="color:#fde68a">${wait === 1 ? 'A DOOR IS READY' : wait + ' DOORS ARE READY'} · SIGN IN TO OPEN ${wait === 1 ? 'IT' : 'THEM'}: PRESS ${wait === 1 ? 'IT' : 'ONE'}</span>`
       : wait ? `<span class="lbl" style="color:#fde68a">${wait === 1 ? 'A DOOR IS READY: PRESS IT' : wait + ' DOORS ARE READY: PRESS ONE'}</span>`
       : `<span class="lbl">${doors.some(x => !x.ready) ? 'TODAY’S DOOR IS OPEN · THE NEXT ONE TOMORROW' : 'EVERY DOOR IS OPEN'}</span>`;
     let got = '';
@@ -91433,7 +91898,7 @@ const NM = {
         `<div style="display:flex;gap:12px;margin-top:6px"><button class="pbtn" data-a="calPack" tabindex="-1" style="background:${art.col};color:#0b0f1a">OPEN IT NOW ›</button>` +
         `<button class="pbtn" data-a="calBack" tabindex="-1" style="border:1px solid #475569;color:#e2e8f0">LATER</button></div></div>`;
     }
-    return `<div class="op cal" style="z-index:16"><div class="dim" data-a="${c.stage === 'box' ? 'calX' : ''}"></div>` +
+    return `<div class="op cal" style="z-index:16" data-k="cal" data-out="f"><div class="dim" data-a="${c.stage === 'box' ? 'calX' : ''}"></div>` +
       `<div class="calhd"><span class="big" style="font-size:30px;letter-spacing:.12em">THE CALENDAR</span>` +
       `<span class="lbl">A DOOR A DAY, 7 TO 31 DECEMBER · A PACK BEHIND EACH · THE STARRED ONES HOLD A YEAR 1 CELEBRATION PACK</span>${say}</div>` +
       `<button class="calx" data-a="${c.stage === 'box' || c.stage === 'got' ? 'calX' : ''}" tabindex="-1">ESC ✕</button>` +
@@ -91468,8 +91933,11 @@ const NM = {
       NM.got(o.items.map(it => Object.assign({}, it, { kind: it.kind })), o.n);
       if (o.stage === 'focus') NM.ripPaint();
       if (o.stage === 'waiting') NM.opBurst();
+    }, () => {   // refused, or the server never answered: back to the packs, saying why, never left on a torn pack
+      if (NM.op !== o) return;
+      NM.op = null; NM.say(Packs.err || 'COULD NOT OPEN IT: TRY AGAIN'); NM.sig = '';
+      Packs.load();
     });
-    setTimeout(() => { if (NM.op === o && !o.items && Packs.err) { NM.op = null; NM.sig = ''; } }, 4000);
   },
   opKey(k) {
     const o = NM.op;
@@ -91479,6 +91947,8 @@ const NM = {
       return true;
     }
     if (o.stage === 'burst') { NM.opCards(); return true; }
+    // torn open, the server still to answer: ESC leaves (what it gave is in RECENT once it has)
+    if (o.stage === 'waiting') { if (k === 'escape') { NM.op = null; NM.sig = ''; Packs.load(); } return true; }
     if (o.stage === 'cards') {
       if (k === ' ' || k === 'enter') {
         const j = o.flips.indexOf(false);
@@ -91539,13 +92009,15 @@ const NM = {
     if (o.stage === 'cards') {
       const cards = (o.items || []).map((it, j) => {
         const rc = (NM_RAR[it.r] || NM_RAR.common)[1];
-        return `<button class="card" data-a="opFlip" data-v="${j}" tabindex="-1" aria-label="${nmEsc(it.n)}" style="animation:nmRise .75s ${(j * 0.14).toFixed(2)}s cubic-bezier(.2,.8,.2,1) both">` +
+        const big = it.r === 'epic' || it.r === 'legendary';
+        return `<button class="card${o.flips[j] ? ' f' : ''}" data-a="opFlip" data-v="${j}" tabindex="-1" aria-label="${nmEsc(it.n)}" style="--pc:${o.art.col};animation:nmRise .75s ${(j * 0.14).toFixed(2)}s cubic-bezier(.2,.8,.2,1) both">` +
+          (it.r !== 'common' ? `<span class="burst" style="box-shadow:0 0 ${big ? 90 : 50}px ${big ? 26 : 12}px ${rc}${big ? 'aa' : '77'},inset 0 0 40px ${rc}55"></span>` : '') +
           `<div class="in" data-r="card${j}" style="transform:rotateY(${o.flips[j] ? 180 : 0}deg)"><div class="bk" style="border:2px solid ${o.art.col};box-shadow:0 0 40px ${o.art.col}40">` +
-          `<span style="font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:18px;letter-spacing:.3em;color:#e2e8f0">VOIDRUNNER</span><span class="lbl">${nmEsc(o.n)}</span></div>` +
+          `<span class="em"></span><span style="font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:18px;letter-spacing:.3em;color:#e2e8f0">VOIDRUNNER</span><span class="lbl">${nmEsc(o.n)}</span></div>` +
           `<div class="fr" style="box-shadow:0 0 50px ${rc}80;border:2px solid ${rc}">${NM.cardFace(it)}</div></div></button>`;
       }).join('');
       const refund = o.refund ? `<span class="lbl" style="color:#fde68a">A FULL SET: ${CUR.sym} ${o.refund} BACK</span>` : '';
-      return `<div class="op"><div class="dim"></div><div class="cards"><span class="lbl" style="color:#cbd5e1">${nmEsc(o.n)} · CLICK A CARD TO TURN IT</span>` +
+      return `<div class="op cs" data-k="op" data-out="f"><div class="dim"></div><div class="cards"><span class="lbl" style="color:#cbd5e1">${nmEsc(o.n)} · ${isTouch && !Pad.active ? 'TAP' : 'CLICK'} A CARD TO TURN IT</span>` +
         `<div class="crow">${cards}</div>${refund}<button class="done" style="border:1px solid ${o.art.col};color:#f8fafc" data-a="opDone" tabindex="-1">${o.flips.every(Boolean) ? 'DONE' : 'SKIP'}</button></div></div>`;
     }
     const burst = o.stage === 'burst';
@@ -91563,7 +92035,7 @@ const NM = {
       Array.from({ length: 18 }, (_, i) => `<span style="position:absolute;left:${((nmH(i + 21) - 0.5) * 120).toFixed(0)}px;bottom:0;width:${(3 + nmH(i + 31) * 4).toFixed(1)}px;height:${(3 + nmH(i + 31) * 4).toFixed(1)}px;border-radius:50%;background:#fff;box-shadow:0 0 8px 2px ${bc};--mx:${((nmH(i + 41) - 0.5) * 70).toFixed(0)}px;animation:nmMote ${(0.9 + nmH(i + 51)).toFixed(2)}s ${(0.15 + i * 0.08).toFixed(2)}s ease-out infinite"></span>`).join('') +
       `<div style="position:absolute;left:-120px;bottom:-42px;width:240px;height:84px;border-radius:50%;background:radial-gradient(ellipse 50% 50% at 50% 50%,#fff 0%,${bc} 38%,${bc}00 72%);animation:nmFlare .55s ease-in-out infinite"></div>` +
       `<div style="position:absolute;left:-130px;bottom:-60px;width:260px;height:120px;border-radius:50%;border:3px solid ${bc};box-shadow:0 0 24px ${bc};animation:nmRing 1s ease-out both"></div></div>` : '';
-    return `<div class="op"><div class="dim"></div><div class="glow" data-r="glow"></div>${burst ? '<div class="flash"></div>' : ''}` +
+    return `<div class="op" data-k="op" data-out="f"><div class="dim"></div><div class="glow" data-r="glow"></div>${burst ? '<div class="flash"></div>' : ''}` +
       `<div class="ripw"><div data-r="shadow" style="position:absolute;left:8%;right:8%;bottom:-34%;height:70px;border-radius:50%;background:rgba(0,0,0,.75);filter:blur(18px)"></div>` +
       `<div data-r="tilt" style="position:absolute;inset:0;transform-style:preserve-3d;transition:transform .18s ease-out;touch-action:none;cursor:grab">` +
       `<div data-r="shake" style="position:absolute;inset:0;transform-style:preserve-3d;${burst ? 'animation:nmShake .45s ease both,nmSink 1.6s .45s ease-out forwards;' : ''}">` +
@@ -91804,7 +92276,7 @@ function fsNote(text, col) { FS.note = { text, col: col || FS_COL, at: uiTime };
    above). FS_ART_VER is stamped from the file's contents by the art kit's
    bundle.mjs, so a new art file is never served out of a stale cache.
 =========================================================================== */
-const FS_ART_VER = '555f060017';
+const FS_ART_VER = '800d4a228d';
 const FS_ART = { status: 'none', t0: 0, ms: 0 };
 function fsArtWanted() {
   if (fsLive()) return true;
@@ -91947,9 +92419,9 @@ const Snow = {
     } catch (e) {}
   },
   flush() {
-    const b = fsP(), p = b.pending;
-    if (!p) return;
-    if (p.day !== hlToday()) { b.pending = null; Save.writeLocal(); Save.flush(); return; }
+    const b = fsP(), p = b.pending, today = hlToday();
+    if (!p || !today) return;                // the server's day not known yet: kept, not judged
+    if (p.day !== today) { b.pending = null; Save.writeLocal(); Save.flush(); return; }
     Snow.turnIn(p);
   }
 };
@@ -92042,6 +92514,7 @@ const Weekly = {
    the snow and the lights belong to event mode and to the event's run. */
 function fsMenuTick(dt) {
   fsArtEnsure();
+  fsAccountTick();
   if (!fsLive() || state !== 'menu') return;
   if (Date.now() - FS.lastLoad > 3 * 60000) { FS.lastLoad = Date.now(); Snow.load(); Wallet.load(); if (fsEventMode()) Packs.load(); }
   // signed in from the packs screen: what it holds and may open, asked again
@@ -92667,7 +93140,10 @@ function fsDrawCard() {
    a YEAR 1 CELEBRATION PACK), and the packs on the right, held, bought for
    VOID CREDITS and opened. The server keeps all of it (src/packs.js): this
    only asks, and shows what it is told. A pack opens signed in, because what
-   comes out is a look the account wears (CUSTOMIZE); held, it waits.
+   comes out is a look the account wears (CUSTOMIZE); held, it waits. A door
+   opens signed in too (7 Dec 2026): a guest's calendar was a new one every
+   time the browser was cleared. A guest's press is a way to sign in, and
+   the calendar comes back after (fsDoorSignIn, fsAccountTick).
 
    THE OPENING. FS_PACK_FILM names a film per pack (the 3D opening renders, to
    come): while one is named, opening plays it and then turns the cards over;
@@ -92690,26 +93166,39 @@ const Packs = {
   },
   take(d) { if (d && d.packs && d.calendar) Packs.d = d; },
   async post(body) {
-    const r = await fetch('/api/packs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                          body: JSON.stringify(Object.assign({ pid: myPid() }, body)) });
+    // given up on after 15 s: a pack mid-rip waits on this, and a school network can hold a request for minutes
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
+    let r;
+    try {
+      r = await fetch('/api/packs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify(Object.assign({ pid: myPid() }, body)), signal: ac ? ac.signal : undefined });
+    } finally { clearTimeout(t); }
     let d = null;
     try { d = await r.json(); } catch (e) {}
     if (d) Packs.take(d);
     return { ok: r.ok, status: r.status, d };
   },
-  async act(body, done) {
+  async act(body, done, fail) {
     if (Packs.busy) return;
     Packs.busy = true; Packs.err = '';
+    let ok = false;
     try {
       const r = await Packs.post(body);
-      if (r.ok) done(r.d);
-      else Packs.err = r.status === 402 ? 'NOT ENOUGH ' + CUR.n : r.status === 401 ? 'SIGN IN TO OPEN PACKS' :
-                       r.status === 409 ? 'NOT YET' : 'COULD NOT REACH THE SERVER';
-    } catch (e) { Packs.err = 'COULD NOT REACH THE SERVER'; }
+      if (r.ok) { ok = true; done(r.d); }
+      else Packs.err = r.status === 402 ? 'NOT ENOUGH ' + CUR.n :
+                       r.status === 401 ? (body.op === 'door' ? 'SIGN IN TO OPEN YOUR DOOR' : 'SIGN IN TO OPEN PACKS') :
+                       r.status === 409 ? (r.d && r.d.error === 'that pack is already yours once' ? 'THAT PACK IS ALREADY YOURS' : 'NOT YET') :
+                       'COULD NOT REACH THE SERVER';
+    } catch (e) { if (!ok) Packs.err = 'COULD NOT REACH THE SERVER'; }
     Packs.busy = false;
+    if (!ok && fail) { try { fail(); } catch (e) {} }
     Wallet.load();
   },
+  /* A DOOR IS AN ACCOUNT'S (src/packs.js): a guest's press is a way to sign
+     in, and the calendar comes back once they have (fsAccountTick). */
   door(day) {
+    if (Packs.d && !Packs.d.signedIn) { fsDoorSignIn(); return; }
     Packs.act({ op: 'door', day }, d => {
       if (d.gave) { fsNote('BEHIND THE DOOR:  ' + d.packs[d.gave].n, d.gave === 'celebration-y1' ? '#fde68a' : FS_COL); Audio_.levelup(); }
     });
@@ -92723,6 +93212,30 @@ const Packs = {
   }
 };
 function fsPacksOpen() { Packs.on = true; Packs.err = ''; Packs.reveal = null; Packs.load(); Wallet.load(); uiArm = 0.2; Audio_.select(); }
+/* A guest pressed a door: sign in, and the calendar comes back after. */
+function fsDoorSignIn() {
+  FS.doorAfterIn = true;
+  try { if (NM.cal) NM.cal = null; NM.sig = ''; } catch (e) {}
+  AcctUI.open('in');
+  AcctUI.say('SIGN IN TO OPEN YOUR DOOR · YOUR PACKS ARE KEPT ON YOUR ACCOUNT', true);
+}
+/* The account changed (signed in, out, or found at boot): what the server
+   keeps for an account, asked for again, and a door pressed as a guest
+   brought back. */
+function fsAccountTick() {
+  let me = '';
+  try { me = Account.me ? Account.me.name : ''; } catch (e) { return; }
+  if (FS.who === undefined) { FS.who = me; return; }
+  if (me === FS.who) return;
+  FS.who = me;
+  Wallet.load(); Packs.load();
+  try { Weekly.load(); } catch (e) {}
+  if (fsLive()) Snow.load();
+  if (me && FS.doorAfterIn && fsLive()) {
+    FS.doorAfterIn = false;
+    try { if (NM.up && NM_CAL_CELLS.length) NM.calOpen(false); else if (fsEventMode()) fsPacksOpen(); } catch (e) {}
+  }
+}
 function fsPacksClose() { Packs.on = false; Packs.reveal = null; uiArm = 0.2; Audio_.select(); }
 // a door is waiting: the button says so
 const fsDoorWaiting = () => !!(Packs.d && Packs.d.calendar.doors.some(x => x.ready && !x.claimed));
@@ -92772,9 +93285,10 @@ function fsPacksClick() {
   if (inRect(mouse.x, mouse.y, g.back)) { fsPacksClose(); return; }
   const d = Packs.d;
   if (!d) return;
-  d.calendar.doors.forEach((x, i) => {
-    if (inRect(mouse.x, mouse.y, fsDoorRect(i, g)) && x.ready && !x.claimed) Packs.door(x.day);
-  });
+  for (let i = 0; i < d.calendar.doors.length; i++) {
+    const x = d.calendar.doors[i];
+    if (inRect(mouse.x, mouse.y, fsDoorRect(i, g)) && x.ready && !x.claimed) { Packs.door(x.day); return; }
+  }
   for (const k of FS_PACK_IDS) {
     const r = g.packs[k], P = d.packs[k];
     if (inRect(mouse.x, mouse.y, r.open) && P.held > 0) {
@@ -101293,6 +101807,10 @@ const AcctUI = {
     if (Account.off()) return;
     if (!AcctUI.el) AcctUI.build();
     AcctUI.on = true;
+    /* The form keeps its keys from the game, their key-ups too: a key held as
+       it opened (ENTER on a calendar door) would stay held, and the game's
+       next press of it would be lost. */
+    for (const kk in keys) keys[kk] = false;
     AcctUI.el.hidden = false;
     AcctUI.show(view || (Account.me ? 'me' : 'in'));
     clearInterval(AcctUI.tick);
@@ -104905,6 +105423,7 @@ const Bug = {
     Bug.from = from || state;
     Bug.ctx = bugCtx(Bug.from);               // where the game was the moment it was asked for
     Bug.on = true;
+    for (const kk in keys) keys[kk] = false;  // its key-ups are the form's: nothing stays held behind it (as ACCOUNTS)
     Bug.el.hidden = false;
     Bug.show('form');
     Audio_.select();

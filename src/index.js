@@ -36,6 +36,8 @@
                         here), and the Christmas calendar's doors (packs.js)
      /api/quests        THE WEEKLY QUESTS: this week's three, and a run of the
                         ordinary game filed toward them (weekly.js, quests.js)
+     /api/market        THE AFTERMARKET: players' looks listed, taken down and
+                        bought for VOID CREDITS, player to player (market.js)
      /api/bug           REPORT A BUG: a player's report in, and the reports for an
                         admin to read and mark off (bug.js; the page is /bugs/)
 
@@ -62,6 +64,7 @@ import survey from './survey.js';
 import wallet from './wallet.js';
 import snow, { snowVerdicts } from './snow.js';
 import packs from './packs.js';
+import market from './market.js';
 import weekly from './weekly.js';
 import bug from './bug.js';
 import boards, { foldBoards } from './boards.js';
@@ -83,7 +86,8 @@ const ROUTES = { '/api/leaderboard': leaderboard, '/api/room': room, '/api/turn'
                  '/api/boards': boards, '/api/vault': vault, '/api/tales': tales, '/api/live': live, '/api/film': film,
                  '/api/parts': parts, '/api/patreon': patreon, '/api/patreon/link': patreon, '/api/patreon/back': patreon,
                  '/api/patreon/hook': patreon, '/api/felled': felled, '/api/survey': survey,
-                 '/api/wallet': wallet, '/api/snow': snow, '/api/packs': packs, '/api/quests': weekly, '/api/bug': bug };
+                 '/api/wallet': wallet, '/api/snow': snow, '/api/packs': packs, '/api/quests': weekly, '/api/bug': bug,
+                 '/api/market': market };
 
 export default {
   async fetch(req, env, ctx) {

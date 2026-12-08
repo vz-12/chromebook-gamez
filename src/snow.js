@@ -221,10 +221,16 @@ async function join(env, ev, id, b, today, who) {
   return reply(Object.assign({ joined: side }, await view(env.DB, id, ev, today, who.pids)));
 }
 
+/* A run held to what its time could do, as a weekly run is (weekly.js): at
+   most a hundred bodies a second, and a wave every three seconds. Without it
+   a run of fifteen seconds could report a hundred thousand kills, and a
+   score to match. */
+export const pacePlausible = r => r.kills <= r.time * 100 + 500 && r.wave <= r.time / 3 + 5;
+
 /* THE HAUL's score is what it delivered: never more presents than its kills
    could have left, never more for them than the longest line pays. */
 export function haulPlausible(r) {
-  if (!(r.time >= MIN_TIME) || !(r.score > 0)) return false;
+  if (!(r.time >= MIN_TIME) || !(r.score > 0) || !pacePlausible(r)) return false;
   if (r.presents > r.kills * HAUL_PER.kill + HAUL_PER.extra) return false;
   const each = (HAUL_PER.base + HAUL_PER.per * Math.min(HAUL_LINE, r.longest || HAUL_LINE)) * (1 + 0.05 * r.wave) * 2;   // × 2: an escalated run's score
   return r.score <= r.presents * each + 1000;
@@ -232,7 +238,7 @@ export function haulPlausible(r) {
 /* THE TWELVE DAYS' score: a boss a day and its bonuses, and what its bodies
    are worth, bounded by the days it held. */
 export function daysPlausible(r, open) {
-  if (!(r.time >= MIN_TIME) || !(r.score > 0)) return false;
+  if (!(r.time >= MIN_TIME) || !(r.score > 0) || !pacePlausible(r)) return false;
   if (r.cleared > r.wave || r.cleared > open || r.wave > open) return false;
   const n = r.wave, perDays = n * (n + 1) / 2;
   const top = (DAYS_PTS.boss * 2 + DAYS_PTS.clean) * perDays + DAYS_PTS.finish * n + KILL_AVG * r.kills * (1 + 0.05 * 25) + 300 * 60;
@@ -319,6 +325,9 @@ export default async function snow(req, env) {
   if (!isPid(b.pid)) return reply({ error: 'bad pid' }, 400);
   if (!snowOpen(ev, today)) return reply({ error: 'the event is closed' }, 409);
   const who = await pidsOf(req, env, b.pid);
+  // written to the profile asking, unless it is another account's: then to this account's first (wallet.js, pidsOf)
+  if (!who.pid) return reply({ error: 'that profile is another account\'s' }, 403);
+  b.pid = who.pid;
   if (b.op === 'side') return join(env, ev, id, b, today, who);
   if (b.op === 'run') return run(req, env, ev, id, b, today, who);
   return reply({ error: 'bad op' }, 400);
