@@ -1,10 +1,10 @@
 # VOIDRUNNER — the voice plan
 
 Voice acting for VOIDRUNNER, paid for out of the ElevenLabs credits (about
-60,000 unspent). This is part one: who everyone is, how each of them sounds,
-and every line they say. Nothing has been generated, no voice has been
-designed and no code has changed. This file is `.md`, so `.assetsignore` keeps
-it off the public site.
+60,000 unspent). It began as the plan: who everyone is, how each of them
+sounds, and every line they say. It is now built; **As built** below says
+what changed on the way and where everything lives. This file is `.md`, so
+`.assetsignore` keeps it off the public site.
 
 It is drawn from the game itself: the FORGOTTEN TALES pages (`TALE_TEXT`), the
 codex, the intro film (`intro-art.js`), every dialogue table in `index.html`,
@@ -19,6 +19,68 @@ nothing here touches them.
 2. Then new lines: move activations, characters just talking, co-op above
    all, and anywhere else they fit. Free rein on the lines and the acting.
 3. Lines that read as AI-written are rewritten to sound like a real game.
+
+## As built (8 Dec 2026)
+
+**Recorded:** 784 clips in `voice/` (Opus, mono, 32 kbps, 7.9 MB), from 64
+generations on `eleven_v4`. 50,789 of the 60,666 credits are spent; 9,877
+are left. One paid transcription was tried and refused for want of credits
+(it priced at 13,441, not the 747 estimated); don't run paid transcription.
+
+**The cast, as you chose it** (the table in section 2 is the plan's first
+guess; `scripts/voice/lines.mjs`, `VOICES`, holds the real voice ids):
+
+| Character | Voice |
+| --- | --- |
+| VOIDRUNNER (and THE LOST SOUL) | a young man |
+| EMBER | middle-aged, loud, Filipino, with the accent ("Tara na!", "Sige!") |
+| THE HACKER | the only woman in the cast, a heavy Russian accent. Every prompt must open with `*everything in a heavy russian accent*`, in asterisks, or the voice drops the accent |
+| THE VAGRANT | deep and raspy |
+| STITCHES | its own voice now, high-pitched and unhinged, with its own lines (no longer borrowed) |
+
+**The pipeline:** `scripts/voice/lines.mjs` (every line: id, words, the
+game's old text) → `make.mjs` (the generation batches) → ElevenLabs →
+`cut.py` (forced alignment with pocketsphinx, cuts moved into real pauses,
+trimmed, levelled, `voice/<who>/<name>-<hash>.opus` and
+`voice/manifest.json`). `retext.mjs` changed 207 dialogue strings in
+`index.html` to the words as recorded, so the game finds a story line's
+clip by the words it already shows.
+
+**In the game (`Vox`, in `index.html` after the music):**
+
+- Story lines are found by their words (`Vox.say`, `Vox.see` where a scene
+  draws its own text); everything new plays by id or as one of a group at
+  random, never the same one twice running (`Vox.bark`).
+- One voice at a time: story > boss > partner and moves > bark. Timed scenes
+  (ROOT's last words, THE FOUNDER at the door, THE AMALGAM) wait for the line
+  before to finish instead of cutting it off. The music dips under a voice.
+- Settings: **VOICES** (a volume, under EFFECTS) and **CHATTER** (off keeps
+  the story and the bosses and drops the pilots, THE RECORD and the shop).
+- A bark shows who is talking and what they said, low in the middle of the
+  screen; story lines are already on screen in their own boxes.
+- THE OUTSIDER's hub tutorial waits for him to finish a line before the next.
+- Presentation only: nothing in it reads `simRand` or changes the run, and
+  `npm test` (determinism) and `test:lockstep` pass.
+- **The pilots' radio:** co-op banter plays over their comms (the voice
+  squeezed to a handset's band and driven a little, a burst of static as the
+  key goes down and up, a faint hiss under it).
+
+**Your long banter (8 Dec), recorded and in:**
+
+- VOIDRUNNER + EMBER, VOIDRUNNER + THE HACKER and EMBER + STITCHES each open
+  a co-op run with theirs two runs in three (a short exchange the third).
+  EMBER's "Now then, where's something I can burn to a crisp?" is one clip,
+  shared by both of its openings.
+- VOIDRUNNER + EMBER's wings exchange plays when VOIDRUNNER goes IMAGO while
+  EMBER's vent is open.
+- EMBER's moves: your four lines, two more of each in the same vein, and the
+  two short ones each already had, so five per move, picked at random. Said
+  "300 kelvin" and "50/50" are spoken as "three hundred kelvin" and
+  "fifty-fifty" and subtitled as you wrote them.
+
+**Recorded but silent:** PvP's match lines and the "Them" lines an opponent
+was to hear. PvP is its own Worker and does not serve `voice/`; serving it
+there is all they need. THE ARCHIVIST's per-enemy names were not recorded.
 
 ## What's in here
 
