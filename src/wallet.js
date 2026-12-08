@@ -49,6 +49,12 @@
    the reply says so (`gift`) for the game to announce. A guest profile is
    never gifted (the user, 7 Dec 2026): fresh profiles cost nothing to make,
    so a gift to each could be gathered into one account by signing them in.
+
+   A CLAIMED gift (one with `claim`) is paid only to a read that asks for it
+   (?claim=...): the VOIDRUNNER 2.0 beta's, which the game asks for once its
+   save has opted in to the beta (the user, 8 Dec 2026: "500 tokens as a gift
+   for testing"). Otherwise it is a gift like the rest: signed in, once an
+   account, inside its window, and spent on packs before anything else.
    ========================================================================= */
 import { sessionOf, accountPids } from './auth.js';
 
@@ -82,8 +88,11 @@ const MAX_PAY = 1000000;         // no one payment is ever this large
    inclusive, a wallet read pays it in. */
 export const GIFTS = {
   'first-snow-2026:gift': { amount: 200, from: '2026-12-07', to: '2026-12-31',
-                            note: 'THE FIRST SNOW: a Christmas gift' }   // the user, 7 Dec 2026
+                            note: 'THE FIRST SNOW: a Christmas gift' },   // the user, 7 Dec 2026
+  'v2-beta:tester':       { amount: 500, from: '2026-12-08', to: '2027-06-30', claim: 'v2beta',
+                            note: 'VOIDRUNNER 2.0 BETA: thanks for testing' }   // the user, 8 Dec 2026
 };
+const CLAIM = /^[a-z0-9]{1,16}$/;
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
 const reply = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -150,14 +159,19 @@ export async function walletOf(db, pids) {
 }
 
 /* Pays these profiles (the first is paid, the rest are its account) every
-   gift open today that none of them holds yet. What this call paid. */
-export async function giveGifts(db, pids, today = utcDay()) {
+   gift open today that none of them holds yet, a claimed one only when
+   `claims` names it. What this call paid; `notes` is given what each was for. */
+export async function giveGifts(db, pids, today = utcDay(), claims = [], notes = null) {
   const list = [...new Set(pids.filter(isPid))];
   if (!list.length) return 0;
   let paid = 0;
   for (const [reason, g] of Object.entries(GIFTS)) {
     if (today < g.from || today > g.to) continue;
-    if (await pay(db, list[0], g.amount, reason, { note: g.note, others: list.slice(1) })) paid += g.amount;
+    if (g.claim && !claims.includes(g.claim)) continue;
+    if (await pay(db, list[0], g.amount, reason, { note: g.note, others: list.slice(1) })) {
+      paid += g.amount;
+      if (notes) notes.push(g.note);
+    }
   }
   return paid;
 }
@@ -182,10 +196,13 @@ export async function pidsOf(req, env, pid) {
 
 export default async function wallet(req, env) {
   if (req.method !== 'GET') return reply({ error: 'the wallet is paid by the game, never by a request' }, 405);
-  const pid = new URL(req.url).searchParams.get('pid');
+  const url = new URL(req.url);
+  const pid = url.searchParams.get('pid');
+  const claims = String(url.searchParams.get('claim') || '').split(',').filter(c => CLAIM.test(c)).slice(0, 4);
   const who = await pidsOf(req, env, pid);
   if (!who.pids.length) return reply({ error: 'bad pid' }, 400);
   // signed in only, and paid to the account's own first profile
-  const gift = who.account && who.mine.length ? await giveGifts(env.DB, [...who.mine, ...who.pids]) : 0;
-  return reply(Object.assign(await walletOf(env.DB, who.pids), { gift }));
+  const giftNotes = [];
+  const gift = who.account && who.mine.length ? await giveGifts(env.DB, [...who.mine, ...who.pids], utcDay(), claims, giftNotes) : 0;
+  return reply(Object.assign(await walletOf(env.DB, who.pids), { gift, giftNotes }));
 }

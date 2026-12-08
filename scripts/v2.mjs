@@ -16,6 +16,10 @@
      FUSIONS       two maxed cards that belong together deal a fusion, once
      HEALERS       mend the pack, never each other
      THE ARCHIVIST four decoys at most
+     THE BETA      2.0 is opt-in while it is a beta: asked once on the menu,
+                   a run is 2.0 only when its save said yes, a co-op guest
+                   plays the host's, a daily never is, and a save that said
+                   no plays the normal game exactly as it was
    ========================================================================= */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,10 +45,11 @@ g.run(`pageDead = true; Save.profile.name = 'PILOT'; Save.profile.gfxSeen = GFX_
     rec.dash = false; rec.touch = false; rec.taim = null; rec.local = false;
     rec.press = inputQueue.splice(0); rec.held = ''; rec.ax = P.x + 300; rec.ay = P.y; };`);
 
-// a fresh standard run on a save with the given flags; the room emptied
+// a fresh standard run on a save with the given flags (in the 2.0 beta unless v2: false); the room emptied
 function enter(flags = {}, pilot = 'runner', seed = 7) {
   g.run(`(() => {
     const f = ${JSON.stringify(flags)};
+    Save.profile.v2beta = f.v2 === false ? 'out' : 'in';
     for (const k of ['altPath', 'deepFracture', 'opoDone', 'amalgamDone', 'rootDone', 'tribunalDone', 'devTalkDue', 'trueEnd'])
       Save.profile[k] = !!f[k];
     Save.profile.clears = f.clears || 0;
@@ -130,7 +135,7 @@ ok(lead2.length === 1 && lead2[0] !== leads[0], 'a piece torn off hands the turn
 g.run(`P.iframe = 0; P.revive = 0; P.deadman = 0; P.shield = 0; P.hp = 1; hurtPlayer(9999);`);
 ok(J(g, `state`) === 'dead', 'he can kill you', J(g, `state`));
 ok(J(g, `!!RUN.devTalkDue`), 'and losing to him means he asks again another run');
-ok(J(g, `(() => { const s = String(reviveOrDie); return !/amalDec\\+\\+/.test(s); })()`), 'the decimal point is gone');
+ok(J(g, `amalDec`) === 0, 'and no decimal point on the way');
 // winning
 enter();
 g.run(`wave = 25; startAmalgam(); P.iframe = 1e9; globalThis.__s0 = score; elapsed = 1500;
@@ -180,6 +185,51 @@ g.run(`(() => {
   for (let i = 0; i < 12; i++) { e.atkT = 0; e.atk = 2; bossArchivist(e, 0.016, 1, 0, 400, 2); }
 })()`);
 ok(J(g, `enemies.filter(e => !e.dead && e.type === 'phaser').length`) <= 4, 'four decoys at most, however long the fight', J(g, `enemies.filter(e => !e.dead && e.type === 'phaser').length`));
+
+section('THE BETA');
+g.run(`state = 'menu'; delete Save.profile.v2beta; fsSee('film'); Save.profile.logSeen = LOG_VER; Packs.on = false; Quests.on = false;`);
+ok(J(g, `v2CardDue()`), 'a save never asked is asked, on the menu');
+g.run(`uiArm = 0; v2CardKey('escape')`);
+ok(J(g, `Save.profile.v2beta`) === 'out' && !J(g, `v2CardDue()`), 'ESC: the normal game, and not asked again');
+g.run(`NM.act('v2beta')`);
+ok(J(g, `v2CardDue()`), 'the chip under PLAY asks again');
+g.run(`uiArm = 0; v2CardKey('enter')`);
+ok(J(g, `Save.profile.v2beta`) === 'in' && !J(g, `v2CardDue()`), 'ENTER: in the beta');
+ok(/claim=v2beta/.test(J(g, `String(Wallet.load)`)), 'and the wallet\'s reads ask for the gift');
+enter({ v2: false });
+ok(!J(g, `v2On()`) && !J(g, `runEnds()`), 'a save that said no: a run that does not end');
+ok(J(g, `hpCurve(26) / hpCurve(25)`) > 5, 'the normal curve, the loop\'s jump and all', J(g, `hpCurve(26) / hpCurve(25)`));
+g.run(`toLastSector = 0; stageIdx = STAGES.length - 1; normalIdx = stageIdx; stage = STAGES[stageIdx]; wave = 25; runSet('altPath', true); afterReward();`);
+ok(J(g, `portals.map(p => p.kind).join()`) === 'normal,alt', 'the old gates, no way out', J(g, `portals.map(p => p.kind)`));
+g.run(`for (let i = 0; i < 6; i++) applyUpgrade(UPGRADES.find(u => u.id === 'rate'));
+       for (let i = 0; i < 4; i++) applyUpgrade(UPGRADES.find(u => u.id === 'multi'));`);
+ok(J(g, `fusionsDue().length`) === 0, 'no fusions');
+enter({ v2: false });
+g.run(`wave = 25; P.revive = 0; startAmalgam(); P.iframe = 0; P.hp = 1; hurtPlayer(9999);`);
+ok(J(g, `state`) === 'play' && J(g, `P.hp`) === 1 && J(g, `amalDec`) === 1, 'THE AMALGAM as he was: the decimal point, not death', [J(g, `state`), J(g, `P.hp`)]);
+g.run(`P.iframe = 0; hurtPlayer(9999);`);
+ok(J(g, `state`) === 'play' && Math.abs(J(g, `P.hp`) - 0.1) < 1e-9, 'then 0.1', J(g, `P.hp`));
+ok(Math.abs(J(g, `amalgam.maxHp`) - J(g, `AMAL_PART_HP * 9.1`)) < 1, 'and his four hundred thousand a piece', J(g, `amalgam.maxHp`));
+g.run(`P.iframe = 1e9;`); steps(240);
+ok(J(g, `amalgam.parts.filter(p => p.e && p.e.leading).length`) === 0, 'every piece on its own clock, no turns');
+enter({ v2: false });
+g.run(`(() => {
+  const a = spawnEnemy('healer', P.x + 300, P.y, { elite: false }), b = spawnEnemy('healer', P.x + 340, P.y, { elite: false });
+  for (const e of [a, b]) { e.spd = 0; e.cd = 1e9; e.dmg = 0; e.healT = 0; }
+  b.hp = b.maxHp * 0.3; globalThis.__h = [b.id, b.hp]; P.iframe = 1e9;
+})()`);
+steps(20);
+ok(J(g, `enemies.find(e => e.id === __h[0]).hp`) > J(g, `__h[1]`), 'healers mend each other, as they did');
+// co-op: the guest plays the host's rules, whatever its own save said
+g.run(`Save.profile.v2beta = 'out'; runFlagsNext = Object.assign({}, RUN, { v2: true, codex: {} }); runTake();`);
+ok(J(g, `!!RUN.v2`), 'a co-op guest plays the host\'s 2.0');
+g.run(`Save.profile.v2beta = 'in'; runFlagsNext = Object.assign({}, RUN, { v2: false, codex: {} }); runTake();`);
+ok(!J(g, `!!RUN.v2`), 'and the host\'s normal game');
+g.run(`RUN.v2 = true; Chal.on = { daily: true, m: {} };`);
+ok(!J(g, `v2On()`), 'a daily is the normal game while 2.0 is a beta');
+g.run(`Chal.on = null;`);
+// the merge of two machines' saves keeps the later answer
+ok(J(g, `Save.merge ? Save.merge({ v2beta: 'in', v2betaAt: 5 }, { v2beta: 'out', v2betaAt: 9 }).v2beta : 'out'`) === 'out', 'two machines: the later answer wins');
 
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

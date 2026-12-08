@@ -185,6 +185,7 @@ function runTake() {
     const c = src.codex || {};
     RUN.codex = { e: new Set(c.e || []), u: new Set(c.u || []), m: new Set(c.m || []), b: new Set(c.b || []), z: new Set(c.z || []) };
     RUN.infinite = !!src.infinite;      // VOIDRUNNER INFINITE: the host's choice
+    RUN.v2 = !!src.v2;                  // VOIDRUNNER 2.0 (beta): the host's rules, whatever this save chose
   } else {
     const p = Save.profile || {};
     for (const k of RUN_FLAGS) RUN[k] = p[k];
@@ -199,7 +200,8 @@ function runTake() {
     RUN.chal = (p.chal || []).slice();
     RUN.codex = { e: new Set(Codex.e), u: new Set(Codex.u), m: new Set(Codex.m), b: new Set(Codex.b), z: new Set(Codex.z) };
   }
-  if (!src) RUN.infinite = !!infiniteNext;   // VOIDRUNNER INFINITE: chosen on the menu, used up by this run
+  if (!src) RUN.v2 = v2In();              // VOIDRUNNER 2.0 (beta): this save opted in (V2 BETA)
+  if (!src) RUN.infinite = !!infiniteNext && !!RUN.v2;   // VOIDRUNNER INFINITE: chosen on the menu, used up by this run
   infiniteNext = false;
   runFlagsNext = null;
 }
@@ -3943,7 +3945,7 @@ const fusionOf = id => FUSIONS.find(u => u.id === id);
 const isMaxed = (p, id) => { const u = UPGRADES.find(z => z.id === id); return !!u && (p.up[id] || 0) >= u.max; };
 // the fusions this pilot has earned and not yet taken, in the order written
 function fusionsDue() {
-  if (PVP || P.weapon === 'blade' || P.weapon === 'body') return [];
+  if (!v2On() || PVP || P.weapon === 'blade' || P.weapon === 'body') return [];
   return FUSIONS.filter(u => !(P.fused && P.fused[u.id]) && isMaxed(P, u.a) && isMaxed(P, u.b));
 }
 function applyFusion(u) {
@@ -4316,7 +4318,10 @@ const CODEX_B = {
   onepointoh: { d: 'Wants the game back the way it was the day he arrived, and holds it there until you break out. He is not hostile. He is loyal, and he will not let it change. His bar is the record: every date you take back, he quotes, and tries to undo.' },
   founder:    { d: 'He has never been outside this room and does not believe there is one. What he has is people, and they are not a bodyguard, they are the whole of him — turn them and he is smaller, and you turn them by bleeding in front of them instead of taking the door he keeps open for you. Empty the stands and he does not die. He reaches behind the seat for something he has never needed, and it turns out he is very good with it.' },
   root:       { d: 'Nobody wrote it. It is what settles at the bottom of a game this easy to edit: an idea the room has of a player who will not lose, holding every power you would hand yourself from a console. It cannot be touched while it is idle, and it knows it — the only moment it is open is the moment it is entering something. The line arrives as loose characters on the floor, and breaking them before it finishes is the whole of the fight. It will tell you that this does not count. It is, in fairness, a child about it.' },
-  amalgam:    { d: 'He did not build anything new. He took the ones he already had, cut them up and bolted them into the shape of a person — two wardens for arms, two broodmothers for legs, the thing that held no ink for a spine — and he talked the whole time he was doing it. It shakes the floor when it walks. The pieces take turns now, and the one about to fire burns in the colour it used to be; tear a piece off and its pattern goes with it. It can kill you. He made sure of that the second time.' },
+  // VOIDRUNNER 2.0 (beta) changed him, so the entry says what this save meets
+  amalgam:    { get d() { return 'He did not build anything new. He took the ones he already had, cut them up and bolted them into the shape of a person — two wardens for arms, two broodmothers for legs, the thing that held no ink for a spine — and he talked the whole time he was doing it. It shakes the floor when it walks. ' +
+                  (v2In() ? 'The pieces take turns now, and the one about to fire burns in the colour it used to be; tear a piece off and its pattern goes with it. It can kill you. He made sure of that the second time.'
+                          : 'You are not permitted to die to it; every killing blow just moves your decimal point one place to the right.'); } },
   unwritten:  { d: 'Two halves of one thing, standing either side of you. Cut one open and the other closes it, so both have to be open at once, and every time they are, a line of it is written. It tears the page out from under you, and writes you back at yourself a card at a time. There was never an entry for it. There is one now.' }
 };
 
@@ -5910,7 +5915,10 @@ const loopHpMul = loop => 1 + loop * 150;
    was the wall most runs hit, and the flat after it was what let a build that
    kept compounding run for forty hours. */
 const hpBase      = w => Math.pow(1.10, Math.min(w, LOOP_WAVES) - 1) + (Math.min(w, LOOP_WAVES) - 1) * 0.42;
-const hpCurve     = w => hpBase(w) * (w > LOOP_WAVES ? Math.pow(V2.ramp, w - LOOP_WAVES) : 1);
+// the normal game's: each loop the first one's again, times the loop's jump (a 2.0 run is the beta's)
+const hpCurve1    = w => { w = Math.max(1, w);   // clamped like the boss curve: wave 0 read as loop -1, health below zero
+  return (Math.pow(1.10, waveLocal(w) - 1) + (waveLocal(w) - 1) * 0.42) * loopHpMul(waveLoop(w)); };
+const hpCurve     = w => !v2On() ? hpCurve1(w) : hpBase(w) * (w > LOOP_WAVES ? Math.pow(V2.ramp, w - LOOP_WAVES) : 1);
 /* Clamped at wave 1. At wave 0 waveLoop() reports -1 and loopHpMul() returns
    a large negative, so any boss spawned before the first wave was born with
    negative health and was dead on arrival. Nothing hit it while bosses only
@@ -5918,10 +5926,12 @@ const hpCurve     = w => hpBase(w) * (w > LOOP_WAVES ? Math.pow(V2.ramp, w - LOO
    scheduled — THE SHOPKEEPER out of a shop, ROOT under the fracture — can
    both land on wave 0. */
 const bossHpCurve = w => { w = Math.max(1, w);
+  if (!v2On()) return (0.5 + Math.pow(1.125, waveLocal(w) - 1) * 0.36) * loopHpMul(waveLoop(w));   // the normal game's
   return (0.5 + Math.pow(1.125, Math.min(w, LOOP_WAVES) - 1) * 0.36) * (w > LOOP_WAVES ? Math.pow(V2.bossRamp, w - LOOP_WAVES) : 1); };
 /* and what a body hits for: 5% a wave through the first 25 (as it was), then
    V2.dmgRamp a wave, so the deep and the endless threaten a finished build */
-const dmgCurve    = w => w <= LOOP_WAVES ? 1 + (Math.max(1, w) - 1) * 0.05 : 2.2 * Math.pow(V2.dmgRamp, w - LOOP_WAVES);
+const dmgCurve    = w => !v2On() ? 1 + (w - 1) * 0.05   // the normal game's, every wave
+                        : w <= LOOP_WAVES ? 1 + (Math.max(1, w) - 1) * 0.05 : 2.2 * Math.pow(V2.dmgRamp, w - LOOP_WAVES);
 
 /* Boss armour: flat damage reduction, subtracted from every hit that lands.
    HP alone stops mattering once a build is close to maxed — by THE VAULT most
@@ -6035,7 +6045,8 @@ const STAGES = [
   { name: 'THE VAULT', tag: 'sector 04',
     bg: '#07050d', grid: '#161029', grid2: '#241a42', wall: '#4c1d95',
     glow: 'rgba(167,139,250,0.16)', accent: '#a78bfa', hazard: 'laser',
-    pool: [['sentinel', 62], ['turret', 34], ['phaser', 46], ['artillery', 28], ['grunt', 46]],   // 2.0: fewer turrets (it was a wall of rings)
+    pool: [['sentinel', 60], ['turret', 55], ['phaser', 50], ['artillery', 36], ['grunt', 34]],
+    pool2: [['sentinel', 62], ['turret', 34], ['phaser', 46], ['artillery', 28], ['grunt', 46]],   // 2.0: fewer turrets (it was a wall of rings)
     boss: 'archivist' },
 
   { name: 'THE VOID', tag: 'sector 05',
@@ -6119,8 +6130,9 @@ function altPool() {
    late. Rush, challenges, events and freeplay keep their own scoring.
    ========================================================================= */
 /* Whether this run plays by 2.0's rules: the pilot opted in to the beta
-   (V2 BETA, below), or the host of a co-op run did (runTake). */
-const v2On = () => !!RUN.v2;
+   (VOIDRUNNER 2.0 BETA, below), or the host of a co-op run did (runTake).
+   A daily never does while 2.0 is a beta: one day, one board, one game. */
+const v2On = () => !!RUN.v2 && !(Chal.on && Chal.on.daily);
 const V2 = {
   ramp: 1.13, bossRamp: 1.11, dmgRamp: 1.06,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve)
   waveClear: 600,          // a wave cleared, × how deep
@@ -6137,7 +6149,7 @@ const V2 = {
    until it thins (bosses never do). Bullet hell is a boss's to deal, not
    a sum of every turret in the room. */
 const EB_SOFT = 150;
-const ebFull = () => ebullets.length > EB_SOFT;
+const ebFull = () => v2On() && ebullets.length > EB_SOFT;
 const EXIT_COL = '#f8fafc';
 const EXIT_DEF = { name: 'THE WAY OUT', accent: EXIT_COL, exit: true };
 let runWon = '';          // '', or how this run was won: 'clear', 'fracture', 'root'
@@ -6150,15 +6162,16 @@ let endRoomDue = false;   // the end room waits for THE INTRUSION to finish typi
    then nothing at all, experience or score, until the nodes are down. */
 const DEEP_PAY = 240;
 let deepKills = 0;
-const deepPaid = () => deepKills > DEEP_PAY;
+const deepPaid = () => v2On() && deepKills > DEEP_PAY;
 function deepKill() {
+  if (!v2On()) return;                   // the normal game's deep sectors pay as they always did
   deepKills++;
   if (deepKills === DEEP_PAY + 1) banner('THE ROOM HAS STOPPED PAYING   ·   BREAK THE NODES', '#84cc16', 4.2);
 }
 // the runs that end: a standard run and a daily. Everything else plays as it always did
-const runEnds = () => !RUN.infinite && !freeRun && !PVP && !rushOn() && !snowOn() && !hlAreaOn() && (!Chal.on || !!Chal.on.daily);
+const runEnds = () => v2On() && !RUN.infinite && !freeRun && !PVP && !rushOn() && !snowOn() && !hlAreaOn() && (!Chal.on || !!Chal.on.daily);
 // scored by 2.0's rules: the runs that end, and INFINITE
-const v2Scored = () => runEnds() || (!!RUN.infinite && !freeRun && !Chal.on);
+const v2Scored = () => v2On() && (runEnds() || (!!RUN.infinite && !freeRun && !Chal.on));
 // how deep: sectors 1-5, the fracture's 6-10, INFINITE past that
 const depthNow = () => Math.max(1, Math.floor((Math.max(1, wave) - 1) / 5) + 1);
 
@@ -6205,7 +6218,7 @@ function victoryFx() {
 /* VOIDRUNNER INFINITE is opened by any final boss: ONE POINT OH, THE AMALGAM,
    ROOT or THE FOUNDER (his tribunal). Read off the save, so a finale beaten
    before 2.0 opens it too. */
-const infiniteOpen = () => { const p = Save.profile || {}; return !!(p.opoDone || p.amalgamDone || p.rootDone || p.tribunalDone); };
+const infiniteOpen = () => { const p = Save.profile || {}; return v2In() && !!(p.opoDone || p.amalgamDone || p.rootDone || p.tribunalDone); };
 // the menu is on INFINITE: PLAY starts one (the choice is kept on the save, and gives way to an event)
 const infMode = () => infiniteOpen() && !!(Save.profile && Save.profile.infMode) && !fsEventMode();
 function infSet(on) {
@@ -6215,6 +6228,120 @@ function infSet(on) {
   if (on && fsEventMode()) fsSetMode('game');
   try { NM.sig = ''; } catch (e) {}
   Audio_.select();
+}
+
+/* ============================ VOIDRUNNER 2.0 BETA ============================
+   The user, 8 Dec 2026: "gate 2.0 to people that agree to play it for now
+   since it's in beta (give them a pop-up to either accept, with 500 tokens as
+   a gift for testing, or reject and stay on the normal game); only gate the
+   2.0, not the voice acting".
+
+   So everything above in VOIDRUNNER 2.0 asks v2On(), and a run is 2.0 only
+   when its save opted in (runTake reads v2In(); a co-op guest plays the
+   host's). The save keeps the answer: Save.profile.v2beta is undefined until
+   asked, then 'in' or 'out', with v2betaAt saying when (the later answer wins
+   when two machines' saves are merged). The card asks once, on the menu, the
+   first moment nothing else is asking; the chip under PLAY's caption opens it
+   again to change the answer.
+
+   The gift is VOID CREDITS (CUR, the game's one currency that lasts), 500 of
+   them, paid by the server like every other credit: the wallet's
+   'v2-beta:tester' gift (src/wallet.js) is a claimed one, paid only to a
+   wallet read that asks for it, which this save's reads do once it is in.
+   Signed-in accounts only, once an account, as every gift is (a guest is
+   told to sign in to collect, and collects on the first read after).
+   Dailies stay on the normal rules while 2.0 is a beta: everyone on a day's
+   board plays the same game. The voice is everyone's, in either. */
+const V2_GIFT = 500, V2_COL = '#c4b5fd';
+function v2In() { try { return !!(Save.profile && Save.profile.v2beta === 'in'); } catch (e) { return false; } }
+let v2Ask = false;                       // the card, opened again from the menu's chip
+function v2CardDue() {
+  try {
+    if (state !== 'menu' || PVP || !Save.profile) return false;
+    if (Save.profile.v2beta !== undefined && !v2Ask) return false;
+    return !hlProOn() && !arrival && !outsiderArrivalDue() && (Save.profile.logSeen || 0) >= LOG_VER &&
+           !tutHoldsMenu() && !runCardUp() && !tutCardUp() && !stCallUp() && !fsCardDue() && !FS.film &&
+           !Packs.on && !Quests.on;
+  } catch (e) { return false; }
+}
+function v2Choose(on) {
+  const p = Save.profile;
+  if (!p) return;
+  p.v2beta = on ? 'in' : 'out';
+  p.v2betaAt = Date.now();
+  v2Ask = false; uiArm = 0.3;
+  Save.writeLocal(); try { Save.flush(); } catch (e) {}
+  try { NM.sig = ''; } catch (e) {}
+  if (on) {
+    Audio_.levelup();
+    runNote(Account.me ? 'VOIDRUNNER 2.0 BETA IS ON   ·   THANK YOU FOR TESTING'
+                       : 'VOIDRUNNER 2.0 BETA IS ON   ·   SIGN IN TO COLLECT ' + CUR.sym + ' ' + V2_GIFT + ' FOR TESTING');
+    try { Wallet.load(); } catch (e) {}   // the read that claims the gift (signed in)
+  } else {
+    Audio_.select();
+    runNote('YOU ARE ON THE NORMAL GAME   ·   2.0 BETA CAN BE TURNED ON UNDER PLAY');
+  }
+}
+function v2CardRects() {
+  const w = Math.min(520, W - 32), h = 300, x = (W - w) / 2, y = (H - h) / 2;
+  const bw = (w - 60) / 2;
+  return { x, y, w, h, yes: { x: x + 20, y: y + h - 62, w: bw, h: 44 }, no: { x: x + 40 + bw, y: y + h - 62, w: bw, h: 44 } };
+}
+function v2CardKey(k) {
+  if (uiArm > 0) return true;
+  if (k === 'enter' || k === ' ') v2Choose(true);
+  else if (k === 'escape') { if (v2Ask && Save.profile.v2beta !== undefined) { v2Ask = false; uiArm = 0.2; } else v2Choose(false); }
+  return true;                           // nothing else on the menu while it is up
+}
+function v2CardClick() {
+  if (uiArm > 0) return true;
+  const g = v2CardRects();
+  if (inRect(mouse.x, mouse.y, g.yes)) v2Choose(true);
+  else if (inRect(mouse.x, mouse.y, g.no)) v2Choose(false);
+  return true;
+}
+function v2DrawCard() {
+  const g = v2CardRects(), face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  const now = Save.profile.v2beta, again = now !== undefined;
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,5,10,0.74)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(W / 2, g.y + 40, g.w * 0.7, '#7c3aed', 0.22 + Math.sin(uiTime * 2) * 0.04);
+  ctx.restore();
+  ctx.fillStyle = 'rgba(9,8,20,0.97)';
+  roundRect(g.x, g.y, g.w, g.h, 14); ctx.fill();
+  ctx.strokeStyle = rgba(V2_COL, 0.55); ctx.lineWidth = 1.4;
+  roundRect(g.x, g.y, g.w, g.h, 14); ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.save(); ctx.letterSpacing = '0.3em';
+  ctx.font = '700 10px ' + face; ctx.fillStyle = V2_COL;
+  ctx.fillText(again ? 'YOU ARE ON ' + (now === 'in' ? 'VOIDRUNNER 2.0 BETA' : 'THE NORMAL GAME') : 'NEW · BETA', W / 2, g.y + 30);
+  ctx.restore();
+  ctx.save(); ctx.letterSpacing = '0.06em';
+  fitFont('VOIDRUNNER 2.0', g.w - 40, '700', 30, "'Chakra Petch', Barlow, system-ui, sans-serif", 18);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText('VOIDRUNNER 2.0', W / 2, g.y + 64);
+  ctx.restore();
+  const lines = ['The whole game, rebalanced. A run ends at wave 25: take THE WAY OUT,',
+                 'or go on into THE FRACTURE. New scoring, card FUSIONS, INFINITE,',
+                 'and THE AMALGAM is a real fight you can lose.',
+                 'It is still being tuned, and you can switch back any time.'];
+  ctx.font = '400 12px ' + face; ctx.fillStyle = '#a5b4c8';
+  lines.forEach((l, i) => { fitFont(l, g.w - 36, '400', 12, face, 9); ctx.fillText(l, W / 2, g.y + 98 + i * 18); });
+  const gift = CUR.sym + ' ' + V2_GIFT + ' ' + CUR.n + ' FOR TESTING';
+  ctx.save(); ctx.letterSpacing = '0.12em';
+  fitFont(gift, g.w - 40, '700', 13, face, 9);
+  ctx.fillStyle = CUR.col;
+  ctx.fillText(gift, W / 2, g.y + 188);
+  ctx.font = '400 10px ' + face; ctx.fillStyle = '#64748b';
+  ctx.fillText(Account.me ? 'once an account · paid when you accept' : 'signed-in accounts only · sign in to collect', W / 2, g.y + 206);
+  ctx.restore();
+  const keys = !(isTouch && !Pad.active);
+  fsButton(g.yes, 'PLAY 2.0  +' + CUR.sym + V2_GIFT + (keys ? '  [ENTER]' : ''), V2_COL, true, inRect(mouse.x, mouse.y, g.yes));
+  fsButton(g.no, (again && now === 'out' ? 'STAY ON NORMAL' : 'NORMAL GAME') + (keys ? '  [ESC]' : ''), '#94a3b8', true, inRect(mouse.x, mouse.y, g.no));
+  ctx.restore();
 }
 
 let stage = STAGES[0], stageIdx = 0, loopNum = 0;
@@ -7475,7 +7602,7 @@ function damageEnemy(e, dmg, crit, srcX, srcY, opts = {}) {
   }
   if (e.dr > 0) dmg *= 1 - e.dr;         // scales with the build, unlike the flat part
   if (e.amalPart)
-    dmg *= 1 - (AMAL_DR[P.weapon] !== undefined ? AMAL_DR[P.weapon] : 0.95);
+    dmg *= 1 - (amalDR()[P.weapon] !== undefined ? amalDR()[P.weapon] : 0.95);
 
   /* THE UNWRITTEN keeps its health on the fight, in lines, not on either
      body: a hit fills that half's gash (unwHit), and only both open at once
@@ -7924,11 +8051,24 @@ function hurtPlayer(dmg, opts) {
 }
 
 function reviveOrDie() {
-    /* THE AMALGAM used to take dying away from you: each lethal hit moved the
-       decimal point instead. VOIDRUNNER 2.0 gives it back. He is a boss now,
-       and a boss can win — the saves below (the brake, Second Wind) still
-       answer him, and losing re-arms his question (amalLost) so the next run
-       that earns it is asked again. */
+    /* THE AMALGAM: you are not allowed to die, you are only allowed to become
+       a smaller number. Each lethal hit shifts the decimal one place — 1, then
+       0.1, then 0.01 — so the bar keeps reading something and never empties.
+       He took dying away from you and it still was not enough.
+       VOIDRUNNER 2.0 (beta) gives it back: there he is a boss, and a boss can
+       win — the saves below (the brake, Second Wind) still answer him, and
+       losing re-arms his question (amalLost) for a later run. */
+    if (amalgam && !v2On()) {
+      amalDec++;
+      P.hp = Math.pow(10, 1 - amalDec);
+      P.iframe = Math.max(P.iframe, 1.1);
+      P.hurtFlash = 1;
+      drawFlashT = 0.3; shake(0.9);
+      Audio_.hurt(); Audio_.tone(140, 0.3, 'square', 0.1, 60);
+      ringFx(P.x, P.y, 8, 220, AMAL_COL, 0.6, 4);
+      floatText(P.x, P.y - 44, fmtHp(P.hp), AMAL_COL, 17);
+      return;
+    }
     /* THE UNWRITTEN does not let you lose the run. It rewinds instead, and
        Second Wind is not spent doing it — the attempt simply did not happen.
        This must catch every call while the fight is live, not just the first:
@@ -8424,7 +8564,7 @@ function pickEnemyType() {
   const forced = chalSwarm();
   if (forced) return forced[simRndi(forced.length)];
   if (haulOn() && !bossAlive && simRand() < HAUL.horde) return haulPick();   // THE HAUL: THE FROST LEGION among them
-  const pool = (bossAlive && stage.bossPool) || stage.pool;   // ALL HALLOWS: a boss wave's own roster
+  const pool = (bossAlive && stage.bossPool) || (v2On() && stage.pool2) || stage.pool;   // ALL HALLOWS: a boss wave's own roster; VOIDRUNNER 2.0: a sector's beta roster
   let tot = 0; for (const p of pool) tot += p[1];
   let r = simRand() * tot;
   for (const p of pool) { r -= p[1]; if (r <= 0) return p[0]; }
@@ -8760,7 +8900,7 @@ const SHOP_SVC = [
       run: () => { const a = Math.round(P.maxHp * 0.6); P.hp = Math.min(P.maxHp, P.hp + a);
                    floatText(P.x, P.y - 30, '+' + a + ' HP', COL.hp, 17); Audio_.heal(); } },
     { name: 'Hull Plating',   desc: '+30 max HP, fully repaired', rar: 'rare',   cost: 88,
-      ok: () => !(Chal.on && (Chal.on.m.oneShot || Chal.on.m.noHeal)) && svcN('plate') < V2.plateMax,
+      ok: () => !(Chal.on && (Chal.on.m.oneShot || Chal.on.m.noHeal)) && (!v2On() || svcN('plate') < V2.plateMax),
       run: () => { P.maxHp += 30; P.hp = P.maxHp; svcAdd('plate'); Audio_.heal(); } },
     { name: 'Phase Cell',     desc: '+1 dash charge',             rar: 'epic',   cost: 132,
       ok: () => P.dashMax < 4,
@@ -8769,13 +8909,13 @@ const SHOP_SVC = [
       ok: () => P.shieldMax < 4 && !(Chal.on && Chal.on.m.oneShot),
       run: () => { P.shieldMax++; P.shield++; } },
     { name: 'Data Injection', desc: 'Gain a level immediately',   rar: 'legend', cost: 145,
-      ok: () => !chalNoLevel() && svcN('inject') < V2.injectMax,
+      ok: () => !chalNoLevel() && (!v2On() || svcN('inject') < V2.injectMax),
       run: () => { P.xp += P.xpNext; svcAdd('inject'); } },
     /* No longer without end (VOIDRUNNER 2.0): three a run. Always in stock and
        never capped, it was what let a long enough run compound past anything
        the room could send. */
     { name: 'Coolant Flush',  desc: '+12% fire rate permanently', rar: 'rare',   cost: 76,
-      ok: () => svcN('flush') < V2.flushMax,
+      ok: () => !v2On() || svcN('flush') < V2.flushMax,
       run: () => { P.fireRate *= 1.12; svcAdd('flush'); } }
 ];
 // how many of a shop's boosts this pilot has bought this run
@@ -39807,9 +39947,11 @@ const SIGNS = [
 
   { id: 'taurus', n: 'TAURUS', t: 'The Bull', el: 'earth', good: true, seed: 97,
     flavour: 'Venus counts what you kept, and lends you its weight.',
-    mags: ['THE HOARD — every 100 credits you carry is +10% damage (to +60%; +100% at II, +150% at III) and +1 armour (to 15). Kills drop double credits, and shops charge you 40% less',
+    get mags() { return zMags('taurus', this); },
+    mags1: ['THE HOARD — every 100 credits you carry is +10% damage and +1 armour (to 15). Kills drop double credits, and shops charge you 40% less',
            'THE GOLDEN CALF — every wave you clear pays 10% interest on what you carry (to 300), and every shop stocks a fifth item, always legendary',
            'THE GOLDEN BULL — a blow that would kill you is paid in credits instead: you are healed to full and a gold shockwave goes out. Each time costs twice the last, until the sky turns'],
+    mags2: ['THE HOARD — every 100 credits you carry is +10% damage (to +60%; +100% at II, +150% at III) and +1 armour (to 15). Kills drop double credits, and shops charge you 40% less'],
     shadow: 'EARTHBOUND — no dash, half speed, and every six seconds the ground holds you still for one' },
 
   { id: 'gemini', n: 'GEMINI', t: 'The Twins', el: 'air', good: true, seed: 23,
@@ -39863,7 +40005,11 @@ const SIGNS = [
 
   { id: 'capricorn', n: 'CAPRICORN', t: 'The Goat', el: 'earth', good: true, seed: 83,
     flavour: 'Saturn pays nothing up front. Every step after this one, it pays.',
-    mags: ['THE CLIMB — every wave you clear is a step: +6% damage and +5 max health, for good. It starts half way up the waves already cleared',
+    get mags() { return zMags('capricorn', this); },
+    mags1: ['THE CLIMB — every wave you clear is +8% damage (compounding) and +5 max health. It starts half way up the waves already cleared',
+           'SATURN — a boss counts as five waves, and every step adds half as much fire rate',
+           'THE SUMMIT — a wave cleared without being hit counts three times, and every step adds speed'],
+    mags2: ['THE CLIMB — every wave you clear is a step: +6% damage and +5 max health, for good. It starts half way up the waves already cleared',
            'SATURN — a boss counts as five steps, and every step adds 2% fire rate (to +60%)',
            'THE SUMMIT — a wave cleared without being hit counts three times, and every step adds 1% speed (to +30%)'],
     shadow: 'THE LONG CLIMB — your damage falls to a third, and climbs back 15% a wave' },
@@ -39883,6 +40029,13 @@ const SIGNS = [
     shadow: 'DEEP WATER — your rounds drag, drift and sink, and so do you: 30% slower, and half the dash' }
 ];
 const zSign = id => SIGNS.find(s => s.id === id);
+/* VOIDRUNNER 2.0 (beta) rewrites two signs' numbers (THE HOARD's ceiling, THE
+   CLIMB adding up): what a sign says is the run's rules', or the save's on
+   the menu. mags2 replaces the first of mags1 it is as long as. */
+function zMags(id, s) {
+  const beta = typeof RUN !== 'undefined' && (RUN.v2 || (state === 'menu' && v2In()));
+  return beta ? s.mags2.concat(s.mags1.slice(s.mags2.length)) : s.mags1;
+}
 
 // a sign's magnitude, 0 when not held; whether its shadow is carried
 function zm(id) { return (P.zs && P.zs[id]) | 0; }
@@ -40118,7 +40271,7 @@ function zDmgMul(e) {
   /* VOIDRUNNER 2.0: the hoard pays to a ceiling (Z_HOARD_CAP, by magnitude).
      It had none, and THE GOLDEN CALF's interest on top of doubled credits
      turned a long run's purse into thirty times the damage. */
-  if (t) m *= 1 + Math.min(Z_HOARD_CAP[t] || 1.5, 0.10 * Math.floor(Math.max(0, credits) / 100));
+  if (t) m *= 1 + Math.min(v2On() ? Z_HOARD_CAP[t] || 1.5 : Infinity, 0.10 * Math.floor(Math.max(0, credits) / 100));
   if (zm('cancer') && P.shield > 0 && !P.molt) m *= 1.25;
   if (zm('leo') >= 2 && zNear(e, zCentres(), zLeoR())) m *= 1.35;
   if (zm('scorpio') >= 2 && e.psn > 0) m *= 1.3;
@@ -40167,6 +40320,16 @@ function zClimbMul(n, m) {
 function zClimb(n, quiet) {
   if (n <= 0) return;
   const m = zm('capricorn');
+  if (!v2On()) {                         // the normal game's climb: +8% a step, compounding
+    for (let k = 0; k < n; k++) {
+      P.dmg *= 1.08;
+      P.maxHp += 5; P.hp += 5;
+      if (m >= 2) P.fireRate *= 1.04;
+      if (m >= 3) P.speed *= 1.02;
+    }
+    if (!quiet) floatText(P.x, P.y - 44, 'THE CLIMB  +' + n, Z_GOLD, 15);
+    return;
+  }
   if (!P.zx) P.zx = {};
   const steps = P.zx.climbN || 0;
   const was = P.zx.climbAt || zClimbMul(0, 0);
@@ -43765,6 +43928,11 @@ const Save = {
     /* Notes read anywhere are read everywhere: the higher number wins, so
        a second machine never re-asks for something already dismissed. */
     out.logSeen = Math.max(a.logSeen || 0, b.logSeen || 0);
+    // VOIDRUNNER 2.0 BETA: the later answer, from whichever machine gave it
+    {
+      const ta = a.v2betaAt || 0, tb = b.v2betaAt || 0, w = tb >= ta && b.v2beta !== undefined ? b : a.v2beta !== undefined ? a : b;
+      if (w.v2beta !== undefined) { out.v2beta = w.v2beta; out.v2betaAt = w.v2betaAt || 0; }
+    }
     /* An era is the earliest thing either store remembers, so syncing a
        veteran profile onto a machine that installed later cannot age it out
        of a mark it already holds. */
@@ -44538,6 +44706,7 @@ function handleKey(k) {
     // ALL HALLOWS: the menu does not answer while the knock plays; ESC skips it
     if (hlProOn()) { if (k === 'escape') hlProSkip(); return; }
     if (fsCardDue()) { fsCardKey(k); return; }   // THE FIRST SNOW: the film, offered
+    if (v2CardDue()) { v2CardKey(k); return; }   // VOIDRUNNER 2.0 BETA: in, or the normal game
     if (runCardUp()) { runCardKey(k); return; }   // a run left in progress is answered first (CONTINUE)
     if (tutCardUp()) { tutCardKey(k); return; }   // and FIRST FLIGHT's question, once PLAY has asked it
     if (stCallUp()) { stCallKey(k); return; }      // STITCHES: who goes up for it
@@ -44856,6 +45025,7 @@ function handleClick() {
   if (state === 'menu') {
     if (hlProOn()) return;                 // ALL HALLOWS: the knock
     if (fsCardDue()) { fsCardClick(); return; }   // THE FIRST SNOW: the film, offered
+    if (v2CardDue()) { v2CardClick(); return; }   // VOIDRUNNER 2.0 BETA
     if (runCardUp()) { runCardClick(); return; }   // CONTINUE
     if (tutCardUp()) { tutCardClick(); return; }   // FIRST FLIGHT
     if (stCallUp()) { stCallClick(); return; }     // STITCHES
@@ -45001,7 +45171,7 @@ function handleClick() {
    gets easier or harder without touching a single item. */
 function bladeLevel() {
   P.maxHp += 7; P.hp = Math.min(P.maxHp, P.hp + 7);
-  P.dmg *= P.level <= 60 ? 1.055 : 1.008;   // VOIDRUNNER 2.0: tapers past 60 (it compounded without end)
+  P.dmg *= P.level <= 60 || !v2On() ? 1.055 : 1.008;   // VOIDRUNNER 2.0: tapers past 60 (it compounded without end)
   if (P.level % 2 === 0) P.speed *= 1.012;
   if (P.level % 4 === 0) P.crit += 0.01;
   floatText(P.x, P.y - 48, 'LEVEL ' + P.level, COL.player, 17);
@@ -45538,7 +45708,7 @@ function update(dt) {
      sized to the run he meets; a question carried over from a loss or a "no"
      used to land on wave one, against a starting hull. */
   if (RUN.devTalkDue && (!RUN.amalgamDone || P.key > 0) && !devTalkSaidNo &&
-      (wave >= LOOP_WAVES || freeRun) &&
+      (!v2On() || wave >= LOOP_WAVES || freeRun) &&
       !unwritten && !amalgam && !amalCut && !root && !bossAlive && unwDeadT <= 0) {
     devTalkT -= dt;
     if (devTalkT <= 0) startDevTalk();
@@ -46295,11 +46465,12 @@ function updateEnemies(dt) {
         steer(e, ux * sp, uy * sp, 1.1, dt);
         e.cd -= dt;
         const mine = !!(e.hacked || e.stitch);   // one on your side (THE HACKER's, a STITCHES shape) fires as it always did
-        if (e.cd <= 0 && d < 780 && (mine || !ebFull())) {
+        const calm = !mine && v2On();            // VOIDRUNNER 2.0 (beta) only: the normal game's turrets fire as they did
+        if (e.cd <= 0 && d < 780 && (!calm || !ebFull())) {
           /* VOIDRUNNER 2.0: a hostile one fires fewer, slower rings (THE VAULT
              stacked them into a wall: 13 shots every 1.4 s from every turret) */
-          e.cd = mine ? Math.max(0.9, 2.3 - wave * 0.05) : Math.max(1.6, 2.6 - wave * 0.03);
-          const n = mine ? 8 + Math.min(6, (wave / 3) | 0) : 6 + Math.min(4, (wave / 5) | 0);
+          e.cd = !calm ? Math.max(0.9, 2.3 - wave * 0.05) : Math.max(1.6, 2.6 - wave * 0.03);
+          const n = !calm ? 8 + Math.min(6, (wave / 3) | 0) : 6 + Math.min(4, (wave / 5) | 0);
           for (let k = 0; k < n; k++) eshoot(e, e.ang + k * TAU / n, 190, e.dmg);
           ringFx(e.x, e.y, e.r, e.r + 26, e.col, 0.3, 2);
         }
@@ -46371,7 +46542,7 @@ function updateEnemies(dt) {
                the room just stopped: twenty minutes on wave 21 in the
                balance runs. A healer is the priority kill, so it has to stay
                killable. */
-            if (o.type === 'healer') continue;
+            if (o.type === 'healer' && v2On()) continue;
             if (!!o.hacked !== !!e.hacked) continue;
             if (len(o.x - e.x, o.y - e.y) > 270) continue;
             o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.13);
@@ -46849,7 +47020,7 @@ function bossArchivist(e, dt, ux, uy, d, ph) {
       e.y = clamp(T.y + Math.sin(ang) * dist, 80, WORLD.h - 80);
       ringFx(e.x, e.y, 6, e.r + 60, e.col, 0.45, 4);
       // VOIDRUNNER 2.0: a looser bloom, and none at all past the soft cap (THE VAULT's bullet hell)
-      const n = 12 + ph * 4, off = simRnd(TAU);
+      const n = v2On() ? 12 + ph * 4 : 14 + ph * 6, off = simRnd(TAU);
       if (!ebFull()) for (let k = 0; k < n; k++) eshoot(e, off + k * TAU / n, 230, e.dmg * 0.42, 7);
       Audio_.tone(740, 0.2, 'sine', 0.11, 220);
       e.atkT = 1.5 - ph * 0.15; break;
@@ -46868,7 +47039,7 @@ function bossArchivist(e, dt, ux, uy, d, ph) {
          second and a half and never cleaned up after themselves, so a long
          fight became a room of phasers with a boss somewhere in it. */
       const decoys = enemies.filter(o => !o.dead && o.type === 'phaser' && !o.hacked).length;
-      for (let k = 0; k < Math.min(2, 4 - decoys); k++) {
+      for (let k = 0; k < (v2On() ? Math.min(2, 4 - decoys) : 2); k++) {
         const ang = simRnd(TAU);
         const s = spawnEnemy('phaser', e.x + Math.cos(ang) * 90, e.y + Math.sin(ang) * 90, { elite: false });
         s.col = e.col;
@@ -46878,7 +47049,7 @@ function bossArchivist(e, dt, ux, uy, d, ph) {
       e.atkT = 1.4; break;
     }
     case 3: {                            // converging box of bullets
-      const nb = ebFull() ? 0 : 16 + ph * 2;   // VOIDRUNNER 2.0: was 22, every time
+      const nb = !v2On() ? 22 : ebFull() ? 0 : 16 + ph * 2;   // VOIDRUNNER 2.0: was 22, every time
       for (let k = 0; k < nb; k++) {
         const ang = k * TAU / nb;
         eshoot(e, ang, 150 + ph * 40, e.dmg * 0.36, 6);
@@ -48399,6 +48570,7 @@ const AMAL_ROLE = {
    (weights summing to 9.1) come to about AMAL_SIZE x 9.1 stage bosses of the
    current wave, with none of a stage boss's armour. */
 const AMAL_SIZE = 0.62;
+const AMAL_PART_HP = 400000;             // the normal game's: a fixed four hundred thousand a piece
 const amalPartHp = w => ETYPE.boss.hp * bossHpCurve(w) * hardHp() * AMAL_SIZE * (PILOTS.length > 1 ? 1.6 : 1);   // two guns on him in co-op
 
 /* How long the two endgame fights are allowed to take, at minimum.
@@ -48416,7 +48588,9 @@ const amalPartHp = w => ETYPE.boss.hp * bossHpCurve(w) * hardHp() * AMAL_SIZE * 
    never throttled — it simply takes as long as it takes. This is also what
    the fights are for: the amalgam has twelve lines gated on remaining health,
    and a build that deletes it in half a second throws the ending away. */
-const AMAL_TARGET_SEC = 75;     // he has twelve things to say, and you have a hull to keep
+const AMAL_TARGET_SEC = 100;    // he has twelve things to say
+const AMAL_TARGET_SEC2 = 75;    // VOIDRUNNER 2.0: and you have a hull to keep
+const amalTargetSec = () => v2On() ? AMAL_TARGET_SEC2 : AMAL_TARGET_SEC;
 const ENDGAME_BURST   = 2.5;    // seconds of damage bankable, so bursts land
 
 /* Shared by the endgame fights: returns the damage actually allowed through. */
@@ -48440,7 +48614,9 @@ function refillThrottle(bucket, target, dt) {
    VOIDRUNNER 2.0: the throttle above already caps how fast he comes apart, so
    this only has to take the edge off splash into a cluster — at 95% it made
    a bullet build's fight forty times longer than a lance's. */
+const AMAL_DR1 = { bullet: 0.95, laser: 0.5, blade: 0.6 };   // the normal game's, and THE RITE's always (it is tuned against it)
 const AMAL_DR = { bullet: 0.4, laser: 0.25, blade: 0.25 };
+const amalDR = () => (v2On() && !amalRite ? AMAL_DR : AMAL_DR1);
 
 /* VOIDRUNNER 2.0: what each of his blows takes, as a share of the hull it
    lands on. Flat figures were written for a pilot who could not die: twelve
@@ -48498,7 +48674,7 @@ function amalNextLead(a) {
    a run earns the question (devTalkDue), rather than the ending being spent
    on a loss. */
 function amalLost() {
-  if (amalRite || freeRun) return;
+  if (!v2On() || amalRite || freeRun) return;
   runSet('devTalkDue', true);
   try { Save.writeLocal(); } catch (e) { /* the death screen must not wait on this */ }
 }
@@ -59662,17 +59838,17 @@ function startAmalgam() {
     e.r = p.r;
     /* the rite is fought against a body sized for one lance, not for a
        cluster-clearing bullet build — see RITE_POOL */
-    e.hp = e.maxHp = rite ? RITE_POOL * p.hp / riteWeight : amalPartHp(wave) * p.hp;
-    e.dmg = rite ? e.dmg : amalDmg('touch');   // walking into him is a blow like any other
+    e.hp = e.maxHp = rite ? RITE_POOL * p.hp / riteWeight : (v2On() ? amalPartHp(wave) : AMAL_PART_HP) * p.hp;
+    if (!rite && v2On()) e.dmg = amalDmg('touch');   // VOIDRUNNER 2.0: walking into him is a blow like any other
     return Object.assign({}, p, { e, cd: simRnd(2.2, 0.4) });
   });
   amalgam = { x: cx, y: cy, vx: 0, vy: 0, t: 0, parts,
-              quakeT: 9.0, stepT: 0, phase: 0, said: {},
+              quakeT: v2On() ? 9.0 : 3.2, stepT: 0, phase: 0, said: {},
               slamT: 5.0, slam: null, beam: null,
               lead: null, leadT: 2.4, order: [],   // whose turn it is (AMAL_TURN)
               maxHp: parts.reduce((s, p) => s + p.e.maxHp, 0) };
   amalgam.hp = amalgam.maxHp;
-  amalgam.tok = amalgam.maxHp / (rite ? RITE_THROTTLE_SEC : AMAL_TARGET_SEC) * ENDGAME_BURST;
+  amalgam.tok = amalgam.maxHp / (rite ? RITE_THROTTLE_SEC : amalTargetSec()) * ENDGAME_BURST;
   if (rite) riteBegin(amalgam);
   amalCut = null;
   state = 'play';
@@ -59739,7 +59915,9 @@ function amalSay(frac) {
    sixth of him is a dodge and a race, not a wall. */
 const RAINBOW = ['#ff2d55', '#ff7a00', '#ffd60a', '#34c759',
                  '#32ade6', '#5e5ce6', '#bf5af2'];
-const BEAM_CHARGE = 2.6, BEAM_FIRE = 7.0, BEAM_HALF = 120, BEAM_LEN = 5200;
+const BEAM_CHARGE = 2.6, BEAM_LEN = 5200;
+// how long it holds and how wide: the normal game's, or VOIDRUNNER 2.0's shorter, narrower one
+const beamFire = () => (v2On() ? 7.0 : 10.0), beamHalf = () => (v2On() ? 120 : 138);
 
 function amalBeamOrigin(a) {
   const c = a.parts.find(z => z.id === 'torso');
@@ -59790,9 +59968,10 @@ function amalUpdateBeam(a, dt) {
   const dx = P.x - o.x, dy = P.y - o.y;
   const c = Math.cos(-b.ang), s = Math.sin(-b.ang);
   const along = dx * c - dy * s, across = dx * s + dy * c;
-  if (along > -40 && along < BEAM_LEN && Math.abs(across) < BEAM_HALF) {
+  if (along > -40 && along < BEAM_LEN && Math.abs(across) < beamHalf()) {
     const torso = a.parts.find(z => z.id === 'torso' && z.e && !z.e.dead);
-    hurtPlayer(amalDmg('beam'), { src: torso ? torso.e : (a.parts.find(z => z.e) || {}).e });
+    if (!v2On()) hurtPlayer(3.4 + a.phase * 1.2);   // the normal game's: you cannot die, only shrink
+    else hurtPlayer(amalDmg('beam'), { src: torso ? torso.e : (a.parts.find(z => z.e) || {}).e });
     if (rnd() < 0.5)
       spawnPart(P.x + rnd(20, -20), P.y + rnd(20, -20), rnd(160, -160), rnd(160, -160),
                 rnd(4, 2), pick(RAINBOW), 0.4, 0.9);
@@ -59807,7 +59986,7 @@ function amalUpdateBeam(a, dt) {
     Audio_.tone(140, 0.2, 'sawtooth', 0.05, 90);
   }
 
-  if (b.t > BEAM_CHARGE + BEAM_FIRE) { a.beam = null; a.beamCd = 9.0; }
+  if (b.t > BEAM_CHARGE + beamFire()) { a.beam = null; a.beamCd = v2On() ? 9.0 : 7.0; }
 }
 
 function drawAmalBeam(a) {
@@ -59835,7 +60014,7 @@ function drawAmalBeam(a) {
   }
 
   const age = b.t - BEAM_CHARGE;
-  const fade = clamp(Math.min(age * 4, (BEAM_FIRE - age) * 2), 0, 1);
+  const fade = clamp(Math.min(age * 4, (beamFire() - age) * 2), 0, 1);
 
   /* Parallax: each colour band is a separate layer with its own width, drift
      and scroll rate, so the beam shears against itself as it sweeps. */
@@ -59859,6 +60038,7 @@ function drawAmalBeam(a) {
   ctx.fillStyle = rgba('#ffffff', 0.72 * fade);
   ctx.fillRect(0, -22 * pulse, BEAM_LEN, 44 * pulse);
   ctx.fillStyle = rgba('#ffffff', 0.3 * fade);
+  const BEAM_HALF = beamHalf();
   ctx.fillRect(0, -BEAM_HALF, BEAM_LEN, BEAM_HALF * 2);
   // hot edges
   ctx.strokeStyle = rgba('#ffd60a', 0.5 * fade);
@@ -59965,14 +60145,15 @@ function amalSlamImpact(a, s) {
   // the shock itself: close in and it hurts (a quarter of the hull: the marked ground is the warning)
   const fist = a.parts.find(z => z.id === s.arm);
   const d = len(P.x - s.tx, P.y - s.ty);
-  if (d < 190) hurtPlayer(amalDmg('slam'), { src: fist && fist.e });
-  // and a ring of shrapnel riding the wave out, loose enough to slip through
-  const n = 12 + a.phase * 4;
+  const v2 = v2On();
+  if (d < 190) { if (v2) hurtPlayer(amalDmg('slam'), { src: fist && fist.e }); else hurtPlayer(26 + a.phase * 8); }
+  // and a ring of shrapnel riding the wave out (in 2.0, loose enough to slip through)
+  const n = v2 ? 12 + a.phase * 4 : 22 + a.phase * 6;
   for (let k = 0; k < n; k++) {
     const ang = k * TAU / n + simRnd(0.06, -0.06);
     ebullets.push({ x: s.tx, y: s.ty,
-      vx: Math.cos(ang) * 320, vy: Math.sin(ang) * 320 * 0.7,
-      r: 7, dmg: amalDmg('shrap'), life: 4, col: '#fbbf24', owner: fist && fist.e });
+      vx: Math.cos(ang) * (v2 ? 320 : 340), vy: Math.sin(ang) * (v2 ? 320 : 340) * 0.7,
+      r: 7, dmg: v2 ? amalDmg('shrap') : 16 + a.phase * 4, life: 4, col: '#fbbf24', owner: v2 ? fist && fist.e : undefined });
   }
 }
 
@@ -59981,14 +60162,16 @@ function amalQuake(a) {
   groundWave(a.x, a.y + 150, { life: 2.2, speed: 780, amp: 30, width: 150, col: '#fbbf24' });
   drawFlashT = Math.max(drawFlashT, 0.12);
   Audio_.boom(); Audio_.tone(60, 0.5, 'square', 0.16, 30);
-  const n = 16 + a.phase * 5;
+  const v2 = v2On();
+  const n = v2 ? 16 + a.phase * 5 : 26 + a.phase * 8;
   const legs = a.parts.find(z => (z.id === 'legL' || z.id === 'legR') && z.e && !z.e.dead);
+  const qs = v2 ? 165 + a.phase * 30 : 170 + a.phase * 40;
   for (let k = 0; k < n; k++) {
     const ang = k * TAU / n + simRnd(0.05, -0.05);
     ebullets.push({ x: a.x, y: a.y + 150,
-      vx: Math.cos(ang) * (165 + a.phase * 30),
-      vy: Math.sin(ang) * (165 + a.phase * 30) * 0.55,
-      r: 8, dmg: amalDmg('quake'), life: 5, col: '#fbbf24', owner: legs && legs.e });
+      vx: Math.cos(ang) * qs,
+      vy: Math.sin(ang) * qs * 0.55,
+      r: 8, dmg: v2 ? amalDmg('quake') : 14, life: 5, col: '#fbbf24', owner: v2 ? legs && legs.e : undefined });
   }
   ringFx(a.x, a.y + 150, 20, 900, '#fbbf24', 0.8, 7);
   // the floor itself jumps
@@ -60002,6 +60185,7 @@ function amalQuake(a) {
    of nine firing at once on a pilot who could not die — and each round is a
    share of the hull (AMAL_HIT.shot). Past the soft cap (ebFull) he waits. */
 function amalFire(a, p) {
+  if (!v2On()) { amalFire1(a, p); return; }   // the normal game's patterns, as they were
   const pos = amalPartPos(a, p);
   const toP = Math.atan2(P.y - pos.y, P.x - pos.x);
   const ph = a.phase;
@@ -60060,6 +60244,69 @@ function amalFire(a, p) {
       const ang = Math.atan2(my - pos.y, mx - pos.x);
       for (let k = -1; k <= 1; k++) shot(ang + k * 0.16, 320, 7, '#5eead4');
       p.cd = 1.0 - ph * 0.15; break;
+    }
+  }
+}
+
+/* The normal game's volley: all nine fire on their own clocks, at a pilot
+   who cannot die (main's, kept whole for those not in the 2.0 beta). */
+function amalFire1(a, p) {
+  const pos = amalPartPos(a, p);
+  const toP = Math.atan2(P.y - pos.y, P.x - pos.x);
+  const ph = a.phase;
+  const dm = 12 + ph * 4;
+  const shot = (ang, spd, r, col) => {
+    const b = { x: pos.x + Math.cos(ang) * p.r, y: pos.y + Math.sin(ang) * p.r,
+                vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+                r: r || 6, dmg: dm, life: 6, col: col || AMAL_COL };
+    ebullets.push(b); return b;
+  };
+  switch (p.key) {
+    case 'warden': {                       // rings, as it always did
+      const n = 16 + ph * 5, off = simRnd(TAU);
+      for (let k = 0; k < n; k++) shot(off + k * TAU / n, 210 + ph * 30, 6, '#ef4444');
+      p.cd = 2.0 - ph * 0.35; break;
+    }
+    case 'forgeheart': {                   // four sweeping arcs
+      const base = a.t * 1.4;
+      for (let q = 0; q < 4; q++)
+        for (let k = 0; k < 5; k++)
+          shot(base + q * TAU / 4 + k * 0.09, 190, 7, '#f97316');
+      p.cd = 0.85 - ph * 0.12; break;
+    }
+    case 'broodmother': {                  // it still lays
+      for (let k = 0; k < 2 + ph; k++) {
+        const ang = simRnd(TAU);
+        const s = spawnEnemy('swarmer',
+          clamp(pos.x + Math.cos(ang) * 70, arena.x0 + 40, arena.x1 - 40),
+          clamp(pos.y + Math.sin(ang) * 70, arena.y0 + 40, arena.y1 - 40), { elite: false });
+        if (s) { s.shadow = 9; s.xp = 0; s.score = 0; }
+      }
+      p.cd = 3.4 - ph * 0.5; break;
+    }
+    case 'nullcore': {                     // aimed lances from the head
+      for (let k = -2; k <= 2; k++) shot(toP + k * 0.1, 460 + ph * 60, 9, '#f0abfc');
+      p.cd = 1.5 - ph * 0.25; break;
+    }
+    case 'archivist': {                    // spiral
+      for (let k = 0; k < 3; k++) shot(a.t * 3.1 + k * TAU / 3, 240, 6, '#a78bfa');
+      p.cd = 0.16; break;
+    }
+    case 'curator': {                      // a wall with one gap
+      const gap = simRnd(TAU), n = 30;
+      for (let k = 0; k < n; k++) {
+        const ang = k * TAU / n;
+        if (Math.abs(((ang - gap + Math.PI) % TAU + TAU) % TAU - Math.PI) < 0.5) continue;
+        shot(ang, 165, 6, '#e2e8f0');
+      }
+      p.cd = 2.6 - ph * 0.4; break;
+    }
+    case 'theother': {                     // it mirrors you, from the spine
+      const mx = 2 * ((arena.x0 + arena.x1) / 2) - P.x;
+      const my = 2 * ((arena.y0 + arena.y1) / 2) - P.y;
+      const ang = Math.atan2(my - pos.y, mx - pos.x);
+      for (let k = -1; k <= 1; k++) shot(ang + k * 0.16, 330, 7, '#5eead4');
+      p.cd = 1.1 - ph * 0.18; break;
     }
   }
 }
@@ -62386,7 +62633,7 @@ function amalUpdate(dt) {
   const a = amalgam;
   if (!a) return;
   a.t += dt;
-  refillThrottle(a, a.rite ? RITE_THROTTLE_SEC : AMAL_TARGET_SEC, dt);
+  refillThrottle(a, a.rite ? RITE_THROTTLE_SEC : amalTargetSec(), dt);
   if (roninHolds('amalgam')) return;          // RONIN's C: held while its execution plays
 
   const live = a.parts.filter(p => p.e && !p.e.dead);
@@ -62434,7 +62681,10 @@ function amalUpdate(dt) {
                 rnd(6, 2.5), '#78716c', rnd(0.7, 0.3), 0.92);
   }
   // VOIDRUNNER 2.0: the quake waits for the second phase, and never lands on a slam or the beam
-  if (!a.rite && !amalRite && a.phase >= 1 && !a.slam && !a.beam) {
+  if (!v2On()) {                         // the normal game's: on its clock, whatever else is happening
+    a.quakeT -= dt;
+    if (a.quakeT <= 0) { a.quakeT = 7.5 - a.phase * 1.6; amalQuake(a); }
+  } else if (!a.rite && !amalRite && a.phase >= 1 && !a.slam && !a.beam) {
     a.quakeT -= dt;
     if (a.quakeT <= 0) { a.quakeT = 10 - a.phase * 1.6; amalQuake(a); }
   }
@@ -62446,13 +62696,17 @@ function amalUpdate(dt) {
     riteAttacks(a, dt);
   } else {
   // slams: it picks a fist up and drops it where you are standing
+  const v2 = v2On();
   if (a.slam) amalUpdateSlam(a, dt);
-  else if (!a.beam) {
+  else if (!v2) {                        // the normal game's: slams over the beam too
+    a.slamT -= dt;
+    if (a.slamT <= 0) { a.slamT = 6.5 - a.phase * 1.5; amalStartSlam(a); }
+  } else if (!a.beam) {
     a.slamT -= dt;
     if (a.slamT <= 0) { a.slamT = 7.5 - a.phase * 1.4; amalStartSlam(a); }
   }
-  // whose turn it is: one piece leads, the rest hold their fire (AMAL_TURN)
-  if (!a.beam) {
+  // whose turn it is: one piece leads, the rest hold their fire (AMAL_TURN; 2.0 only)
+  if (v2 && !a.beam) {
     const lp = a.lead && a.parts.find(z => z.id === a.lead);
     a.leadT -= dt;
     if (!lp || !lp.e || lp.e.dead || a.leadT <= 0) amalNextLead(a);
@@ -62473,9 +62727,15 @@ function amalUpdate(dt) {
     p.e.invuln = 0; p.e.phased = false;
     /* the rite is beams, nothing else; and on the run, only the piece
        whose turn it is fires, and nobody over the beam */
-    const turn = a.rite || amalRite ? false : !a.beam && a.lead === p.id;
-    if (turn) { p.cd -= dt; if (p.cd <= 0) amalFire(a, p); }
-    p.e.leading = turn;                // the renderer flares it in its old colour
+    if (!v2On()) {                       // the normal game's: every piece on its own clock
+      p.cd -= dt;
+      if (p.cd <= 0 && !a.rite) amalFire(a, p);
+      p.e.leading = false;
+    } else {
+      const turn = a.rite || amalRite ? false : !a.beam && a.lead === p.id;
+      if (turn) { p.cd -= dt; if (p.cd <= 0) amalFire(a, p); }
+      p.e.leading = turn;                // the renderer flares it in its old colour
+    }
 
     // welds shower sparks, and worse the more damaged the piece is
     const hurt = 1 - clamp(p.e.hp / p.e.maxHp, 0, 1);
@@ -62541,7 +62801,7 @@ function amalWin() {
     runWon = 'amalgam';
     runVictoryBonus = victoryBonus('amalgam');
     score += runVictoryBonus;
-  } else score += wasRite ? 1000000 : V2.win.amalgam;
+  } else score += wasRite || !v2On() ? 1000000 : V2.win.amalgam;
   drawFlashT = 0.7; shake(2.6);
   /* The rite ends on the render's card rather than a banner: the take has
      been a cutscene for forty seconds and a line of run chrome is not how it
@@ -78460,7 +78720,7 @@ function drawAmalgamBar() {
   }
 
   // the flat cut it takes off your weapon, which is invisible otherwise
-  const cut = AMAL_DR[P.weapon] !== undefined ? AMAL_DR[P.weapon] : 0.95;
+  const cut = amalDR()[P.weapon] !== undefined ? amalDR()[P.weapon] : 0.95;
   ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = '#fca5a5';
   ctx.textAlign = 'left';
@@ -83456,6 +83716,7 @@ function renderMenu() {
     else if (tutCardUp()) drawTutCard();
     else if (stCallUp()) drawStCall();
     else if (fsCardDue()) fsDrawCard();
+    else if (v2CardDue()) v2DrawCard();     // VOIDRUNNER 2.0 BETA
     drawVignette();
     return;
   }
@@ -83469,6 +83730,7 @@ function renderMenu() {
     else if (tutCardUp()) drawTutCard();
     else if (stCallUp()) drawStCall();
     else if (fsCardDue()) fsDrawCard();
+    else if (v2CardDue()) v2DrawCard();     // VOIDRUNNER 2.0 BETA
     drawVignette();
     return;
   }
@@ -91606,6 +91868,11 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 #nm .tile{box-shadow:0 12px 34px rgba(0,0,0,.32)}
 /* PLAY's picture leans with the pointer, and dust drifts across it */
 #nm .pbg{will-change:transform;transition:none}
+#nm .b2{position:absolute;left:34px;top:108px;display:flex;align-items:center;gap:7px;padding:4px 10px 4px 7px;border:1px solid rgba(148,163,184,.35);border-radius:3px;background:rgba(5,7,12,.6);color:#94a3b8;cursor:pointer;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:.14em}
+#nm .b2 b{font-family:'Chakra Petch',Barlow,sans-serif;font-size:13px;letter-spacing:.04em;color:#cbd5e1}
+#nm .b2.on{border-color:rgba(196,181,253,.6);background:linear-gradient(90deg,rgba(124,58,237,.3),rgba(5,7,12,.6));color:#ddd6fe}
+#nm .b2.on b{color:#f5f3ff;text-shadow:0 0 10px #a78bfa}
+#nm .b2:hover{border-color:#c4b5fd}
 #nm .seg.inf .infg{font-family:'Chakra Petch',Barlow,sans-serif;font-size:22px;line-height:1;color:#c4b5fd;text-shadow:0 0 12px #a78bfa;margin-right:2px}
 #nm .seg.inf.on{background:linear-gradient(90deg,rgba(124,58,237,.35),rgba(56,189,248,.18))}
 #nm .play.inf{background:linear-gradient(100deg,#7c3aed,#38bdf8);color:#f5f3ff;box-shadow:0 0 34px rgba(167,139,250,.45)}
@@ -91755,7 +92022,7 @@ const NM = {
   /* ---------------------------------------------------------- when it is up */
   enabled() { return !PVP; },
   cardUp() {
-    try { return hlProOn() || fsCardDue() || runCardUp() || tutCardUp() || stCallUp() || !!arrival || outsiderArrivalDue(); }
+    try { return hlProOn() || fsCardDue() || v2CardDue() || runCardUp() || tutCardUp() || stCallUp() || !!arrival || outsiderArrivalDue(); }
     catch (e) { return false; }
   },
   // the only main menu: whenever the game is on its menu, it is this
@@ -91862,7 +92129,7 @@ const NM = {
     try { live = Live.what() ? 1 : 0; } catch (e) {}
     try { surv = Survey.up() ? 1 : 0; } catch (e) {}
     return [NM.tab, NM.sub, NM.store, NM.gear, NM.modes, NM.packInfo, NM.packSel, NM.op ? NM.op.stage : '',
-      fsToggleUp(), fsEventMode(), hlHatchUp(), infMode(), infiniteOpen(), Wallet.balance, Wallet.status, Account.me ? Account.me.name : '', Account.admin,
+      fsToggleUp(), fsEventMode(), hlHatchUp(), infMode(), infiniteOpen(), Save.profile.v2beta, Wallet.balance, Wallet.status, Account.me ? Account.me.name : '', Account.admin,
       Save.profile.name, Save.profile.best, held, side, live, surv, !!QOL.install, Board.status, Board.top.length,
       Daily.day, NM.recent().length, Save.profile.outsiderIn ? 1 : 0, NM.compact, fsWolfShown(), CHARS.length,
       Save.profile.skinEquip || '', NM.tab === 'hangar' ? selectedChar : '',
@@ -92171,7 +92438,8 @@ const NM = {
     sw += `<button class="ar" data-a="flip" tabindex="-1" aria-label="Next mode"${cyc ? '' : ' disabled'}>›</button></div>`;
     const cap = ev ? 'THE FROST LEGION HAS COME DOWN · ' + (Snow.side() ? 'YOU FLY FOR ' + FS_SIDES[Snow.side()].n : 'PICK YOUR SIDE BELOW')
               : inf ? 'NO WAY OUT · THE SECTORS OVER AND OVER · THE CURVE WINS IN THE END'
-              : up ? 'E FLIPS TO ' + FS_EVENT.n : io ? 'I FOR INFINITE · CLEAR WAVE 25 AND TAKE THE WAY OUT' : 'CLEAR WAVE 25 AND TAKE THE WAY OUT';
+              : up ? 'E FLIPS TO ' + FS_EVENT.n : io ? 'I FOR INFINITE · CLEAR WAVE 25 AND TAKE THE WAY OUT'
+              : v2In() ? 'VOIDRUNNER 2.0 BETA · CLEAR WAVE 25 AND TAKE THE WAY OUT' : 'SURVIVE THE ARENA';
     // PLAY, its ▾, the second button
     const modes = [];
     if (!ev) {
@@ -92221,6 +92489,9 @@ const NM = {
             `<b>${on ? 'PRESS AGAIN TO JOIN' : nmEsc(S.act)}</b><span>${nmEsc(S.n)}</span></button>`; }).join('') +
         `</div>${Snow.err ? `<span class="perr">${nmEsc(Snow.err)}</span>` : `<span style="font-size:13px;line-height:1.4;color:#cbd5e1">${nmEsc(FS_SIDES.faithful.say)} / ${nmEsc(FS_SIDES.thaw.say)}</span>`}</div>`;
     }
+    // VOIDRUNNER 2.0 BETA: which game PLAY starts, and the way to change it (v2CardDue)
+    if (!ev && Save.profile.v2beta !== undefined)
+      extra += `<button class="b2${v2In() ? ' on' : ''}" data-a="v2beta" tabindex="-1"><b>2.0</b><span>${v2In() ? 'BETA ON' : 'BETA OFF'}</span></button>`;
     return sw + `<span class="lbl cap">${nmEsc(cap)}</span>` + extra + mlist +
       `<div class="pblock"><div class="prow">${play}</div>${second}</div>` + car + box;
   },
@@ -92828,6 +93099,7 @@ const NM = {
       }
       case 'toNormal': if (fsEventMode()) fsToggle(); if (infMode()) infSet(false); T.sig = ''; return;
       case 'toInfinite': infSet(true); T.sig = ''; return;
+      case 'v2beta': v2Ask = true; uiArm = 0.25; Audio_.select(); T.sig = ''; return;   // VOIDRUNNER 2.0 BETA: the card again
       case 'toEvent': if (!fsEventMode() && fsToggleUp()) { infSet(false); fsToggle(); T.sig = ''; } return;
       case 'vigil': hlOpenVigil(); return;
       case 'hole': enterHub(); return;
@@ -93488,7 +93760,8 @@ const Wallet = {
     if (typeof location === 'undefined' || location.protocol === 'file:') { Wallet.status = 'offline'; return; }
     if (Wallet.status !== 'ok') Wallet.status = 'loading';
     try {
-      const r = await fetch('/api/wallet?pid=' + encodeURIComponent(myPid()), { cache: 'no-store' });
+      // in the 2.0 beta, every read asks for its gift (paid once an account, signed in: src/wallet.js)
+      const r = await fetch('/api/wallet?pid=' + encodeURIComponent(myPid()) + (v2In() ? '&claim=v2beta' : ''), { cache: 'no-store' });
       if (!r.ok) throw new Error('http ' + r.status);
       const d = await r.json();
       Wallet.balance = Math.max(0, d.balance | 0);
@@ -93496,7 +93769,11 @@ const Wallet = {
       Wallet.rows = Array.isArray(d.rows) ? d.rows.slice(0, 20) : [];
       Wallet.status = 'ok'; Wallet.at = Date.now();
       // a gift (src/wallet.js, GIFTS): paid by this very read, once a player
-      if ((d.gift | 0) > 0) fsNote(Wallet.text(d.gift) + '   A CHRISTMAS GIFT', CUR.col);
+      if ((d.gift | 0) > 0) {
+        const why = Array.isArray(d.giftNotes) && d.giftNotes.length ? d.giftNotes.join('  ·  ').toUpperCase() : 'A CHRISTMAS GIFT';
+        fsNote(Wallet.text(d.gift) + '   ' + why, CUR.col);
+        runNote(Wallet.text(d.gift) + '   ' + why);   // fsNote is THE FIRST SNOW's, and shows only while it is on
+      }
     } catch (e) { Wallet.status = 'offline'; }
   },
   text(n) { return CUR.sym + ' ' + Math.max(0, n | 0).toLocaleString() + ' ' + CUR.n; },
@@ -109060,6 +109337,7 @@ function runPack() {
   o.hlLive = !!RUN.hlLive; o.medals = (RUN.medals || []).slice(); o.chal = (RUN.chal || []).slice();
   o.above = !!RUN.above;
   o.infinite = !!RUN.infinite;          // VOIDRUNNER INFINITE
+  o.v2 = !!RUN.v2;                      // VOIDRUNNER 2.0 (beta): the guest plays the host's rules
   o.up = RUN.up || '';
   o.codex = {};
   for (const k of ['e', 'u', 'm', 'b', 'z']) o.codex[k] = [...(RUN.codex ? RUN.codex[k] : [])];

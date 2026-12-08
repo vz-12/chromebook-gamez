@@ -138,6 +138,7 @@ g.run(`(() => {
     BAL.skill = skill; BAL.rnd = rng(seed * 7919 + 1); BAL.route = route || 'exit'; BAL.trace = [];
     Save.profile.name = 'SIM'; Save.profile.gfxSeen = GFX_VER; Save.profile.logSeen = LOG_VER;
     Save.profile.tutDone = true; Save.profile.firstFlight = 'no';
+    Save.profile.v2beta = 'in';           // it measures VOIDRUNNER 2.0 (the beta: VOIDRUNNER 2.0 BETA in index.html)
     Save.profile.altPath = !!open; Save.profile.clears = open ? 2 : 0; Save.profile.deepFracture = !!open;
     infiniteNext = !!inf;
     for (const k of Object.keys(keys)) keys[k] = false;
