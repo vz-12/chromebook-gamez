@@ -36,6 +36,7 @@ import { ensureAuth, sessionOf, originOk } from './auth.js';
 import { ladder, ladderStandings, profile, isUser } from './profiles.js';
 import { STORE, ARCHIVE, seasonOf, isSeason, boardsClosed, closedNote } from './season.js';
 import { getStore } from './store.js';
+import { once } from './once.js';
 
 const PAGE = 50, PAGE_MAX = 100;
 const FOLD_EVERY = 15 * 60 * 1000;
@@ -62,11 +63,11 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS scores_account ON scores (account)`,
   `CREATE TABLE IF NOT EXISTS scores_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)`
 ];
-let ready = null;
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
 async function ensureScores(db) {
   await ensureAuth(db);              // the rows join accounts and account_pids
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
+  return setUp(db);
 }
 
 /* The one rule for a row meeting a newer run for the same board and player:

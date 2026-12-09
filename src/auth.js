@@ -18,6 +18,7 @@
    database, or a local one under `wrangler dev`, just works.
    ========================================================================= */
 import { createHash, randomBytes } from 'node:crypto';
+import { once } from './once.js';
 
 export const SITE = 'voidrunner.online';
 export const COOKIE = 'vr_s';
@@ -131,21 +132,18 @@ const SCHEMA = [
    column" is the answer it wanted. */
 const ADDED = [['sessions', 'device', 'TEXT'], ['looks', 'title', 'TEXT']];
 
-/* Once per isolate: after the first success every later call is a resolved
-   promise. */
-let ready = null;
-export function ensureAuth(db) {
-  if (!ready) ready = (async () => {
-    await db.batch(SCHEMA.map(s => db.prepare(s)));
-    for (const [table, col, type] of ADDED) {
-      const cols = ((await db.prepare(`PRAGMA table_info(${table})`).all()).results || []).map(r => r.name);
-      if (!cols.includes(col))
-        await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run()
-          .catch(e => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
-    }
-  })().catch(e => { ready = null; throw e; });
-  return ready;
-}
+/* Once per isolate, and never a promise shared between requests (src/once.js).
+   Two requests may both add a column: the second's "duplicate column" is let go. */
+const setUp = once(async db => {
+  await db.batch(SCHEMA.map(s => db.prepare(s)));
+  for (const [table, col, type] of ADDED) {
+    const cols = ((await db.prepare(`PRAGMA table_info(${table})`).all()).results || []).map(r => r.name);
+    if (!cols.includes(col))
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run()
+        .catch(e => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
+  }
+});
+export function ensureAuth(db) { return setUp(db); }
 
 export const sha256 = s => createHash('sha256').update(String(s)).digest('hex');
 export const newToken = () => randomBytes(32).toString('base64url');

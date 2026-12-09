@@ -42,6 +42,7 @@ import { sessionOf, originOk, clientIp, sha256, ensureAuth } from './auth.js';
 import { nothing } from './vault.js';
 import { PILOTS } from '../pvp/src/rules.js';
 import { SURVEY } from './survey-bank.js';
+import { once } from './once.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS survey_answers (
@@ -68,11 +69,9 @@ const SCHEMA = [
 // the same, for scripts/survey.mjs to put ahead of its own SQL: one line each, comments out
 export const SURVEY_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';').join('\n');
 
-let ready = null;
-export function ensureSurvey(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensureSurvey(db) { return setUp(db); }
 
 // what results may be split and filtered by: columns of the table, every one
 export const DIMS = ['pilot', 'mode', 'party', 'sector', 'boss', 'chal', 'exp', 'device', 'ver'];

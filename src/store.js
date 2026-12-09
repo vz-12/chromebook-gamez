@@ -16,6 +16,8 @@
    the leaderboard never see each other's rows. A D1 row tops out at 2 MB,
    which is far more than any document here needs.
    ========================================================================= */
+import { once } from './once.js';
+
 const SCHEMA = `CREATE TABLE IF NOT EXISTS blobs (
   store   TEXT    NOT NULL,
   key     TEXT    NOT NULL,
@@ -27,12 +29,9 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS blobs (
 
 /* The table is made on first use rather than by a separate setup step, so a
    fresh database — or a local one under `wrangler dev` — just works. Once per
-   isolate: after the first success every later call is a resolved promise. */
-let ready = null;
-function ensureTable(db) {
-  if (!ready) ready = db.prepare(SCHEMA).run().catch(e => { ready = null; throw e; });
-  return ready;
-}
+   isolate, and never a promise shared between requests (src/once.js). */
+const setUp = once(db => db.prepare(SCHEMA).run());
+function ensureTable(db) { return setUp(db); }
 
 const newEtag = () => '"' + crypto.randomUUID() + '"';
 

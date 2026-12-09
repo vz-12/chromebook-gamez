@@ -57,6 +57,7 @@
    account, inside its window, and spent on packs before anything else.
    ========================================================================= */
 import { sessionOf, accountPids } from './auth.js';
+import { once } from './once.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS wallet (
@@ -72,11 +73,9 @@ const SCHEMA = [
 // the same, for scripts/pay.mjs to put ahead of its own SQL: one line each, comments out
 export const WALLET_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';').join('\n');
 
-let ready = null;
-export function ensureWallet(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensureWallet(db) { return setUp(db); }
 
 export const KINDS = ['earned', 'paid'];
 export const isPid = v => typeof v === 'string' && /^[0-9a-f]{16,64}$/.test(v);

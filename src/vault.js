@@ -41,6 +41,7 @@
    swept at the end of the next put.
    ========================================================================= */
 import { sessionOf } from './auth.js';
+import { once } from './once.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS vault_parts (
@@ -68,19 +69,17 @@ export const VAULT_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/
 export const VAULT_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const PERK = id => 'vault:' + id;
 
-let ready = null;
-export function ensureVault(db) {
-  if (!ready) ready = (async () => {
-    await db.batch(SCHEMA.map(s => db.prepare(s)));
-    for (const [table, col, type] of ADDED) {
-      const cols = ((await db.prepare(`PRAGMA table_info(${table})`).all()).results || []).map(r => r.name);
-      if (!cols.includes(col))
-        await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run()
-          .catch(e => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
-    }
-  })().catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(async db => {
+  await db.batch(SCHEMA.map(s => db.prepare(s)));
+  for (const [table, col, type] of ADDED) {
+    const cols = ((await db.prepare(`PRAGMA table_info(${table})`).all()).results || []).map(r => r.name);
+    if (!cols.includes(col))
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run()
+        .catch(e => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
+  }
+});
+export function ensureVault(db) { return setUp(db); }
 
 // the ids an account's perks open
 export const vaultIds = perks => (Array.isArray(perks) ? perks : [])

@@ -48,6 +48,7 @@
 import { sessionOf, originOk, clientIp, sha256, ensureAuth } from './auth.js';
 import { nothing } from './vault.js';
 import { webhookBody } from './felled.js';
+import { once } from './once.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS bug_reports (
@@ -75,11 +76,9 @@ const SCHEMA = [
 // the same, for scripts/bugs.mjs to put ahead of its own SQL: one line each, comments out
 export const BUG_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';').join('\n');
 
-let ready = null;
-export function ensureBugs(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensureBugs(db) { return setUp(db); }
 
 // what a report can be about, as the game's panel offers them
 export const KINDS = ['crash', 'stuck', 'gameplay', 'visual', 'sound', 'controls', 'save', 'other'];
