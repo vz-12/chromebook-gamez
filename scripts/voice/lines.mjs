@@ -738,8 +738,8 @@ vagrant.down.melee | Hold on.
 vagrant.down.stitches | Stitches. Hold on.
 vagrant.imdown | ...Down. Finish it.
 vagrant.up | Up.
-vagrant.pup | Good.
-vagrant.plow | Fall back.
+vagrant.pup1 | Good.
+vagrant.plow1 | Fall back.
 vagrant.pwake | Hm. Good.
 vagrant.coboss | Well fought.
 vagrant.pvp.start | Come.
@@ -986,6 +986,42 @@ hacker.pup.stitches1 | [baby talk] There he is! Who's back? You're back!
 hacker.pup.stitches2 | Oh, thank God. Never do that to me again.
 hacker.plow.stitches1 | He's leaking! Somebody's hurting my baby!
 hacker.plow.stitches2 | Pillow, come here, you're getting stuffing everywhere.
+
+# vagrant protective
+vagrant.down1 | Nobody touches them.
+vagrant.down2 | Stay down. I've got you.
+vagrant.down3 | [growls] Get away from them.
+vagrant.plow2 | Get behind me.
+vagrant.plow3 | You're hurt. Stay close.
+vagrant.plow4 | Back. I'll hold them.
+vagrant.pup2 | There you are.
+vagrant.pup3 | Stay close this time.
+vagrant.guard1 | Stay behind me.
+vagrant.guard2 | Let me go first.
+vagrant.guard3 | Keep back. It'll want me.
+vagrant.wipe1 | ...I should have been faster.
+vagrant.wipe2 | ...Not again.
+
+# vagrant passions
+vagrant.muse1 | Crows remember faces. [excited] They hold grudges for years! They teach their children who to hate! Incredible animals! [quietly] ...Onward.
+vagrant.muse2 | Water for tea should never boil. [excited] Never! You wait for the small bubbles, the ones like crab eyes, and THEN you pour! [quietly] ...Hm.
+vagrant.muse3 | [excited] Most people sharpen a blade too fast! You let the stone talk! Forty strokes a side, slow, and you LISTEN! [clears throat] ...Never mind.
+vagrant.muse4 | There was a bakery in the north. Stone ovens. [excited] The crust! You could HEAR the crust! [quietly] ...Deeper.
+vagrant.muse5 | [excited] Birch will light even when it's soaking wet! You peel the bark like paper and it just goes! [quietly] ...Anyway.
+vagrant.muse6 | Old sailors found their way home with three stars. [excited] Three! No maps, no... [sighs] ...It doesn't matter.
+vagrant.muse7 | [excited] Moss grows thickest on the north side! Mostly! It depends on the rain, the valley, the... [quietly] ...Where was I. Right. Killing.
+
+# vr on the vagrant
+vr.b.vm | Did you just say a whole paragraph?
+
+# ember on the vagrant
+ember.b.vm | No, no, keep going! I was invested!
+
+# hacker on the vagrant
+hacker.b.vm | That's the most you've ever said. I recorded it.
+
+# stitches on the vagrant
+stitches.b.vm | MORE! Do the yelling part again!
 `;
 
 /* Banter: who opens, and the exchange, line by line. Keyed by the pair, the
@@ -993,15 +1029,18 @@ hacker.plow.stitches2 | Pillow, come here, you're getting stuffing everywhere.
 export const BANTER = {
   'runner+ember':    [['vr.b.e1', 'ember.b.r1'], ['ember.b.r2', 'vr.b.e2', 'ember.b.r3'], ['vr.b.e3', 'ember.b.r4']],
   'runner+hacker':   [['hacker.b.r1', 'vr.b.h1', 'hacker.b.r2'], ['vr.b.h2', 'hacker.b.r3'], ['hacker.b.r4', 'vr.b.h3', 'hacker.b.r5']],
-  'runner+melee':    [['vr.b.v1', 'vagrant.b.r1', 'vr.b.v2'], ['vr.b.v3', 'vagrant.b.r2', 'vr.b.v4'], ['vagrant.b.r3', 'vr.b.v5', 'vagrant.b.r4']],
+  'runner+melee':    [['vr.b.v1', 'vagrant.b.r1', 'vr.b.v2'], ['vr.b.v3', 'vagrant.b.r2', 'vr.b.v4'], ['vagrant.b.r3', 'vr.b.v5', 'vagrant.b.r4'],
+                      ['vagrant.muse', 'vr.b.vm']],
   'runner+stitches': [['vr.b.s1', 'stitches.b.r', 'vr.b.s2']],
   'ember+hacker':    [['hacker.b.e1', 'ember.b.h1', 'hacker.b.e2'], ['ember.b.h2', 'hacker.b.e3'], ['hacker.b.e4', 'ember.b.h3']],
-  'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5']],
+  'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5'],
+                      ['vagrant.muse', 'ember.b.vm']],
   'ember+stitches':  [['ember.b.s1', 'stitches.b.e', 'ember.b.s2']],
-  'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4']],
+  'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4'],
+                      ['vagrant.muse', 'hacker.b.vm']],
   'hacker+stitches': [['hacker.b.s1', 'stitches.b.h', 'hacker.b.s2'], ['hacker.b.s3', 'stitches.b.h2', 'hacker.b.s4'],
                       ['stitches.b.h3', 'hacker.b.s5'], ['hacker.b.s6', 'stitches.b.h4']],
-  'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4']],
+  'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4'], ['stitches.b.v', 'vagrant.muse', 'stitches.b.vm']],
   'runner+runner':   [['vr.b.same1', 'vr.b.same2']],
   'ember+ember':     [['ember.b.same1', 'ember.b.same2']],
   'hacker+hacker':   [['hacker.b.same1', 'hacker.b.same2']],

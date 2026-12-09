@@ -20,11 +20,11 @@ nothing here touches them.
    all, and anywhere else they fit. Free rein on the lines and the acting.
 3. Lines that read as AI-written are rewritten to sound like a real game.
 
-## As built (8 Dec 2026)
+## As built (9 Dec 2026)
 
-**Recorded:** 842 clips in `voice/` (Opus, mono, 32 kbps, 8.7 MB), from 69
-generations on `eleven_v4`. 55,989 of the 60,666 credits are spent; about
-4,680 are left (a generation costs 2 credits a character: two takes). One paid transcription was tried and refused for want of credits
+**Recorded:** 866 clips in `voice/` (Opus, mono, 32 kbps, 9.1 MB), from 76
+generations on `eleven_v4`. 58,795 of the 60,666 credits are spent; 1,871
+are left (a generation costs 2 credits a character: two takes). One paid transcription was tried and refused for want of credits
 (it priced at 13,441, not the 747 estimated); don't run paid transcription.
 
 **The cast, as you chose it** (the table in section 2 is the plan's first
@@ -103,6 +103,28 @@ pocket. Written to the rules in section 1, which were re-read for it.
 - STITCHES' own: three more for taking a shape, four for learning one (new:
   a first kill of a kind, half the time), and WOLF IN STITCHES' HOWL, THE
   PACK, BLIZZARD and NORTH WIND four each, picked at random.
+
+**THE VAGRANT (9 Dec, third round):** quiet, but he looks after everyone,
+and now and then something he loves breaks through for a few seconds (crows
+and their grudges, water for tea, a whetstone, a bakery's crust, birch bark,
+three stars, moss) before he catches himself and goes quiet again ("...Where
+was I. Right. Killing.").
+
+- Protective, when he's a pilot in co-op: three more for a partner going down
+  (half the time, in place of the one naming them), three more for a partner
+  hurt, two more for a partner back up, three for a boss arriving ("Stay
+  behind me.", half the time in place of naming it) and two for the whole
+  team falling ("...Not again.").
+- His passions: seven bursts, each starting calm, getting louder and faster,
+  then dropping back. One may take the place of his line as a sector starts,
+  about a third of the time and not inside two and a half minutes of the
+  last (`voxMuse`), so they stay a surprise.
+- The others notice: one more short exchange for each pair with him, a burst
+  and their answer. VOIDRUNNER: "Did you just say a whole paragraph?" EMBER:
+  "No, no, keep going! I was invested!" THE HACKER: "That's the most you've
+  ever said. I recorded it." STITCHES: "He's so QUIET. I love him.", the
+  burst, then "MORE! Do the yelling part again!"
+- RONIN's Japanese lines got no new variants.
 
 **Recorded but silent:** PvP's match lines and the "Them" lines an opponent
 was to hear. PvP is its own Worker and does not serve `voice/`; serving it
@@ -331,7 +353,11 @@ and he won't sit. As RONIN he remembers: he carries her grave on his back,
 and LAST VOW is "I won't leave you again."
 
 **Personality.** Quiet, patient, unreadable, very dangerous. Few words, rare
-dry humour. Distrusts comfort. Under it all is a grief he can't place.
+dry humour. Distrusts comfort. Under it all is a grief he can't place. Very
+protective of everyone with him: he goes first and stands in front. Now and
+then something small he loves (birds, tea, a whetstone) breaks through and he
+talks fast and loud about it for a few seconds, then remembers himself and
+goes quiet again.
 
 **How he talks.** Very short, often one word, with long pauses. He explains
 nothing. English normally; Japanese once he's awake as RONIN, with English
@@ -344,7 +370,8 @@ English and native Japanese as RONIN. THE FOUNDER should sound like family.
 light Japanese accent. Low, quiet, slow and close to the microphone. A tired
 swordsman of very few words, calm and dangerous."
 
-**Never.** Small talk. Jokes longer than three words. Sitting down.
+**Never.** Small talk. Jokes longer than three words. Sitting down. A burst
+that lasts, or one he acknowledges afterwards.
 
 ### STITCHES (and WOLF IN STITCHES)
 

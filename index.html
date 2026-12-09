@@ -1605,7 +1605,7 @@ const Vox = {
   rect: null, drag: false,   // VOICES's slider in settings
   follow: null,              // a timed line for when the one sounding ends: { id, pri, until }
   chain: null,               // the rest of an exchange (seq): { list, pri, until }
-  bossAt: -99, hitAt: -99, lowAt: -99, plowAt: -99, killAt: -99, killN: 0, pairAt: -99,   // when each kind of line was last said (uiTime)
+  bossAt: -99, hitAt: -99, lowAt: -99, plowAt: -99, killAt: -99, killN: 0, pairAt: -99, museAt: -99,   // when each kind of line was last said (uiTime)
   seen: Object.create(null), frame: 0,   // cue(): what each channel showed, and on which frame
   amalHeard: 0,              // which of the voice inside THE AMALGAM's lines have been heard this fight
   curve: null, noise: null,  // the radio's soft clip, and its static (radio)
@@ -1961,15 +1961,18 @@ const VOX_ORDER = ['runner', 'ember', 'hacker', 'melee', 'stitches'];
 const VOX_BANTER = {
   'runner+ember':    [['vr.b.e1', 'ember.b.r1'], ['ember.b.r2', 'vr.b.e2', 'ember.b.r3'], ['vr.b.e3', 'ember.b.r4']],
   'runner+hacker':   [['hacker.b.r1', 'vr.b.h1', 'hacker.b.r2'], ['vr.b.h2', 'hacker.b.r3'], ['hacker.b.r4', 'vr.b.h3', 'hacker.b.r5']],
-  'runner+melee':    [['vr.b.v1', 'vagrant.b.r1', 'vr.b.v2'], ['vr.b.v3', 'vagrant.b.r2', 'vr.b.v4'], ['vagrant.b.r3', 'vr.b.v5', 'vagrant.b.r4']],
+  'runner+melee':    [['vr.b.v1', 'vagrant.b.r1', 'vr.b.v2'], ['vr.b.v3', 'vagrant.b.r2', 'vr.b.v4'], ['vagrant.b.r3', 'vr.b.v5', 'vagrant.b.r4'],
+                      ['vagrant.muse', 'vr.b.vm']],
   'runner+stitches': [['vr.b.s1', 'stitches.b.r', 'vr.b.s2']],
   'ember+hacker':    [['hacker.b.e1', 'ember.b.h1', 'hacker.b.e2'], ['ember.b.h2', 'hacker.b.e3'], ['hacker.b.e4', 'ember.b.h3']],
-  'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5']],
+  'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5'],
+                      ['vagrant.muse', 'ember.b.vm']],
   'ember+stitches':  [['ember.b.s1', 'stitches.b.e', 'ember.b.s2']],
-  'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4']],
+  'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4'],
+                      ['vagrant.muse', 'hacker.b.vm']],
   'hacker+stitches': [['hacker.b.s1', 'stitches.b.h', 'hacker.b.s2'], ['hacker.b.s3', 'stitches.b.h2', 'hacker.b.s4'],
                       ['stitches.b.h3', 'hacker.b.s5'], ['hacker.b.s6', 'stitches.b.h4']],
-  'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4']],
+  'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4'], ['stitches.b.v', 'vagrant.muse', 'stitches.b.vm']],
   'runner+runner':   [['vr.b.same1', 'vr.b.same2']],
   'ember+ember':     [['ember.b.same1', 'ember.b.same2']],
   'hacker+hacker':   [['hacker.b.same1', 'hacker.b.same2']],
@@ -2012,11 +2015,22 @@ function voxPairMoment(kind, chance) {
   if (ok) Vox.pairAt = uiTime;
   return ok;
 }
+// whether there is a clip, or a group of them, by this name (false with no voices loaded)
+const voxHas = n => !!(n && Vox.man && (Vox.groups.has(n) || Vox.man.clips[n]));
 // a line about the partner in my pilot's voice: theirs by name if it has one ('pup.stitches'), or the plain one
 function voxMyAbout(evt, charId, pri, mode) {
   if (!Vox.man) return false;              // no voices loaded (offline, a test, PvP's own site): nothing to say
   const w = voxMe(), g = w && w + '.' + evt + '.' + voxCallKey(charId);
-  return g && (Vox.groups.has(g) || Vox.man.clips[g]) ? Vox.bark(g, pri, mode) : voxMy(evt, pri, mode);
+  return voxHas(g) ? Vox.bark(g, pri, mode) : voxMy(evt, pri, mode);
+}
+/* THE VAGRANT, quiet as a rule, now and then taken by something (crows,
+   tea, whetstones) for a few loud seconds before he catches himself: a
+   pilot with a '.muse' group says one in place of a sector's word, at most
+   once every two and a half minutes. */
+function voxMuse(me) {
+  if (!voxHas(me + '.muse') || uiTime - Vox.museAt < 150 || rnd() > 0.3) return null;
+  Vox.museAt = uiTime;
+  return me + '.muse';
 }
 // the two pilots' pair key ('runner+ember'), or null alone
 function voxPair() {
@@ -2074,7 +2088,7 @@ function voxSector(def) {
   const rec = VOX_REC[def && def.name], me = voxMe();
   const ban = PILOTS.length > 1 && rnd() < 0.5 ? voxBanter() : null;
   if (ban) Vox.seq([rec && { n: 'keeper.rec.' + rec, m: '' }].concat(ban), VOX_PRI.bark, 'radio');
-  else Vox.seq([rec && 'keeper.rec.' + rec, me && me + '.sector'], VOX_PRI.bark);
+  else Vox.seq([rec && 'keeper.rec.' + rec, me && (voxMuse(me) || me + '.sector')], VOX_PRI.bark);
 }
 // the run is over: whatever killed you has its say, or your pilot does; then THE RECORD enters it
 function voxDeath() {
@@ -2098,7 +2112,8 @@ function voxTale(ev, a, b) {
       if (a.boss === 'shopkeeper') { Vox.seq(['shop.f.arrive', shopkeepTake > 0 && 'shop.f.take'], VOX_PRI.boss); return; }
       if (B.who) voxBoss(a, 'arrive', true);
       const me = voxMe();
-      if (me && B.call) Vox.later(me + '.boss.' + B.call, VOX_PRI.bark, 0.3, 6);
+      const guard = PILOTS.length > 1 && voxHas(me + '.guard') && rnd() < 0.5;   // THE VAGRANT puts himself between it and his partner
+      if (me && (guard || B.call)) Vox.later(me + (guard ? '.guard' : '.boss.' + B.call), guard ? VOX_PRI.coop : VOX_PRI.bark, 0.3, 6);
       break;
     }
     case 'boss': {                         // one down: its last word, then the pilot's (or THE RECORD's)
@@ -108522,6 +108537,7 @@ function hostDown() {
   ringFx(P.x, P.y, 8, 220, COL.player, 0.7, 5);
   drawFlashT = 0.14; shake(0.8); Audio_.over();
   if (voxMine()) voxMy('imdown', VOX_PRI.coop, 'queued');
+  else if (voxHas(voxMe() + '.down') && rnd() < 0.5) voxMy('down', VOX_PRI.coop, 'queued');   // THE VAGRANT: anyone of his, down
   else voxMy('down.' + voxCallKey(P.charId), VOX_PRI.coop, 'queued');
   coopSayMine('YOU ARE DOWN — CLEAR THE WAVE', '#f87171', coopThem() + ' IS DOWN — CLEAR THE WAVE', WING_COL, 2.6);
 }
