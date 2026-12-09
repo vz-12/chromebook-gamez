@@ -30,6 +30,7 @@
    (scripts/chapter.mjs) does the same by hand.
    ========================================================================= */
 import { vaultText, VAULT_ID } from './vault.js';
+import { once } from './once.js';
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS tale_chapters (
      id      TEXT    PRIMARY KEY,          -- the chapter, as the game's TALE_SEALED names it
@@ -40,11 +41,9 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS tale_chapters (
 export const TALES_SCHEMA = SCHEMA.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';';
 export const CHAPTER_ID = VAULT_ID;
 
-let ready = null;
-export function ensureTales(db) {
-  if (!ready) ready = db.prepare(SCHEMA).run().catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.prepare(SCHEMA).run());
+export function ensureTales(db) { return setUp(db); }
 
 // a chapter, open for everyone from now; its pages come from `vault` (or the row it already has)
 export async function openChapter(db, id, vault, at = Date.now()) {

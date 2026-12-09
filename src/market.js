@@ -52,6 +52,7 @@
 import { originOk, ensureAuth } from './auth.js';
 import { ensureWallet, isPid, pidsOf, balanceSql, tradeSql } from './wallet.js';
 import { PACKS, PACK_ITEMS, RARITIES } from './pack-items.js';
+import { once } from './once.js';
 
 export const CUT_PCT = 10;
 export const BOUNDS = { common: [10, 150], rare: [25, 400], epic: [60, 1200], legendary: [150, 3000] };
@@ -81,11 +82,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS market_buyer ON market (buyer, sold)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS market_once ON market (seller, item) WHERE status = 'open'`
 ];
-let ready = null;
-export function ensureMarket(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensureMarket(db) { return setUp(db); }
 
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const reply = (body, status = 200) => new Response(JSON.stringify(body), {

@@ -49,6 +49,7 @@
 import { originOk } from './auth.js';
 import { pay, pidsOf, isPid } from './wallet.js';
 import { questTurnIn, questView, TALLY_KEYS, TWELVE, daysOpen } from './quests.js';
+import { once } from './once.js';
 
 export const SNOW = {
   'first-snow-2026': {
@@ -87,11 +88,9 @@ const SCHEMA = [
      paid   INTEGER NOT NULL DEFAULT 0,
      at     INTEGER NOT NULL)`
 ];
-let ready = null;
-export function ensureSnow(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensureSnow(db) { return setUp(db); }
 
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const anytime = () => !!(typeof process !== 'undefined' && process.env && process.env.SNOW_ANYTIME);

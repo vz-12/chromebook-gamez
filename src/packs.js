@@ -54,6 +54,7 @@ import { originOk, ensureAuth } from './auth.js';
 import { ensureWallet, pay, isPid, pidsOf, balanceSql } from './wallet.js';
 import { PACKS, PACK_ITEMS, RARITIES, DUPE_CREDITS } from './pack-items.js';
 import { ensureMarket } from './market.js';
+import { once } from './once.js';
 
 export const CALENDAR = {
   'first-snow-2026': {
@@ -78,11 +79,9 @@ const SCHEMA = [
 ];
 // the same tables as plain SQL, for scripts/pack.mjs (a pack given by hand)
 export const PACKS_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';').join('\n');
-let ready = null;
-export function ensurePacks(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensurePacks(db) { return setUp(db); }
 
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const anytime = () => !!(typeof process !== 'undefined' && process.env && (process.env.CAL_ANYTIME || process.env.SNOW_ANYTIME));

@@ -38,6 +38,7 @@
    ========================================================================= */
 import { sessionOf, originOk } from './auth.js';
 import { vaultText, mayLoad, nothing } from './vault.js';
+import { once } from './once.js';
 
 // the vault entries whose bosses are tyrants
 export const TYRANTS = ['n5', 'n6'];
@@ -60,11 +61,9 @@ const SCHEMA = [
 // the same table, for scripts/felled.mjs to put ahead of its own SQL: one line, comments out
 export const FELLED_SCHEMA = SCHEMA.map(s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ') + ';').join('\n');
 
-let ready = null;
-export function ensureFelled(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensureFelled(db) { return setUp(db); }
 
 const BOSS = /^[A-Za-z_$][A-Za-z0-9_$]{0,39}$/;
 const RID = /^[A-Za-z0-9._-]{1,40}$/;

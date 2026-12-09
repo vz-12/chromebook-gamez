@@ -42,6 +42,7 @@
    ========================================================================= */
 import { givePack } from './packs.js';
 import { pay, isPid } from './wallet.js';
+import { once } from './once.js';
 
 /* THE TWELVE DAYS: each day's boss, and the day it opens (UTC). The game
    has the same table (index.html, FS_DAYS); a run that held more days than
@@ -161,11 +162,9 @@ const SCHEMA = [
      pid   TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL,
      PRIMARY KEY (pid, rid))`
 ];
-let ready = null;
-export function ensureQuests(db) {
-  if (!ready) ready = db.batch(SCHEMA.map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
-  return ready;
-}
+// once an isolate, and never a promise shared between requests (src/once.js)
+const setUp = once(db => db.batch(SCHEMA.map(s => db.prepare(s))));
+export function ensureQuests(db) { return setUp(db); }
 const anytime = () => !!(typeof process !== 'undefined' && process.env && (process.env.QUEST_ANYTIME || process.env.SNOW_ANYTIME));
 const marks = (n, from) => Array.from({ length: n }, (_, i) => '?' + (i + from)).join(', ');
 const reasonOf = (set, q) => 'quest:' + set + ':' + q.id;
