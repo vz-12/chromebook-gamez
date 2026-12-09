@@ -215,13 +215,13 @@ g.run(`P.count = 5; P.parallel = 2;`);
 ok(J(g, `v2RangeMul()`) === 1, 'the normal game: no range cost');
 // THE SLOTS
 enter();
-g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 12)) applyUpgrade(u);`);
-ok(J(g, `slotsUsed(P)`) === 12, 'twelve different cards fill the slots', J(g, `slotsUsed(P)`));
+g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, V2_SLOTS)) applyUpgrade(u);`);
+ok(J(g, `slotsUsed(P)`) === J(g, `V2_SLOTS`) && J(g, `V2_SLOTS`) === 16, 'sixteen different cards fill the slots', J(g, `slotsUsed(P)`));
 ok(J(g, `offerPool().pool.every(u => cardHave(u) > 0)`), 'full: a level only deals cards already held', J(g, `offerPool().pool.map(u => u.id)`));
 g.run(`for (const id in P.up) { const u = upOf(id); while (P.up[id] < u.max) applyUpgrade(u); }`);
 ok(J(g, `offerUpgrades().every(u => u.spare)`) && J(g, `offerUpgrades().length`) === 3, 'all of them maxed: SPARES', J(g, `offerUpgrades().map(u => u.id)`));
 g.run(`globalThis.__d0 = P.dmg; applyUpgrade(V2_SPARES.find(u => u.id === 'sp_tune'));`);
-ok(Math.abs(J(g, `P.dmg / __d0`) - 1.04) < 1e-9 && J(g, `slotsUsed(P)`) === 12, 'a spare does what it says, and takes no slot');
+ok(Math.abs(J(g, `P.dmg / __d0`) - 1.04) < 1e-9 && J(g, `slotsUsed(P)`) === J(g, `V2_SLOTS`), 'a spare does what it says, and takes no slot');
 enter({ v2: false });
 g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 14)) applyUpgrade(u);`);
 ok(J(g, `offerPool().pool.some(u => !(P.up[u.id] > 0))`), 'the normal game: no slots');
@@ -315,10 +315,10 @@ g.run(`stageIdx = 0; altIdx = 1; stage = altPool()[1]; wave = 35; ELITE_CHANCE[7
 ok(!J(g, `!!__eo.eliteBoss`), 'ELITE BOSSES: never THE OTHER');
 // the slots hold at the shop and through TWO MINDS
 enter();
-g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 12)) applyUpgrade(u); credits = 99999;
+g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, V2_SLOTS)) applyUpgrade(u); credits = 99999;
        globalThis.__new = UPGRADES.find(u => weaponOK(u) && !u.pilot && !(P.up[u.id] > 0));
        shopItems = [{ kind: 'up', up: __new, name: 'X', desc: '', rar: __new.rar, cost: 10 }]; buyShop(0);`);
-ok(!J(g, `!!P.up[__new.id]`) && J(g, `slotsUsed(P)`) === 12, 'the shop will not sell a thirteenth card', J(g, `slotsUsed(P)`));
+ok(!J(g, `!!P.up[__new.id]`) && J(g, `slotsUsed(P)`) === J(g, `V2_SLOTS`), 'the shop will not sell a card past the slots', J(g, `slotsUsed(P)`));
 g.run(`P.twoMinds = 1; P.level = 10; const held = UPGRADES.find(u => P.up[u.id] > 0 && P.up[u.id] < u.max);
        offers = [held || V2_SPARES[0], __new]; state = 'levelup'; chooseOffer(0);`);
 ok(!J(g, `!!P.up[__new.id]`), 'and TWO MINDS will not hand one over');
@@ -330,15 +330,22 @@ ok(J(g, `portals.map(p => p.kind).join()`) === 'exit', 'THE WAY UP, let down at 
 section('THE FIRST BETA FEEDBACK (9 Dec)');
 // a full hand: the shop still sells something (spares, and an EXPANSION SLOT)
 enter();
-g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 12)) applyUpgrade(u);
+g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, V2_SLOTS)) applyUpgrade(u);
        for (const id in P.up) { const u = upOf(id); while (P.up[id] < u.max) applyUpgrade(u); }
        credits = 99999; globalThis.__stock = makeShopStock();`);
 ok(J(g, `__stock.some(it => it.kind === 'up' && it.up.spare)`), 'full slots, all maxed: the shop sells spares, not nothing', J(g, `__stock.map(it => it.name)`));
-ok(J(g, `__stock.some(it => it.svc === V2_SLOT_SVC)`), 'and an EXPANSION SLOT', J(g, `__stock.map(it => it.name)`));
-g.run(`shopItems = __stock; buyShop(__stock.findIndex(it => it.svc === V2_SLOT_SVC));`);
-ok(J(g, `slotCap(P)`) === 13 && J(g, `offerPool().pool.some(u => !(cardHave(u) > 0))`), 'bought: thirteen slots, and new cards are dealt again', J(g, `slotCap(P)`));
-g.run(`P.v2slots = 2;`);
-ok(!J(g, `V2_SLOT_SVC.ok()`), 'twice a run at most');
+// THE COUNTER KNOWS WHAT YOU CARRY: a counter costs the purse ÷ 1.5, never below its list prices
+enter();
+g.run(`credits = 6000; P.insider = 0; openShop(); globalThis.__tot = shopItems.reduce((t, it) => t + it.cost, 0);`);
+ok(Math.abs(J(g, `__tot`) - 4000) < 25 && J(g, `shopMul`) > 1, 'a 6,000 purse: the whole counter comes to about 4,000 (1.5 shops)', [J(g, `__tot`), J(g, `shopMul`)]);
+ok(J(g, `rerollPrice()`) === J(g, `Math.round(30 * shopMul)`), 'and a reroll is marked up the same', J(g, `rerollPrice()`));
+g.run(`credits = 5000; rerollShop(); globalThis.__tot2 = shopItems.reduce((t, it) => t + it.cost, 0);`);
+ok(Math.abs(J(g, `__tot2`) - 4000) < 25, 'a rerolled counter keeps the purse it opened with', J(g, `__tot2`));
+g.run(`state = 'play'; credits = 40; openShop(); globalThis.__poor = shopItems.map(it => it.cost);`);
+ok(J(g, `shopMul`) === 1, 'a thin purse pays the list prices', J(g, `__poor`));
+enter({ v2: false });
+g.run(`credits = 6000; openShop();`);
+ok(J(g, `shopMul`) === 1 && J(g, `shopItems.every(it => it.cost < 400)`), 'the normal game: list prices, whatever it carries', J(g, `shopItems.map(it => it.cost)`));
 // a fusion welds its two cards into one slot
 enter();
 g.run(`for (let i = 0; i < 6; i++) applyUpgrade(UPGRADES.find(u => u.id === 'rate'));

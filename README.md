@@ -1247,7 +1247,7 @@ chooses it:
   THE ARCHIVIST; healers never mend each other.
 - **Builds** (BUILDS in `index.html`). A round that kills stops there; every
   extra barrel (Split Barrel, Twin Link, Backdraft) costs range, steeply when
-  stacked; a run holds twelve different cards (`V2_SLOTS`), then deals only
+  stacked; a run holds sixteen different cards (`V2_SLOTS`), then deals only
   what it holds, then SPARES; one DOCTRINE a run from level 8 (MARKSMAN,
   BUCKSHOT, PENETRATOR, HIVE MIND, IRONCLAD, CONDUIT), each striking the cards
   that fight it; and SPECIALIST, MASTERY and CHOKE. None of these cards is in
@@ -1258,8 +1258,11 @@ chooses it:
   HAILSTORM, HERALD). Double credits and a level.
 - **After the first beta reports** (bug report #4, 9 Dec): a sector boss hits 30%
   softer and attacks 30% more often (`V2.bossHit`, `V2.bossPace`); a full hand's
-  shop sells spares and EXPANSION SLOT (`V2_SLOT_SVC`, twice a run); a fusion
-  welds its two cards into one slot; the curve past wave 25 climbs steeper.
+  shop sells spares; a fusion welds its two cards into one slot; the curve past
+  wave 25 climbs steeper. Then (the user): sixteen slots instead of twelve, and
+  a counter priced against the purse it was opened with (`v2ShopPrice`): the
+  whole of it costs the purse ÷ `V2.shopWealth` (1.5), so what a pilot carries
+  buys about a shop and a half; never below the list prices, discounts kept.
 
 To make 2.0 everyone's game, `v2In()` returns true for every save (and the
 card and the chip go).

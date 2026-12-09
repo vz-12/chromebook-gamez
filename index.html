@@ -4045,7 +4045,7 @@ function applyFusion(u) {
                    steeply stacked, 1 / (1 + 0.1E + 0.015E²) for E extra
                    (v2RangeMul, V2.barrelA and barrelB). The lance's reach pays the same. CHOKE buys
                    some back.
-     THE SLOTS     twelve different cards a run (V2_SLOTS). Full, a level
+     THE SLOTS     sixteen different cards a run (V2_SLOTS; twelve at first). Full, a level
                    deals only what you already hold; when that is all maxed,
                    SPARES. So a run is twelve choices, not the whole list.
      DOCTRINES     one a run, offered from level 8 every fourth level: a style
@@ -4057,7 +4057,7 @@ function applyFusion(u) {
                    card maxed: two reasons to go narrow and deep.
    None of them is in UPGRADES, which the codex counts (as with FUSIONS); what a
    pilot holds of them is P.v2c, and the doctrine P.doctrine. */
-const V2_SLOTS = 12;
+const V2_SLOTS = 16;   // (12 at first; the user, 9 Dec: "why don't we expand card slots and instead make shops cost far more")
 const DOC_COL = '#fb7185';
 RARITY.doctrine = DOC_COL;
 RARITY.spare = '#94a3b8';
@@ -4117,8 +4117,8 @@ function slotsUsed(p) {
   if (p.fused) n -= Object.keys(p.fused).length;
   return Math.max(0, n);
 }
-// how many slots this pilot has: twelve, and an EXPANSION SLOT bought at a shop adds one
-const slotCap = p => V2_SLOTS + ((p && p.v2slots) | 0);
+// how many slots this pilot has (one constant for now; a function, so a later rule can move it per pilot)
+const slotCap = p => V2_SLOTS;
 function maxedCount(p) {
   let n = 0;
   for (const id in p.up) { const u = upOf(id); if (u && p.up[id] >= u.max) n++; }
@@ -4167,12 +4167,7 @@ function v2SlotsBlock(u) {
   return slotsUsed(P) >= slotCap(P);
 }
 /* What the counter sells once the slots fill (feedback, 9 Dec: "only getting
-   shops that had nothing to give"): spares where the cards would be, and
-   EXPANSION SLOT, one more card slot, twice a run. Its own object rather than
-   a SHOP_SVC entry, so the normal game's counter is the one it always was. */
-const V2_SLOT_SVC = { name: 'Expansion Slot', desc: '+1 card slot (twice a run)', rar: 'legend', cost: 170,
-  ok: () => v2On() && P.weapon !== 'body' && P.weapon !== 'blade' && (P.v2slots | 0) < V2.slotBuyMax && slotsUsed(P) >= slotCap(P) - 1,
-  run: () => { P.v2slots = (P.v2slots | 0) + 1; banner('EXPANSION SLOT  ·  ' + slotCap(P) + ' CARDS', '#fbbf24', 2.4); Audio_.levelup(); } };
+   shops that had nothing to give"): spares where the cards would be. */
 function v2ShopFill(items, nUp) {
   if (!v2On() || P.weapon === 'body' || P.weapon === 'blade') return;
   const price = c => Math.round(c * (1 + stageAbs * 0.15) * hardPrice() * insiderMul() * zShopMul());
@@ -4182,9 +4177,27 @@ function v2ShopFill(items, nUp) {
     items.push({ kind: 'up', up: u, name: upName(u), desc: upDesc(u), rar: u.rar, cost: price(40) });
     ups++;
   }
-  if (V2_SLOT_SVC.ok()) items.push({ kind: 'svc', svc: V2_SLOT_SVC, name: V2_SLOT_SVC.name, desc: V2_SLOT_SVC.desc,
-                                     rar: V2_SLOT_SVC.rar, cost: price(V2_SLOT_SVC.cost) });
 }
+/* THE COUNTER KNOWS WHAT YOU CARRY (the user, 9 Dec: "make shops cost far
+   more, 1.5 shops should always ≈ whatever the player has money wise"). A
+   2.0 counter is priced against the purse you walked in with (shopBank, set as
+   the shop opens): the whole of it, cards and services, comes to that purse ÷
+   V2.shopWealth, so what you carry buys about a shop and a half. Never below
+   the listed prices, so a thin purse pays what it always did; a hoard pays for
+   being a hoard. A reroll is priced the same way, and a rerolled counter keeps
+   the purse it was opened with. Returns the multiplier (1 off 2.0). */
+let shopBank = 0, shopMul = 1;
+function v2ShopPrice(items) {
+  shopMul = 1;
+  if (!v2On()) return 1;
+  const total = items.reduce((t, it) => t + (it.cost || 0), 0);
+  if (total <= 0) return 1;
+  // a discount (TAURUS, Insider Trading) still comes off what the purse sets: the target carries it too
+  shopMul = Math.max(1, shopBank / V2.shopWealth * zShopMul() * insiderMul() / total);
+  if (shopMul > 1) for (const it of items) if (it.cost) it.cost = Math.round(it.cost * shopMul);
+  return shopMul;
+}
+const rerollPrice = () => Math.round((30 + shopRerolls * 25) * (P.insider ? 2 : 1) * (v2On() ? shopMul : 1));
 // a doctrine to deal this level, if one is due: from level 8, every fourth level, until one is taken
 function doctrineDue() {
   if (!v2On() || PVP || P.doctrine || P.weapon === 'body' || P.weapon === 'blade') return null;
@@ -6406,7 +6419,7 @@ const V2 = {
   ramp: 1.15, bossRamp: 1.12, dmgRamp: 1.075,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve; steeper after the 9 Dec feedback: wave 43 was "boring")
   bossEase: 0.72,          // a boss's health at wave 1, eased up to whole by wave 25 (bossHpCurve)
   killStops: true,         // BUILDS, THE KILL: a round that kills stops there
-  slotBuyMax: 2,           // BUILDS: EXPANSION SLOTs a run (the shop's, once the slots are nearly full)
+  shopWealth: 1.5,         // a counter costs what you walked in with ÷ this: 1.5 shops ≈ your purse (v2ShopPrice)
   bossHit: 0.7, bossPace: 1.3,   // a sector boss hits softer and attacks more often (feedback, 9 Dec: "more warning ... more and faster")
   eliteHp: 2.2, elitePace: 1.25, eliteSpd: 1.1,   // ELITE BOSSES (feedback, 9 Dec: "no hp, and attack too slow")
   barrelA: 0.10, barrelB: 0.015,   // BUILDS, THE BARRELS: range ÷ (1 + aE + bE²) for E extra rounds
@@ -9407,10 +9420,12 @@ function makeShopStock() {
   for (let i = items.length - 1; i > 0; i--) {
     const j = simRndi(i + 1); const t = items[i]; items[i] = items[j]; items[j] = t;
   }
+  v2ShopPrice(items);                    // VOIDRUNNER 2.0: priced against the purse (THE COUNTER KNOWS WHAT YOU CARRY)
   return items;
 }
 
 function openShop() {
+  shopBank = credits;                    // VOIDRUNNER 2.0: what this counter is priced against, rerolls included
   shopPending = false;
   // rolled once, here — makeShopStock only reads it, so rerolls neither
   // create the chip nor destroy it
@@ -9461,7 +9476,7 @@ function buyShop(i) {
 
 function rerollShop() {
   // Salvage Rights pays for the first one; Insider Trading doubles the rest
-  let cost = (30 + shopRerolls * 25) * (P.insider ? 2 : 1);
+  let cost = rerollPrice();
   if (P.salvage && !P.salvageUsed) cost = 0;
   if (credits < cost) {
     shopMsg = 'NOT ENOUGH CREDITS'; shopMsgT = 1.3;
@@ -83432,6 +83447,14 @@ function drawShop() {
   ctx.font = "800 20px 'JetBrains Mono', ui-monospace, monospace";
   ctx.fillStyle = '#fbbf24';
   ctx.fillText('◈ ' + Math.floor(credits), W / 2, rs[0].y - 18 - hdr);
+  // VOIDRUNNER 2.0: the mark-up, said where the purse is (THE COUNTER KNOWS WHAT YOU CARRY)
+  if (v2On() && shopMul > 1.05) {
+    ctx.font = "700 10px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.fillStyle = '#f59e0b';
+    ctx.textAlign = 'left';
+    ctx.fillText('  PRICES ×' + shopMul.toFixed(1) + ' · THEY KNOW WHAT YOU CARRY', W / 2 + ctx.measureText('◈ ' + Math.floor(credits)).width * 1.1 + 18, rs[0].y - 22 - hdr);
+    ctx.textAlign = 'center';
+  }
 
   for (let i = 0; i < shopItems.length; i++) {
     const it = shopItems[i], r = rs[i];
@@ -83697,7 +83720,7 @@ function drawShop() {
   }
 
   const b = shopButtons();
-  const rcost = 30 + shopRerolls * 25;
+  const rcost = rerollPrice();
   drawButton(b.reroll, 'REROLL  ◈' + rcost, credits >= rcost, '#38bdf8');
   drawButton(b.leave, 'CONTINUE  ▸', true, COL.hp);
 
@@ -90405,8 +90428,10 @@ const CHANGELOG = [
   { id: 21, v: '2.3.1', date: '9 DEC 2026', lines: [
     ['new', 'From the first 2.0 beta reports: elite bosses have far more health and attack faster, and '
           + 'sector bosses hit softer but attack more often, with the same warning before each.'],
-    ['new', 'A full hand no longer means an empty shop: it sells spares, and EXPANSION SLOT, one more card '
-          + 'slot (twice a run). A fusion welds its two cards into one slot.'],
+    ['new', 'A 2.0 run holds sixteen different cards now, and a fusion welds its two cards into one slot. '
+          + 'A full hand\'s shop sells spares instead of nothing.'],
+    ['new', 'The black market knows what you carry: in 2.0 a counter is priced against your purse, so what '
+          + 'you have buys about a shop and a half. A thin purse still pays the old prices.'],
     ['fix', 'When the browser drops the game\'s picture for good (the black screen), the run is paused and '
           + 'saved, and a card offers a reload that picks it back up.']
   ] },
