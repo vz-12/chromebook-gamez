@@ -1,7 +1,14 @@
 # VOIDRUNNER on Steam: the full port
 
 **Status:** proposal for review (9 Dec 2026). Nothing is built yet. The
-decisions still open are at the end (§13).
+user's answers of the same day are folded in:
+- Patreon is gone from the Steam game.
+- The 3D hulls exist.
+- The profile shows a hull and a pilot you can turn, and pilots get
+  customization.
+- The ship in flight becomes a small 3D render.
+
+The decisions still open are at the end (§13).
 
 The brief (the user, 9 Dec 2026): "With the steam release being the next
 thing on our radar it's time to take our browser game and make it more pc
@@ -23,7 +30,7 @@ for large updates."
 | --- | --- | --- |
 | Price | $4.99 | free |
 | The game | all of it, ported: every pilot, sector, boss, finale, mode and look | the game as it is today |
-| THE GARAGE (3D looks) | at launch | later, free (as the menu already promises) |
+| 3D (§6): THE GARAGE, the profile's hull and pilot, pilot customization, the hull in flight | at launch | THE GARAGE and the profile later, free (as the menu already promises); flight stays 2D |
 | Updates | first | large updates later, on a lower priority |
 | Code | a new codebase (this plan) | this repo, as now |
 
@@ -35,9 +42,15 @@ for large updates."
   - Co-op and PvP between them: two engines cannot play one lockstep game.
   - The boards: the two games score under different rules.
   - The run save itself (§8).
+  - Patreon: the Steam game has none of it (§7).
 
 The promise this plan keeps is on the menu today. HANGAR's GARAGE door says
 "Each pilot's looks in 3D. Open on Steam first, and free on the web later."
+The user, 9 Dec 2026, takes it further: "I'm actually hoping to have the
+profile page start showing off a rotateable hull and pilot (we'll add pilot
+customization along with the 3d things) and maybe even replace the 2d render
+in game by a top down or slightly angled 3d render that's sized down. that
+would allow for high detail".
 
 ---
 
@@ -206,6 +219,8 @@ assets/       models (glTF), fonts, pictures, music, voice
 ## 5. How it looks and sounds (the higher specs)
 
 **The arena keeps its identity, drawn properly:**
+- **The pilot's hull is a small 3D model** (§6), the same one THE GARAGE
+  shows.
 - **Shapes on the GPU.** Enemies are still neon polygons (`ETYPE.sides`),
   now drawn by shaders.
 - **Real glow.** HDR glow replaces the stacked strokes and the `'lighter'`
@@ -264,40 +279,111 @@ in `index.html`):
 
 ---
 
-## 6. THE GARAGE
+## 6. 3D: the hulls, the pilots, THE GARAGE and the profile
 
-**What it is:** each pilot's hull in real 3D, wearing every look the player
-owns.
-- It holds 252 looks: 238 skins, 8 decals and 6 trails (`ship-art.js`).
-- Runner has 67, EMBER 61, THE HACKER 62, THE VAGRANT 61, STITCHES 1.
-- In the GARAGE the player can turn the hull, light it, look closely, and
-  wear and pair looks. It opens from HANGAR, as on the menu now.
+**One set of models and one set of looks, seen in four places:**
 
-**How it is built:**
-- **The hulls:** five glTF models. Godot imports glTF directly.
-- **The skins are already 3D-shaped data.** Each has a material spec:
-  - base colour, roughness, metal, clear coat, grime;
-  - panelling, a pattern, secondary and accent colours, a glow.
-  The 200 OG rows add palettes and a collection's design. So **one hull
-  shader, driven by the catalog, draws all 238**, instead of 238 sets of
-  textures. A new skin is a row of data, as it is now.
-- **Decals** are projected onto the wings.
-- **Trails** are particle ribbons from the engines.
-- **The source** is the pack kit on your machine
-  (`C:/voidrunner-xmas/packs/game`: `catalog.py`, `sk2d.js`,
-  `decals2d.json`) and the art kit that renders the menu's ships and the
-  calendar box.
-- **The hull models are the GARAGE's starting point.** The menu's pilot
-  pictures look like renders of real 3D hulls; if those exist (as Blender
-  files, or Python that builds them), we start from them (§13).
+| Where | What it shows |
+| --- | --- |
+| THE GARAGE (HANGAR) | each pilot's hull with every look the player owns. You can turn it, light it, look closely, and wear and pair looks. It replaces the 2D CUSTOMIZE on Steam. |
+| The profile (CAREER) | your hull and your pilot side by side, turned by mouse drag or the right stick, turning slowly by itself when left alone, in what you wear. Anyone's profile opened from the boards, or after co-op or PvP, shows theirs. |
+| In flight | the hull, small, seen from above (see "The hull in flight", below) |
+| Co-op and PvP | the other player's hull in their looks, from the hello's wire as now |
 
-**In flight:** whether the arena flies the same 3D hull (lit from above,
-same material) or a 2D drawing of it is a decision (§13). If 3D works, what
-you see in the GARAGE is what you fly, and each look is made once.
+**The models:**
+- **The hulls exist** (the user, 9 Dec 2026), outside this repo. They come
+  into the new repo as glTF, which Blender exports directly, with:
+  - full detail for THE GARAGE and the profile, and a lighter version for
+    flight;
+  - named attachment points: the engines (trails, flames), the wings
+    (decals), the muzzle and EMBER's lance emitter, and wherever a kit
+    attaches (OVERDRIVE's vanes, SUPERUSER's mane, RONIN's blade);
+  - a scale in the simulation's units: the hull's hitbox is 13
+    (`P.r`), and the model is sized to it.
+- **The pilots** are the people in the cockpits: the five on the menu's
+  carousel (`menu/pilot_*.webp`). The profile needs each one as a posed
+  model; an idle animation needs a rig as well, which is optional.
+  Whether these models exist is a question (§13).
 
-**On the web, later:** the same glTF models and a port of the hull shader to
-three.js, or turntable renders from Godot. We decide when the web's turn
-comes; models in glTF with looks as data keep both open.
+**The looks:**
+- **Hull looks:** all 252 of today's (238 skins, 8 decals, 6 trails, from
+  `ship-art.js`). Runner has 67, EMBER 61, THE HACKER 62, THE VAGRANT 61 and
+  STITCHES 1.
+  - **The skins are already 3D-shaped data.** Each has a material spec:
+    base colour, roughness, metal, clear coat, grime, panelling, a pattern,
+    secondary and accent colours, a glow. The 200 OG rows add palettes and
+    a collection's design. So **one hull shader, driven by the catalog,
+    draws all 238**, instead of 238 sets of textures. A new skin is a row
+    of data, as it is now.
+  - **Decals** are projected onto the wings.
+  - **Trails** are particle ribbons from the engines.
+  - **The source** is the pack kit on your machine
+    (`C:/voidrunner-xmas/packs/game`: `catalog.py`, `sk2d.js`,
+    `decals2d.json`).
+  - Each look in 3D is checked against its 2D picture (`ship-looks/`).
+- **Pilot looks (new):**
+  - **The catalog.** They are new kinds of look in the shared catalog
+    (`src/looks.js`, `src/pack-items.js`), owned by the account like any
+    look. So packs, quests, events and the aftermarket can carry them, and
+    an account linked on both games owns them on both.
+  - **The slots:** proposed as a helmet, a visor, a suit, a patch on the
+    shoulder, and the suit's colours. They are the user's to settle (§13).
+  - **On the web,** until it has 3D, a pilot look shows as its picture (a
+    render), the way pack looks show today.
+- **The server** adds to a public profile (`src/profiles.js`, `publicLook`)
+  what the player wears on each hull and on each pilot, so another
+  player's profile can be drawn in 3D. It sends ids only, as it does for
+  banners and pictures.
+
+**The hull in flight:**
+- **The simulation does not change.** The arena stays a flat 2D world and
+  the hitbox stays a circle of 13. Only the drawing is 3D.
+- **The camera is straight down and orthographic.** The arena is a 3D scene
+  whose floor is the simulation's plane. Every distance on screen is the
+  simulation's distance, and the mouse aims at exactly the point it is
+  over. Enemies, rounds and effects stay flat neon on that plane, lit by
+  the scene.
+- **"Slightly angled" can be done two ways.** The vertical slice builds
+  both:
+  1. **The hull tilts, the camera doesn't** (recommended). The model is
+     pitched toward the viewer (about 15–25°) and banks into turns, showing
+     its top and a side. The playfield reads exactly as it does now.
+  2. **The camera tilts** a few degrees, with perspective. Everything gets
+     depth, but the far side of the arena looks shorter than the near side,
+     which changes how dodging reads, and in PvP each side would see the
+     arena differently.
+- **Readability comes first.** The detail must not cost the reads the 2D
+  ship gives:
+  - a neon rim in the pilot's colour, so the hull stands out against any
+    floor, as the outline does now;
+  - the hurt flash, the i-frame blink, the downed wreck and the dash's
+    afterimages, all kept and done on the model (afterimages as fading
+    copies of it);
+  - a small core dot showing the hitbox, since a detailed model is bigger
+    than its hitbox, the way bullet-hell games show it. It appears when the
+    screen is busy, with a setting for always or never;
+  - antialiasing, so thin parts don't shimmer at about 40 pixels across.
+- **Where the detail pays off:** up close. The camera already comes in for
+  RONIN's executions, THE VAGRANT's duel, the cut-ins and THE AMALGAM's
+  assembly, and those moments can come closer still.
+- **Everything drawn on the hull today needs a 3D form:**
+  - EMBER's emitter, lit by its charge;
+  - FORGE LEDGER's plates and the shields;
+  - OVERDRIVE's vanes and fusion aura;
+  - SUPERUSER's mane, RONIN's stance and IMAGO's molt;
+  - STITCHES' borrowed shapes.
+  The awakened forms are part of phase 3, each as attachments or a model
+  of its own.
+- **Cost:** two to four hulls on screen (co-op, PvP), each a few thousand
+  triangles, is nothing for a Deck.
+
+**On the web, later:**
+- **THE GARAGE and the profile:** the same glTF models with the hull shader
+  ported to three.js, or turntables rendered from Godot.
+- **Flight stays 2D on the web.** A new hull look made for 3D then also
+  needs a 2D drawing, or the web's ship becomes sprites rendered from the
+  3D models (a set of angles per look). We decide when the web's turn
+  comes.
 
 ---
 
@@ -311,7 +397,7 @@ comes; models in glTF with looks as data keep both open.
 | Lobbies and friend invites | room codes, `/api/room` | Joining a friend comes from the Steam overlay or friends list. |
 | Networking Sockets, over Steam's relays | WebRTC and Cloudflare TURN | NAT traversal is done, and the relay bill goes. The lockstep protocol and its safety net are unchanged. |
 | Rich presence | — | "THE VAULT, wave 18, as EMBER" on the friends list. |
-| The overlay's browser | opening a page | THE DOOR's address, Patreon, the leaderboard page. |
+| The overlay's browser | opening a page | THE DOOR's address and the leaderboard page. |
 | Steam Input | GAMEPAD | A default controller layout for the Deck. |
 | The on-screen keyboard | the browser's text box | For the name and bug reports. |
 | Steam Playtest | the 2.0 beta's opt-in | A free side app for testers before launch. |
@@ -331,8 +417,13 @@ comes; models in glTF with looks as data keep both open.
   still "a preview until a legal check". If credits are ever sold on Steam,
   that has to go through Steam's own payments (microtransactions), never
   our own.
-- **Patreon:** unlocking looks in a Steam game through an outside payment
-  is the kind of thing Steam's rules restrict. It is a decision (§13).
+- **No Patreon** (the user, 9 Dec 2026: "We can remove the patron things
+  entirely on the steam version"). The Steam game has no link to Patreon,
+  no supporter section in the STORE, and no SUPPORTER looks. The looks gated
+  by the `supporter` perk (`src/looks.js`) are never offered or shown there,
+  even to a linked account that holds them on the web. This also settles
+  Steam's rule against unlocking things in a game through an outside
+  payment. Patreon goes on as it is on the web.
 
 **Hidden content (THE VAULT):**
 - The Steam game downloads and runs no code. Outside pilots, rooms, the
@@ -360,8 +451,9 @@ The original is about 150 KB (`onepointoh/first.html`), a small port.
 
 - **Signing in with Steam makes or finds an account.** A player who already
   has a web account links it once, with its name and password. From then
-  on, what the server holds is shared both ways: looks, VOID CREDITS,
-  titles, awards, packs.
+  on, what the server holds is shared both ways: looks (hull and pilot),
+  VOID CREDITS, titles, awards, packs. The one exception is SUPPORTER looks,
+  which stay on the web (§7).
 - **The run save is the Steam game's own.** It is in a new format, kept in
   Steam Cloud. On linking, it **imports the web save once**: unlocked
   pilots, the codex, records, the story so far. The two saves then go
@@ -380,15 +472,17 @@ after phase 1: the vertical slice is what tells us the real pace.
 | Phase | What | Done when |
 | --- | --- | --- |
 | **0. Foundations** | the new repo; Godot and C# set up; CI exporting Windows, Linux and macOS headless; Steamworks starting (test app 480 until ours exists); `VoidRunner.Sim`'s skeleton: step, seeded streams, input records, `SimMath`, snapshots, **two pilots from the first day**; `export-content.mjs`; the music mixer spike | a ship flies an empty arena on a PC and a Deck, by keyboard and controller; the fingerprint matches on all three systems |
-| **1. The vertical slice** | VOIDRUNNER (the pilot), THE GRID's five waves and its enemies, THE WARDEN, levels and cards, the shop, the HUD, death and the run report, music, voice and effects, the new look | a fun five minutes at 60 fps on a Deck; the parity report is green for sector 1; **the store page can go up** |
+| **1. The vertical slice** | VOIDRUNNER (the pilot), THE GRID's five waves and its enemies, THE WARDEN, levels and cards, the shop, the HUD, death and the run report, music, voice and effects, the new look; **VOIDRUNNER's hull in 3D in flight**, with its rim, core dot and flashes, the hull tilting and the camera tilting both built (§6) | a fun five minutes at 60 fps on a Deck; the hull reads at a glance in a full wave; the angle chosen; the parity report is green for sector 1; **the store page can go up** |
 | **2. The run** | all five sectors and their enemies; the sector bosses and elites; all 119 cards, fusions, doctrines and the 2.0 builds; the shop's caps; 2.0's score, THE WAY OUT and INFINITE; the other four pilots' base kits | a whole 2.0 run with each pilot; the parity report is green against the 2.0 plan's targets (§11 there) |
-| **3. Depth** (the largest) | THE FRACTURE and the deep floor; the awakenings (IMAGO, OVERDRIVE, SUPERUSER, RONIN, STITCHES' shapes); the rites; the library, THE KEEPER, THE UNWRITTEN, THE AMALGAM, ROOT, THE FOUNDER and his tribunal, ONE POINT OH (and the first build); the planetarium; the codex and the tales; the daily, the rush, challenges and freeplay | every finale beaten by the bot, as the web's tests do; the achievements reachable |
+| **3. Depth** (the largest) | THE FRACTURE and the deep floor; the awakenings (IMAGO, OVERDRIVE, SUPERUSER, RONIN, STITCHES' shapes), with their 3D forms on the hull; the rites; the library, THE KEEPER, THE UNWRITTEN, THE AMALGAM, ROOT, THE FOUNDER and his tribunal, ONE POINT OH (and the first build); the planetarium; the codex and the tales; the daily, the rush, challenges and freeplay | every finale beaten by the bot, as the web's tests do; the achievements reachable |
 | **4. Together** | Steam sign-in and linking; Steam Cloud; the boards; co-op (lobbies, invites, Steam networking, the safety net); PvP; ON AIR, THE DOOR and FROM ABOVE; surveys and bug reports | two Steam accounts finish a co-op run across a PC and a Deck; a PvP match is rated |
-| **5. THE GARAGE and the looks** (alongside 2–4) | the five hulls in glTF; the hull shader drawing every skin from the catalog; decals and trails; the GARAGE scene; CUSTOMIZE, packs, RECENT and the aftermarket | every one of the 252 looks in 3D, checked against its 2D picture |
+| **5. 3D: hulls, pilots and looks** (alongside 2–4) | the five hulls and five pilots in glTF; the hull shader drawing every skin from the catalog; decals and trails; pilot customization (its slots, its kinds in the shared catalog, a first set of pilot looks); THE GARAGE; the profile's stage, yours and anyone's; packs, RECENT and the aftermarket | every one of the 252 hull looks in 3D, checked against its 2D picture; the profile turns your hull and pilot, and shows another player's in theirs |
 | **6. Launch** | the checklist (§10); a Playtest round; fixes | released |
 
-- **THE GARAGE runs in parallel.** It is mostly 3D art and a shader, so it
-  can be built while phases 2–4 port the game.
+- **The 3D work runs in parallel.** It is mostly models, shaders and
+  scenes, so it can be built while phases 2–4 port the game. The exception
+  is VOIDRUNNER's hull, which phase 1 needs in flight; the other four hulls
+  follow as their pilots arrive in phase 2.
 - **Seasonal events port when they next come round.** ALL HALLOWS in October,
   THE FIRST SNOW and THE TWELVE DAYS in December, built from their web
   versions.
@@ -433,7 +527,8 @@ after phase 1: the vertical slice is what tells us the real pace.
   - New things land on Steam first.
   - The web gets them in batches, on a lower priority, ported back into
     `index.html`, as the user decided.
-  - THE GARAGE comes to the web free, later.
+  - THE GARAGE and the 3D profile come to the web free, later. Flight
+    stays 2D there (§6).
   - The web's boards, co-op and PvP stay its own.
 
 ---
@@ -448,28 +543,39 @@ after phase 1: the vertical slice is what tells us the real pace.
 | The web moving while we port | The freeze in §11. |
 | A small PvP population on Steam at first | The queue's bots, as on the web; co-op and solo don't need a crowd. |
 | Godot and C# on a platform we haven't tried | Phase 0 exports and runs on every platform before any game is ported. |
+| A small, detailed 3D hull reads worse in a crowd than the flat neon one | The rim, the core dot and the flashes (§6); phase 1 judges it by eye in a full wave, beside the 2D ship. |
+| Pilot customization is new design and new art | Settle its slots early (§13); make pilot looks data on a few materials where possible, as the hull skins are, so a new look is a row and not a model. |
 
 ---
 
-## 13. Decisions for you
+## 13. Decisions
 
-1. **The hull in flight:** 3D (the GARAGE's model and material, lit from
-   above) or 2D? *Recommended:* build both in the vertical slice and choose
-   by eye. 3D means each look is made once, and the GARAGE is exactly what
-   you fly.
-2. **The hull models:** do the 3D hulls behind the menu's pictures exist
-   (Blender files, or the art kit's Python)? If so, they are the GARAGE's
-   starting point. If not, modelling five hulls is the GARAGE's first job.
-3. **Progress between the web and Steam:** *recommended:* shared server
+**Decided (the user, 9 Dec 2026):**
+- **No Patreon on Steam** (§7).
+- **The hulls exist** (§6).
+- **The profile shows a hull and a pilot you can turn,** and pilots get
+  customization (§6).
+- **The hull in flight is 3D,** top-down or slightly angled, sized down
+  (§6).
+
+**Still open:**
+1. **Getting the models into the repo.** In what form do the hulls exist:
+   Blender files, Python that builds them in Blender, or exported models?
+   Are the pilots 3D models too, or only the menu's pictures? The models can
+   be committed to the new repo by hand, or fetched from your machine once
+   you connect its folder to a session.
+2. **Pilot customization's slots.** Proposed: a helmet, a visor, a suit, a
+   patch on the shoulder, and the suit's colours.
+3. **The angle in flight.** *Recommended:* the hull tilts and the camera
+   stays straight down. The vertical slice builds both, and you choose by
+   eye.
+4. **Progress between the web and Steam.** *Recommended:* shared server
    things (looks, credits, titles, awards), and the web save imported once
    on linking (§8).
-4. **Patreon on Steam:** *recommended:* nothing in the Steam game unlocks
-   through Patreon until Valve has said it is fine. Patreon stays a way to
-   support.
-5. **macOS at launch:** *recommended:* Windows and Linux (Steam Deck) at
+5. **macOS at launch.** *Recommended:* Windows and Linux (Steam Deck) at
    launch. macOS needs an Apple developer account ($99 a year) for
    notarization, and comes after if wanted.
-6. **A private repo for the Steam game** (`voidrunner-steam`):
-   *recommended.* It is a paid product carrying hidden content. The server
+6. **A private repo for the Steam game** (`voidrunner-steam`).
+   *Recommended.* It is a paid product carrying hidden content. The server
    stays in this public repo, which both games use.
-7. **The web freeze during the port** (§11): *recommended.*
+7. **The web freeze during the port** (§11). *Recommended.*
