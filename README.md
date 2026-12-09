@@ -1253,8 +1253,13 @@ chooses it:
   that fight it; and SPECIALIST, MASTERY and CHOKE. None of these cards is in
   `UPGRADES`, so the codex is unchanged.
 - **Elite bosses** (ELITE BOSSES). From the second sector a sector boss may come
-  elite (`ELITE_CHANCE`, climbing with depth): 45% more health and an affix
-  (ENRAGED, WARDED, UNDYING, HAILSTORM, HERALD). Double credits and a level.
+  elite (`ELITE_CHANCE`, climbing with depth): 2.2 times the health
+  (`V2.eliteHp`), quicker attacks, and an affix (ENRAGED, WARDED, UNDYING,
+  HAILSTORM, HERALD). Double credits and a level.
+- **After the first beta reports** (bug report #4, 9 Dec): a sector boss hits 30%
+  softer and attacks 30% more often (`V2.bossHit`, `V2.bossPace`); a full hand's
+  shop sells spares and EXPANSION SLOT (`V2_SLOT_SVC`, twice a run); a fusion
+  welds its two cards into one slot; the curve past wave 25 climbs steeper.
 
 To make 2.0 everyone's game, `v2In()` returns true for every save (and the
 card and the chip go).

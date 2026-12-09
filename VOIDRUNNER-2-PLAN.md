@@ -370,6 +370,20 @@ HIVE MIND, IRONCLAD, CONDUIT); SPECIALIST, MASTERY and CHOKE; and ELITE BOSSES
 (ENRAGED, WARDED, UNDYING, HAILSTORM, HERALD) from the second sector. README,
 VOIDRUNNER 2.0, has the figures.
 
+### The first beta reports (9 Dec)
+
+Bug report #4, an EMBER run at wave 43 (level 57, 23 minutes, never died):
+"only getting shops that had nothing to give ... with fusion it doesn't work
+since you can only get 12 cards ... bosses giving more of a warning before
+hitting but they do it more and faster ... the elite bosses are still super ez
+to kill bc they have no hp, and attack to slow ... but the elites rock". So:
+elites at 2.2 times the health and quicker; sector bosses softer and more
+often (THE OTHER keeps its pace); spares and EXPANSION SLOT at a full hand's
+shop; a fusion frees a slot; the curve past 25 at 1.15 a wave (bosses 1.12,
+damage 1.075). The same player's black screen (#5, and #1-#3 before it) is
+LOST FOR GOOD in index.html: a main canvas the browser never gives back now
+pauses and saves the run and offers a reload into CONTINUE.
+
 ### What 2.0 never touches (the audit, 9 Dec)
 
 Checked pilot by pilot and mode by mode; `npm run test:v2` holds each one.

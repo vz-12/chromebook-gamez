@@ -252,7 +252,7 @@ section('ELITE BOSSES');
 enter();
 g.run(`stageIdx = normalIdx = 2; stage = STAGES[2]; wave = 15; ELITE_CHANCE[3] = 1;`);
 g.run(`globalThis.__eb = spawnEnemy('boss', P.x + 400, P.y, { boss: stage.boss }); globalThis.__hp0 = __eb.maxHp; eliteRoll(__eb);`);
-ok(!!J(g, `__eb.eliteBoss`) && Math.abs(J(g, `__eb.maxHp / __hp0`) - 1.45) < 1e-9, 'from the third sector a boss may come ELITE, with 45% more health', J(g, `__eb.eliteBoss`));
+ok(!!J(g, `__eb.eliteBoss`) && Math.abs(J(g, `__eb.maxHp / __hp0`) - J(g, `V2.eliteHp`)) < 1e-9, 'from the third sector a boss may come ELITE, with 2.2 times the health', J(g, `__eb.eliteBoss`));
 g.run(`__eb.eliteBoss = 'warded'; eliteWards(__eb); eliteTick(__eb, 0.016); __eb.hp = __eb.maxHp; __eb.armor = 0; __eb.absorb = 0; __eb.dr = 0; damageEnemy(__eb, 1000, false, P.x, P.y, { silent: true });`);
 ok(Math.abs(J(g, `__eb.maxHp - __eb.hp`) - 300) < 1, 'WARDED: while its wards stand it takes 30%', J(g, `__eb.maxHp - __eb.hp`));
 g.run(`for (const w of enemies) if (w.ward === __eb.id) { w.xp = 0; killEnemy(w); } eliteTick(__eb, 0.016); __eb.hp = __eb.maxHp; damageEnemy(__eb, 1000, false, P.x, P.y, { silent: true });`);
@@ -326,6 +326,34 @@ ok(!J(g, `!!P.up[__new.id]`), 'and TWO MINDS will not hand one over');
 enter();
 g.run(`stageIdx = normalIdx = STAGES.length - 1; stage = STAGES[stageIdx]; wave = 25; upDue = true; portals.length = 0; upCatch();`);
 ok(J(g, `portals.map(p => p.kind).join()`) === 'exit', 'THE WAY UP, let down at the end of a 2.0 run: the way out', J(g, `portals.map(p => p.kind)`));
+
+section('THE FIRST BETA FEEDBACK (9 Dec)');
+// a full hand: the shop still sells something (spares, and an EXPANSION SLOT)
+enter();
+g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 12)) applyUpgrade(u);
+       for (const id in P.up) { const u = upOf(id); while (P.up[id] < u.max) applyUpgrade(u); }
+       credits = 99999; globalThis.__stock = makeShopStock();`);
+ok(J(g, `__stock.some(it => it.kind === 'up' && it.up.spare)`), 'full slots, all maxed: the shop sells spares, not nothing', J(g, `__stock.map(it => it.name)`));
+ok(J(g, `__stock.some(it => it.svc === V2_SLOT_SVC)`), 'and an EXPANSION SLOT', J(g, `__stock.map(it => it.name)`));
+g.run(`shopItems = __stock; buyShop(__stock.findIndex(it => it.svc === V2_SLOT_SVC));`);
+ok(J(g, `slotCap(P)`) === 13 && J(g, `offerPool().pool.some(u => !(cardHave(u) > 0))`), 'bought: thirteen slots, and new cards are dealt again', J(g, `slotCap(P)`));
+g.run(`P.v2slots = 2;`);
+ok(!J(g, `V2_SLOT_SVC.ok()`), 'twice a run at most');
+// a fusion welds its two cards into one slot
+enter();
+g.run(`for (let i = 0; i < 6; i++) applyUpgrade(UPGRADES.find(u => u.id === 'rate'));
+       for (let i = 0; i < 4; i++) applyUpgrade(UPGRADES.find(u => u.id === 'multi'));
+       globalThis.__s0 = slotsUsed(P); applyUpgrade(FUSIONS.find(u => u.id === 'fz_gatling'));`);
+ok(J(g, `slotsUsed(P)`) === J(g, `__s0`) - 1, 'a FUSION frees a slot: its two cards become one', [J(g, `__s0`), J(g, `slotsUsed(P)`)]);
+// a sector boss: softer, and more often; the normal game's is untouched
+enter();
+g.run(`stageIdx = normalIdx = 0; stage = STAGES[0]; wave = 5; globalThis.__b2 = spawnEnemy('boss', P.x + 400, P.y, { boss: 'warden' }); globalThis.__d2 = __b2.dmg; v2BossTune(__b2);`);
+ok(Math.abs(J(g, `__b2.dmg / __d2`) - 0.7) < 1e-9 && J(g, `!!__b2.v2pace`), '2.0: a sector boss hits 30% softer and attacks 30% more often');
+g.run(`globalThis.__bo = spawnEnemy('boss', P.x + 400, P.y, { boss: 'theother' }); globalThis.__do = __bo.dmg; v2BossTune(__bo);`);
+ok(J(g, `__bo.dmg`) === J(g, `__do`) && !J(g, `!!__bo.v2pace`), 'THE OTHER keeps its own pace');
+enter({ v2: false });
+g.run(`globalThis.__b1 = spawnEnemy('boss', P.x + 400, P.y, { boss: 'warden' }); globalThis.__d1 = __b1.dmg; v2BossTune(__b1);`);
+ok(J(g, `__b1.dmg`) === J(g, `__d1`) && !J(g, `!!__b1.v2pace`), 'the normal game: as it was');
 
 section('THE BETA');
 g.run(`state = 'menu'; delete Save.profile.v2beta; fsSee('film'); Save.profile.logSeen = LOG_VER; Packs.on = false; Quests.on = false; Save.profile.runs = 0;`);

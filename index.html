@@ -511,6 +511,47 @@ function gfxWatch(c, name) {
 function gfxNote(what) {
   if (gfxNotes++ < 6 && typeof Bug !== 'undefined') Bug.err('gfx', what);
 }
+/* LOST FOR GOOD (9 Dec 2026). The bug reports (four of the first six) show the
+   page's own canvas going too ('main canvas lost'), and a lost main canvas is
+   not made again by a resize: only the browser gives it back, and on a
+   Chromebook under load it sometimes never does. The game then ran on, unseen,
+   behind a black screen, while the menus over it still worked. So if the main
+   canvas stays lost for two seconds the run is paused and saved (CONTINUE), and
+   a card made of the page, not the canvas, offers a reload: the run comes back
+   from where it stopped. If the browser gives the canvas back first, the card
+   goes again on its own. Drawing only: nothing here reaches the simulation. */
+let gfxLostAt = 0, gfxLostCard = null;
+function gfxLostTick() {
+  if (!gfxIsLost(cv)) {
+    gfxLostAt = 0;
+    if (gfxLostCard) { try { gfxLostCard.remove(); } catch (e) {} gfxLostCard = null; gfxHealWant = true; }
+    return;
+  }
+  const now = performance.now();
+  if (!gfxLostAt) { gfxLostAt = now; return; }
+  if (gfxLostCard || now - gfxLostAt < 2000 || typeof document === 'undefined') return;
+  let saved = false;
+  try {
+    if (state === 'play' && !(typeof LS !== 'undefined' && LS.on)) state = 'pause';   // a run nobody can see is not played on (alone; a shared one is the other pilot's too)
+    saved = runSave();
+  } catch (e) { saved = false; }
+  gfxNote('main canvas stayed lost: reload offered' + (saved ? ', run saved' : ''));
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;' +
+    'background:rgba(3,5,10,0.94);font:15px/1.5 Barlow,system-ui,sans-serif;color:#e2e8f0;text-align:center';
+  wrap.innerHTML = '<div style="max-width:440px;padding:26px 28px;border:1px solid rgba(148,163,184,.4);border-radius:12px;background:#0b1020">' +
+    '<div style="font:700 22px \'Chakra Petch\',Barlow,sans-serif;letter-spacing:.06em;margin-bottom:8px">THE SCREEN WAS LOST</div>' +
+    '<div style="color:#94a3b8;margin-bottom:18px">The browser dropped the game\'s picture and has not given it back. ' +
+    (saved ? 'Your run is saved: reload and CONTINUE picks it up where it stopped.' : 'Reload to get it back.') + '</div>' +
+    '<button type="button" style="font:700 14px Barlow,sans-serif;letter-spacing:.14em;padding:10px 26px;border-radius:8px;' +
+    'border:1px solid #67e8f9;background:#0e2a33;color:#e0f2fe;cursor:pointer">RELOAD  [ENTER]</button></div>';
+  const go = () => { try { runSaveNow(); } catch (e) {} location.reload(); };
+  wrap.querySelector('button').onclick = go;
+  wrap.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  addEventListener('keydown', function k(e) { if (!gfxLostCard) { removeEventListener('keydown', k, true); return; } if (e.key === 'Enter') { e.preventDefault(); go(); } }, true);
+  document.body.appendChild(wrap);
+  gfxLostCard = wrap;
+}
 // the post pass's buffers: is any of them gone?
 const fxDown = () => gfxIsLost(cScene) || gfxIsLost(cChan) || bloomTaps.some(t => gfxIsLost(t.ctx));
 // everything made again: the main canvas's backing, the buffers, the tiles and the glow sprites (render(), at its top)
@@ -4067,13 +4108,17 @@ const upOf = id => (UP_MAP || (UP_MAP = new Map(UPGRADES.map(u => [u.id, u])))).
 const v2Have = (p, id) => (p.v2c && p.v2c[id]) | 0;
 const v2Holds = (p, ids) => ids.some(id => (p.up[id] || 0) > 0);
 const cardHave = u => u.v2card || u.spare || u.doctrine ? v2Have(P, u.id) : (P.up[u.id] || 0);
-// the different cards a pilot holds (a slot each): ordinary ones and 2.0's own
+// the different cards a pilot holds (a slot each): ordinary ones and 2.0's own.
+// A FUSION welds its two cards into one slot (feedback, 9 Dec: fusions and twelve slots fought each other)
 function slotsUsed(p) {
   let n = 0;
   for (const id in p.up) if (p.up[id] > 0 && upOf(id)) n++;
   for (const u of V2_CARDS) if (v2Have(p, u.id) > 0) n++;
-  return n;
+  if (p.fused) n -= Object.keys(p.fused).length;
+  return Math.max(0, n);
 }
+// how many slots this pilot has: twelve, and an EXPANSION SLOT bought at a shop adds one
+const slotCap = p => V2_SLOTS + ((p && p.v2slots) | 0);
 function maxedCount(p) {
   let n = 0;
   for (const id in p.up) { const u = upOf(id); if (u && p.up[id] >= u.max) n++; }
@@ -4093,7 +4138,7 @@ function v2BuildMul() {
   if (!v2On()) return 1;
   let m = 1;
   const f = v2Have(P, 'v2_focus');
-  if (f) m *= 1 + 0.05 * f * Math.max(0, V2_SLOTS - slotsUsed(P));
+  if (f) m *= 1 + 0.05 * f * Math.max(0, slotCap(P) - slotsUsed(P));
   const ma = v2Have(P, 'v2_mastery');
   if (ma) m *= 1 + 0.05 * ma * maxedCount(P);
   return m;
@@ -4111,7 +4156,7 @@ function v2PoolOf(base) {
   const doc = DOC_BY[P.doctrine], ban = (doc && doc.ban) || [];
   let pool = base.filter(u => !ban.includes(u.id));
   pool = pool.concat(V2_CARDS.filter(u => v2Have(P, u.id) < u.max && (!u.ok || u.ok(P))));
-  if (slotsUsed(P) >= V2_SLOTS) pool = pool.filter(u => cardHave(u) > 0);
+  if (slotsUsed(P) >= slotCap(P)) pool = pool.filter(u => cardHave(u) > 0);
   return pool;
 }
 function v2Spares() { return V2_SPARES.filter(u => v2Have(P, u.id) < u.max); }
@@ -4119,7 +4164,26 @@ function v2Spares() { return V2_SPARES.filter(u => v2Have(P, u.id) < u.max); }
 function v2SlotsBlock(u) {
   if (!u || !v2On() || P.weapon === 'body' || P.weapon === 'blade') return false;
   if (u.spare || u.fusion || u.doctrine || cardHave(u) > 0) return false;
-  return slotsUsed(P) >= V2_SLOTS;
+  return slotsUsed(P) >= slotCap(P);
+}
+/* What the counter sells once the slots fill (feedback, 9 Dec: "only getting
+   shops that had nothing to give"): spares where the cards would be, and
+   EXPANSION SLOT, one more card slot, twice a run. Its own object rather than
+   a SHOP_SVC entry, so the normal game's counter is the one it always was. */
+const V2_SLOT_SVC = { name: 'Expansion Slot', desc: '+1 card slot (twice a run)', rar: 'legend', cost: 170,
+  ok: () => v2On() && P.weapon !== 'body' && P.weapon !== 'blade' && (P.v2slots | 0) < V2.slotBuyMax && slotsUsed(P) >= slotCap(P) - 1,
+  run: () => { P.v2slots = (P.v2slots | 0) + 1; banner('EXPANSION SLOT  ·  ' + slotCap(P) + ' CARDS', '#fbbf24', 2.4); Audio_.levelup(); } };
+function v2ShopFill(items, nUp) {
+  if (!v2On() || P.weapon === 'body' || P.weapon === 'blade') return;
+  const price = c => Math.round(c * (1 + stageAbs * 0.15) * hardPrice() * insiderMul() * zShopMul());
+  let ups = items.filter(it => it.kind === 'up').length;
+  for (const u of v2Spares()) {
+    if (ups >= nUp) break;
+    items.push({ kind: 'up', up: u, name: upName(u), desc: upDesc(u), rar: u.rar, cost: price(40) });
+    ups++;
+  }
+  if (V2_SLOT_SVC.ok()) items.push({ kind: 'svc', svc: V2_SLOT_SVC, name: V2_SLOT_SVC.name, desc: V2_SLOT_SVC.desc,
+                                     rar: V2_SLOT_SVC.rar, cost: price(V2_SLOT_SVC.cost) });
 }
 // a doctrine to deal this level, if one is due: from level 8, every fourth level, until one is taken
 function doctrineDue() {
@@ -6339,9 +6403,12 @@ function altPool() {
 const v2On = () => !!RUN.v2 && !PVP && !Chal.on && !rushOn() && !snowOn() && !hlAreaOn()   // (THE TWELVE DAYS and an event's areas are not always a Chal)
                 && !(amalRite || rootRite || oprRite || vrRite);
 const V2 = {
-  ramp: 1.13, bossRamp: 1.11, dmgRamp: 1.06,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve)
+  ramp: 1.15, bossRamp: 1.12, dmgRamp: 1.075,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve; steeper after the 9 Dec feedback: wave 43 was "boring")
   bossEase: 0.72,          // a boss's health at wave 1, eased up to whole by wave 25 (bossHpCurve)
   killStops: true,         // BUILDS, THE KILL: a round that kills stops there
+  slotBuyMax: 2,           // BUILDS: EXPANSION SLOTs a run (the shop's, once the slots are nearly full)
+  bossHit: 0.7, bossPace: 1.3,   // a sector boss hits softer and attacks more often (feedback, 9 Dec: "more warning ... more and faster")
+  eliteHp: 2.2, elitePace: 1.25, eliteSpd: 1.1,   // ELITE BOSSES (feedback, 9 Dec: "no hp, and attack too slow")
   barrelA: 0.10, barrelB: 0.015,   // BUILDS, THE BARRELS: range ÷ (1 + aE + bE²) for E extra rounds
   armorStep: 3.0, drStep: 0.012,   // boss armour and DR a wave past the gate (the normal game's: 5.5 and 0.016)
   waveClear: 600,          // a wave cleared, × how deep
@@ -8877,7 +8944,7 @@ function startWave() {
     bossAlive = true;
     banner(bd.name + '   INBOUND', bd.col);
     Audio_.boss();
-    eliteRoll(spawnRing('boss'));        // VOIDRUNNER 2.0: it may come ELITE
+    { const b = spawnRing('boss'); v2BossTune(b); eliteRoll(b); }   // VOIDRUNNER 2.0: its pace, and it may come ELITE
     bossBornAt = elapsed;                // VOIDRUNNER 2.0: its par runs from here
     spawnBudget = Math.round((5 + Math.floor(wave * 0.7)) * chalBudget() * hardBudget());
     upWave(true);                        // a sector's light goes out as its boss comes (THE WAY UP)
@@ -9329,6 +9396,7 @@ function makeShopStock() {
     }
   }
   if (chip) items.push(recordChipItem());
+  v2ShopFill(items, nUp);                // VOIDRUNNER 2.0: spares, and a slot, when the cards run out (BUILDS)
   const svc = shopServices();
   // the six places on the counter: THE GOLDEN CALF's legendary takes one a service would
   for (let i = 0; i < (zm('taurus') >= 2 ? 1 : 2) && svc.length; i++) {
@@ -9371,7 +9439,7 @@ function buyShop(i) {
   const it = shopItems[i];
   if (!it || it.sold) return;
   if (it.kind === 'up' && v2SlotsBlock(it.up)) {   // VOIDRUNNER 2.0: twelve cards a run (BUILDS)
-    shopMsg = 'YOUR ' + V2_SLOTS + ' CARD SLOTS ARE FULL'; shopMsgT = 1.6;
+    shopMsg = 'YOUR ' + slotCap(P) + ' CARD SLOTS ARE FULL'; shopMsgT = 1.6;
     Audio_.tone(150, 0.18, 'square', 0.1, 80);
     return;
   }
@@ -47015,7 +47083,9 @@ function eshoot(e, ang, spd, dmg, r = 6, ox, oy) {
 /* ============================ ELITE BOSSES (2.0) =============================
    The user, 8 Dec 2026: "people still find it too easy, there are requests
    for elite bosses". From the second sector on, a 2.0 run's sector boss may
-   come ELITE: 45% more health and one affix (ELITE_AFF), named on its bar and
+   come ELITE: 2.2 times the health (V2.eliteHp; it was 1.45, and the first
+   testers called them "super ez ... no hp"), quicker on its feet and with its
+   attacks, and one affix (ELITE_AFF), named on its bar and
    when it arrives, with a gold crown over it. Down, it pays double credits,
    60% more score and a level. The chance climbs with depth (ELITE_CHANCE);
    never in a rush, a challenge, an assisted run, an event or THE WAY UP.
@@ -47039,11 +47109,21 @@ function eliteRoll(e) {
   if (!(simRand() < ch)) return;
   const k = ELITE_KEYS[simRndi(ELITE_KEYS.length)];
   e.eliteBoss = k;
-  e.maxHp *= 1.45; e.hp = e.maxHp;
-  if (k === 'enraged') e.spd *= 1.2;
+  e.maxHp *= V2.eliteHp; e.hp = e.maxHp;
+  e.spd *= V2.eliteSpd * (k === 'enraged' ? 1.15 : 1);
   e.hurtAt = elapsed;
   if (k === 'warded') { e.wardsLeft = 2; eliteWards(e); }
   banner('ELITE  ·  ' + ELITE_AFF[k].n + '   ' + (BOSSES[e.boss] || BOSSES.warden).name, ELITE_COL, 3.6);
+}
+/* A 2.0 sector boss: softer hits, more of them (feedback, 9 Dec: "bosses giving
+   more of a warning before hitting but they do it more and faster ... bosses
+   do a lot of DMG, it feels more focused on that than dodging"). Its tells are
+   the same length; the gap between attacks is shorter (updateBoss). */
+function v2BossTune(e) {
+  // THE OTHER keeps its own pace: its corrupted fight is the one already called too much
+  if (!e || e.type !== 'boss' || !v2On() || !ELITE_OK.includes(e.boss)) return;
+  e.dmg *= V2.bossHit;
+  e.v2pace = true;
 }
 // WARDED: three pylons round it, each a twentieth of its health
 function eliteWards(e) {
@@ -47061,6 +47141,7 @@ function eliteWards(e) {
 function eliteTick(e, dt) {
   const k = e.eliteBoss;
   if (!k) return;
+  e.atkT -= dt * (V2.elitePace - 1);      // every elite attacks more often (feedback, 9 Dec: "attack too slow")
   if (k === 'enraged') e.atkT -= dt * 0.4;
   else if (k === 'warded') {
     let n = 0;
@@ -47156,6 +47237,7 @@ function updateBoss(e, dt, ux, uy, d) {
     voxBossMove(e, null, ph);
   }
   e.atkT -= dt * (assist ? ASSIST.bossPace : 1);   // FIRST FLIGHT: longer between attacks, and longer tells
+  if (e.v2pace) e.atkT -= dt * (V2.bossPace - 1);   // VOIDRUNNER 2.0: a sector boss attacks more often (v2BossTune)
   if (e.eliteBoss) eliteTick(e, dt);    // VOIDRUNNER 2.0: ELITE BOSSES
   if (e.atk === 6) bossSalvo(e, dt);
   const a0 = e.atk;
@@ -64715,6 +64797,7 @@ function updateParticles(dt) {
 function render() {
   // co-op: drawn as this machine's pilot, its HUD, its camera, its cards; the other pilot in its own passes
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), render); return; }
+  gfxLostTick();                   // LOST FOR GOOD: the page's own canvas, gone and not coming back
   if (gfxHealWant) gfxHeal();      // LOST CANVASES: a lost canvas, or a new run, gets new ones before anything is drawn
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   /* Every frame starts from a plain canvas. A draw that throws between setting
@@ -83045,7 +83128,7 @@ function drawLevelUp() {
   ctx.save();
   ctx.letterSpacing = '0.18em';
   // VOIDRUNNER 2.0: how many of the twelve card slots are taken (BUILDS)
-  const lvl = 'LEVEL ' + P.level + (v2On() && !PVP && P.weapon !== 'body' ? '   ·   CARDS ' + slotsUsed(P) + ' / ' + V2_SLOTS : '');
+  const lvl = 'LEVEL ' + P.level + (v2On() && !PVP && P.weapon !== 'body' ? '   ·   CARDS ' + slotsUsed(P) + ' / ' + slotCap(P) : '');
   fitFont(lvl, W - 56, '700', 13,
           "Barlow, 'Segoe UI', system-ui, sans-serif", 9);
   ctx.fillStyle = COL.player;
@@ -83109,7 +83192,7 @@ function drawLevelUp() {
     ctx.restore();
     // VOIDRUNNER 2.0: a fusion names the two cards it was made of (FUSIONS); a doctrine, a new card or a spare says what it is (BUILDS)
     const slotted = v2On() && !PVP && P.weapon !== 'body' && !u.fusion && !u.doctrine && !u.spare && !(cardHave(u) > 0);
-    const last = slotted && slotsUsed(P) === V2_SLOTS - 1;
+    const last = slotted && slotsUsed(P) === slotCap(P) - 1;
     const sub = u.doctrine ? 'ONE A RUN · IT SHAPES THE REST'
               : u.spare ? 'EVERY CARD YOU HOLD IS MAXED'
               : u.v2card && slotted ? 'NEW IN 2.0 · ' + (last ? 'TAKES YOUR LAST SLOT' : 'TAKES A SLOT')
@@ -83121,7 +83204,7 @@ function drawLevelUp() {
     }
     if (u.fusion) {
       const ua = UPGRADES.find(z => z.id === u.a), ub = UPGRADES.find(z => z.id === u.b);
-      const pair = (ua ? upName(ua) : u.a) + '  +  ' + (ub ? upName(ub) : u.b);
+      const pair = (ua ? upName(ua) : u.a) + '  +  ' + (ub ? upName(ub) : u.b) + (v2On() ? '  ·  TWO SLOTS BECOME ONE' : '');
       fitFont(pair, r.w - 24, '600', 10, "Barlow, 'Segoe UI', system-ui, sans-serif", 8);
       ctx.fillStyle = rgba('#fbbf24', 0.85);
       ctx.fillText(pair, cxp, y + 49 * k);
@@ -90319,6 +90402,14 @@ function drawPauseAssist() {
    notes that nobody is ever shown.
    ========================================================================= */
 const CHANGELOG = [
+  { id: 21, v: '2.3.1', date: '9 DEC 2026', lines: [
+    ['new', 'From the first 2.0 beta reports: elite bosses have far more health and attack faster, and '
+          + 'sector bosses hit softer but attack more often, with the same warning before each.'],
+    ['new', 'A full hand no longer means an empty shop: it sells spares, and EXPANSION SLOT, one more card '
+          + 'slot (twice a run). A fusion welds its two cards into one slot.'],
+    ['fix', 'When the browser drops the game\'s picture for good (the black screen), the run is paused and '
+          + 'saved, and a card offers a reload that picks it back up.']
+  ] },
   { id: 20, v: '2.3', date: '8 DEC 2026', lines: [
     ['new', 'In the 2.0 beta, ELITE BOSSES: from the second sector a boss may arrive crowned in gold, '
           + 'with more health and one of five affixes: ENRAGED, WARDED, UNDYING, HAILSTORM or HERALD. '
