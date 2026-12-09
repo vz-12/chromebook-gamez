@@ -174,6 +174,11 @@ const RUN_FLAGS = ['hardened', 'keeperDone', 'rootDone', 'altPath', 'clears', 'd
 const RUN = {};
 let runFlagsNext = null;
 let infiniteNext = false;   // VOIDRUNNER INFINITE: the next run is one (PLAY sets it; runTake takes it)
+/* Cleared by a mode that starts a run of its own (a daily, a rush, a challenge,
+   an event) just before its resetGame, so that run is never 2.0 even for the
+   moment before the mode says what it is (THE TWELVE DAYS built its first
+   bodies in that moment). Used up by runTake. */
+let runV2Next = true;
 function runTake() {
   const src = runFlagsNext;
   if (src) {
@@ -200,7 +205,8 @@ function runTake() {
     RUN.chal = (p.chal || []).slice();
     RUN.codex = { e: new Set(Codex.e), u: new Set(Codex.u), m: new Set(Codex.m), b: new Set(Codex.b), z: new Set(Codex.z) };
   }
-  if (!src) RUN.v2 = v2In();              // VOIDRUNNER 2.0 (beta): this save opted in (V2 BETA)
+  if (!src) RUN.v2 = v2In() && runV2Next;   // VOIDRUNNER 2.0 (beta): this save opted in (V2 BETA), and this is no mode of its own
+  runV2Next = true;
   if (!src) RUN.infinite = !!infiniteNext && !!RUN.v2;   // VOIDRUNNER INFINITE: chosen on the menu, used up by this run
   infiniteNext = false;
   runFlagsNext = null;
@@ -2923,8 +2929,15 @@ function chargeTime() {
 function laserRange() {
   // the lance already cuts through everything it touches, so Railshot's pierce
   // count has nothing to do on a beam — it buys reach instead
-  return (250 + P.pierce * 110 + (P.arrow ? 250 : 0)
-       + (P.bspeed / 700 - 1) * 150 - (P.deepwater ? 90 : 0)) * (amalRite ? 1 : v2RangeMul());   // VOIDRUNNER 2.0: THE BARRELS
+  return 250 + P.pierce * 110 + (P.arrow ? 250 : 0)
+       + (P.bspeed / 700 - 1) * 150 - (P.deepwater ? 90 : 0);
+}
+/* The beam's own reach: laserRange, less what VOIDRUNNER 2.0's BARRELS charge
+   (and a doctrine's range). Only the beam reads it: its lanes, its aim, its
+   doubles, its draw. A move that grows into the lance's reach (OVERDRIVE's
+   SCORCH) and the rites read laserRange as it always was. */
+function lanceReach() {
+  return laserRange() * v2RangeMul();
 }
 
 /* The released beam stands for a full second: it flares open from half width,
@@ -3031,6 +3044,9 @@ const LANCE_TEXT = {
   vel:    { d: 'Longer reach, +7% damage, stronger shove' },
   back:   { d: 'Fires a beam behind you' },
   frag:   { d: 'Burned enemies shed fragments' },
+  // VOIDRUNNER 2.0's FUSIONS, said for a beam (GATLING never comes to the lance: Split Barrel is not EMBER's)
+  fz_rail:    { d: 'The lance reaches 330 further and faster, and burns 30% hotter' },
+  fz_cluster: { d: 'Burned enemies shed one more fragment, and the dead go off twice as hard' },
   heavy:  { d: '+34% damage, wider beam, slower charge' },
   long:   { n: 'Longshot', d: '+damage at the far end of the beam' },
   oc:     { d: 'Every 7th beam is a heavy spear' },
@@ -3066,7 +3082,7 @@ const V2_NOTE = { multi: ' · shorter range, far shorter stacked', para: ' · sh
 const v2Says = () => { try { return !!RUN.v2 || (state === 'menu' && v2In()); } catch (e) { return false; } };
 const upName = u => { const a = lanceText(u) || bladeTextOf(u); return (a && a.n) || u.n; };
 const upDesc = u => { const a = lanceText(u) || bladeTextOf(u);
-  return ((a && a.d) || u.d) + (V2_NOTE[u.id] && v2Says() ? V2_NOTE[u.id] : ''); };   // VOIDRUNNER 2.0 reads a few cards differently (BUILDS)
+  return ((a && a.d) || u.d) + (V2_NOTE[u.id] && v2Says() && !(u.id === 'pierce' && P && P.weapon === 'laser') ? V2_NOTE[u.id] : ''); };   // VOIDRUNNER 2.0 reads a few cards differently (BUILDS)
 
 function applyChar(i, force) {
   selectedChar = clamp(i, 0, CHARS.length - 1);
@@ -3996,7 +4012,7 @@ function applyFusion(u) {
                    every offer after (and only offered while none of those are
                    held). MARKSMAN, BUCKSHOT, PENETRATOR, HIVE MIND, IRONCLAD,
                    CONDUIT.
-     NEW CARDS     FOCUS LENS pays for the slots left empty, MASTERY for every
+     NEW CARDS     SPECIALIST pays for the slots left empty, MASTERY for every
                    card maxed: two reasons to go narrow and deep.
    None of them is in UPGRADES, which the codex counts (as with FUSIONS); what a
    pilot holds of them is P.v2c, and the doctrine P.doctrine. */
@@ -4005,7 +4021,7 @@ const DOC_COL = '#fb7185';
 RARITY.doctrine = DOC_COL;
 RARITY.spare = '#94a3b8';
 const V2_CARDS = [
-  { id: 'v2_focus',   n: 'Focus Lens', max: 3, rar: 'rare',
+  { id: 'v2_focus',   n: 'Specialist', max: 3, rar: 'rare',
     d: '+5% damage for every card slot you leave empty' },
   { id: 'v2_mastery', n: 'Mastery',    max: 2, rar: 'epic',
     d: '+5% damage for every card you have maxed' },
@@ -4026,21 +4042,21 @@ const DOCTRINES = [
   { id: 'dc_buckshot', n: 'BUCKSHOT', range: 0.55, ban: ['pierce', 'long'],
     d: '+3 rounds in a wide cone (they cost no range of their own), +60% damage up close, and a little over half the range. ' +
        'Railshot and Longshot are struck from your offers',
-    ok: p => !v2Holds(p, ['pierce', 'long']), f: p => { p.count += 3; p.spread += 0.22; } },
+    ok: p => p.weapon !== 'laser' && !v2Holds(p, ['pierce', 'long']), f: p => { p.count += 3; p.spread += 0.22; } },   // the lance is one beam (LANCE_DEAD)
   { id: 'dc_penetrator', n: 'PENETRATOR', gun: 0.8, ban: ['multi'],
     d: 'A kill costs a round one pierce instead of all of it, and +2 pierce; −20% gun damage. ' +
        'Split Barrel is struck from your offers',
-    ok: p => v2Holds(p, ['pierce']) && !v2Holds(p, ['multi']), f: p => { p.pierce += 2; } },
+    ok: p => p.weapon !== 'laser' && v2Holds(p, ['pierce']) && !v2Holds(p, ['multi']), f: p => { p.pierce += 2; } },   // a beam has no rounds to stop
   { id: 'dc_hive', n: 'HIVE MIND', gun: 0.65, ban: [],
     d: 'Your drones, turrets and arcs hit twice as hard, and one more drone flies with you; your own gun −35%',
     ok: p => v2Holds(p, ['drone', 'sentry']), f: p => { p.symb = (p.symb || 0) + 1; p.drones++; } },
   { id: 'dc_ironclad', n: 'IRONCLAD', gun: 0.85, ban: ['glass'],
-    d: '+60% max HP, +4 armour, +1.5 health a second, and Retribution hits far harder; −15% gun damage. ' +
+    d: '+60% max HP, +4 armour, +1.5 health a second, and whatever runs into you takes two Retribution\'s worth; −15% gun damage. ' +
        'Glass Cannon is struck from your offers',
     ok: p => !v2Holds(p, ['glass']),
     f: p => { const g = p.maxHp * 0.6; p.maxHp += g; p.hp += g; p.armor += 4; p.regen += 1.5; p.thorns += 2; } },
   { id: 'dc_conduit', n: 'CONDUIT', gun: 0.75, ban: [],
-    d: 'Every hit arcs to two more bodies, and Static Field reaches further and bites harder; −25% gun damage',
+    d: 'Every hit arcs to two more bodies, and a level of Static Field (or one more); −25% gun damage',
     ok: p => v2Holds(p, ['chain', 'stat']), f: p => { p.chain += 2; p.staticF += 1; } }
 ].map(u => Object.assign(u, { doctrine: true, rar: 'doctrine', max: 1 }));
 const DOC_BY = Object.fromEntries(DOCTRINES.map(d => [d.id, d]));
@@ -4072,17 +4088,22 @@ function v2RangeMul() {
   const doc = DOC_BY[P.doctrine];
   return ((doc && doc.range) || 1) / (1 + V2.barrelA * E + V2.barrelB * E * E);
 }
-// what the build's own choices add to the gun (stanceMul): FOCUS LENS, MASTERY, a doctrine
+// what the build's own cards add to everything it hits with (stanceMul): SPECIALIST, MASTERY
 function v2BuildMul() {
-  if (!v2On() || PVP) return 1;
+  if (!v2On()) return 1;
   let m = 1;
   const f = v2Have(P, 'v2_focus');
   if (f) m *= 1 + 0.05 * f * Math.max(0, V2_SLOTS - slotsUsed(P));
   const ma = v2Have(P, 'v2_mastery');
   if (ma) m *= 1 + 0.05 * ma * maxedCount(P);
-  const doc = DOC_BY[P.doctrine];
-  if (doc && doc.gun) m *= doc.gun;
   return m;
+}
+/* and what a doctrine does to the gun itself: its rounds (fireBullet's gun)
+   and the lance's beam, never a move, a book or an evolution's own kit */
+function v2GunMul() {
+  if (!v2On()) return 1;
+  const doc = DOC_BY[P.doctrine];
+  return (doc && doc.gun) || 1;
 }
 // a pool of ordinary cards, as 2.0 deals it: the doctrine's bans out, 2.0's own cards in, and the slots kept
 function v2PoolOf(base) {
@@ -4094,6 +4115,12 @@ function v2PoolOf(base) {
   return pool;
 }
 function v2Spares() { return V2_SPARES.filter(u => v2Have(P, u.id) < u.max); }
+// whether taking this card now would be a thirteenth (the shop's counter, TWO MINDS' gift)
+function v2SlotsBlock(u) {
+  if (!u || !v2On() || P.weapon === 'body' || P.weapon === 'blade') return false;
+  if (u.spare || u.fusion || u.doctrine || cardHave(u) > 0) return false;
+  return slotsUsed(P) >= V2_SLOTS;
+}
 // a doctrine to deal this level, if one is due: from level 8, every fourth level, until one is taken
 function doctrineDue() {
   if (!v2On() || PVP || P.doctrine || P.weapon === 'body' || P.weapon === 'blade') return null;
@@ -6078,9 +6105,9 @@ const loopHpMul = loop => 1 + loop * 150;
    kept compounding run for forty hours. */
 const hpBase      = w => Math.pow(1.10, Math.min(w, LOOP_WAVES) - 1) + (Math.min(w, LOOP_WAVES) - 1) * 0.42;
 // the normal game's: each loop the first one's again, times the loop's jump (a 2.0 run is the beta's)
-const hpCurve1    = w => { w = Math.max(1, w);   // clamped like the boss curve: wave 0 read as loop -1, health below zero
-  return (Math.pow(1.10, waveLocal(w) - 1) + (waveLocal(w) - 1) * 0.42) * loopHpMul(waveLoop(w)); };
-const hpCurve     = w => !v2On() ? hpCurve1(w) : hpBase(w) * (w > LOOP_WAVES ? Math.pow(V2.ramp, w - LOOP_WAVES) : 1);
+const hpCurve1    = w => (Math.pow(1.10, waveLocal(w) - 1) + (waveLocal(w) - 1) * 0.42) * loopHpMul(waveLoop(w));
+// 2.0 changes nothing up to wave 25 (wave 0 included, where a mode's setup can spawn before it says what it is)
+const hpCurve     = w => !v2On() || w <= LOOP_WAVES ? hpCurve1(w) : hpBase(w) * Math.pow(V2.ramp, w - LOOP_WAVES);
 /* Clamped at wave 1. At wave 0 waveLoop() reports -1 and loopHpMul() returns
    a large negative, so any boss spawned before the first wave was born with
    negative health and was dead on arrival. Nothing hit it while bosses only
@@ -6097,8 +6124,8 @@ const bossHpCurve = w => { w = Math.max(1, w);
   return ease * (0.5 + Math.pow(1.125, Math.min(w, LOOP_WAVES) - 1) * 0.36) * (w > LOOP_WAVES ? Math.pow(V2.bossRamp, w - LOOP_WAVES) : 1); };
 /* and what a body hits for: 5% a wave through the first 25 (as it was), then
    V2.dmgRamp a wave, so the deep and the endless threaten a finished build */
-const dmgCurve    = w => !v2On() ? 1 + (w - 1) * 0.05   // the normal game's, every wave
-                        : w <= LOOP_WAVES ? 1 + (Math.max(1, w) - 1) * 0.05 : 2.2 * Math.pow(V2.dmgRamp, w - LOOP_WAVES);
+const dmgCurve    = w => !v2On() || w <= LOOP_WAVES ? 1 + (w - 1) * 0.05   // the normal game's, and 2.0's to wave 25
+                        : 2.2 * Math.pow(V2.dmgRamp, w - LOOP_WAVES);
 
 /* Boss armour: flat damage reduction, subtracted from every hit that lands.
    HP alone stops mattering once a build is close to maxed — by THE VAULT most
@@ -6302,8 +6329,15 @@ function altPool() {
    ========================================================================= */
 /* Whether this run plays by 2.0's rules: the pilot opted in to the beta
    (VOIDRUNNER 2.0 BETA, below), or the host of a co-op run did (runTake).
-   A daily never does while 2.0 is a beta: one day, one board, one game. */
-const v2On = () => !!RUN.v2 && !(Chal.on && Chal.on.daily);
+   Never while 2.0 is a beta: a challenge of any kind (a daily, a rush, an
+   event's areas: their boards are shared, so one sheet is one game), PvP
+   (its pages are frozen, and two saves must play one match), or a RITE, the
+   set piece an evolution is earned in (THE AMALGAM's for EMBER, ROOT's,
+   ONE POINT OH's, THE FOUNDER's): those are tuned to the game as it was, and
+   EMBER's relies on THE AMALGAM's decimal point. A run the rite hands back
+   is 2.0 again. */
+const v2On = () => !!RUN.v2 && !PVP && !Chal.on && !rushOn() && !snowOn() && !hlAreaOn()   // (THE TWELVE DAYS and an event's areas are not always a Chal)
+                && !(amalRite || rootRite || oprRite || vrRite);
 const V2 = {
   ramp: 1.13, bossRamp: 1.11, dmgRamp: 1.06,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve)
   bossEase: 0.72,          // a boss's health at wave 1, eased up to whole by wave 25 (bossHpCurve)
@@ -6613,23 +6647,31 @@ function stanceMul() {
   if (P.momentum) m *= 1 + P.momentum * 0.16 * clamp(spd / Math.max(1, P.speed), 0, 1);
   if (P.steady && spd < 34) m *= 1 + P.steady * 0.20;
   if (P.bloodlust) m *= 1;               // bloodlust modifies fire rate, not damage
-  m *= v2BuildMul();                     // VOIDRUNNER 2.0: FOCUS LENS, MASTERY, a doctrine (BUILDS)
+  m *= v2BuildMul();                     // VOIDRUNNER 2.0: SPECIALIST, MASTERY (BUILDS; a doctrine's gun figure is v2GunMul)
   return m;
 }
 
 /* A shot carries its shooter (by): in co-op it is resolved as that pilot
    (updateBullets), so the kill, the upgrades and the fragments are theirs. */
+/* opts.gun: a round of the gun's own volley (the main volley, a double's copy
+   of it, SAGITTARIUS's fan, ECHO CHAMBER's repeat); opts.shard: a fragment of
+   one. VOIDRUNNER 2.0's BUILDS read them: THE BARRELS and a doctrine's gun
+   figure touch the gun's rounds only, THE KILL both. Everything else that
+   fires through here (books, IMAGO's armory, STITCHES, the lantern, a
+   counter's ring, an evolution's moves) keeps its own design. */
 function fireBullet(x, y, ang, dmgMul = 1, opts = {}) {
   const isCrit = simRand() < P.crit;
+  const gun = !!opts.gun;
   bullets.push({
     by: P,
     x, y,
     vx: Math.cos(ang) * P.bspeed * (opts.sm || 1),
     vy: Math.sin(ang) * P.bspeed * (opts.sm || 1),
     r: P.br * (opts.rm || 1) * (isCrit ? 1.28 : 1),
-    dmg: P.dmg * dmgMul * stanceMul() * rewardShotMul() * (isCrit ? P.critMult : 1),
+    dmg: P.dmg * dmgMul * stanceMul() * rewardShotMul() * (gun ? v2GunMul() : 1) * (isCrit ? P.critMult : 1),
     crit: isCrit, pierce: P.pierce + (opts.pierce || 0), ric: P.ricochet,
-    life: P.blife * (opts.lm || 1) * v2RangeMul(), hits: null, frag: opts.noFrag ? 0 : P.frag,   // VOIDRUNNER 2.0: THE BARRELS
+    life: P.blife * (opts.lm || 1) * (gun ? v2RangeMul() : 1), hits: null, frag: opts.noFrag ? 0 : P.frag,   // VOIDRUNNER 2.0: THE BARRELS
+    kill: gun || !!opts.shard,             // VOIDRUNNER 2.0: THE KILL reads it
     px: x, py: y, dist: 0,
     // zodiac projectile types
     arrow: P.arrow, venom: P.venom, solar: P.sun, deep: P.deepwater,
@@ -6727,7 +6769,7 @@ function lanceLanes(aim) {
 // ox/oy default to the player; GEMINI's twin passes its own origin.
 function castLanceBeams(aim, ox, oy) {
   if (ox === undefined) { ox = P.x; oy = P.y; }
-  const range = laserRange() * (P.laserHeavy ? 1.5 : 1);
+  const range = lanceReach() * (P.laserHeavy ? 1.5 : 1);
   const nx = -Math.sin(aim), ny = Math.cos(aim);
   const beams = [];
   for (const L of lanceLanes(aim)) {
@@ -6742,7 +6784,7 @@ function castLanceBeams(aim, ox, oy) {
 function lanceAim() {
   let aim = P.ang;
   if (P.homing) {                          // Seeker Rounds snaps the lance on
-    const t = nearestEnemy(P.x, P.y, laserRange() * 1.1);
+    const t = nearestEnemy(P.x, P.y, lanceReach() * 1.1);
     if (t) {
       const want = Math.atan2(t.y - P.y, t.x - P.x);
       const off = Math.abs(((want - P.ang + Math.PI) % TAU + TAU) % TAU - Math.PI);
@@ -6758,7 +6800,7 @@ function lanceTick(dt, proc, segs, ox, oy) {
   const half = lanceHalf() * P.laserEnv;
   // the same length castLanceBeams() used, so the falloff lands on the beam
   // the player is actually looking at
-  const range = laserRange() * (P.laserHeavy ? 1.5 : 1);
+  const range = lanceReach() * (P.laserHeavy ? 1.5 : 1);
   /* Best closeness across everything the beam is touching this tick, not the
      sum: a crowd should not fill the vent faster than one body held at the
      rail. Applied once, after the lanes are done. */
@@ -6860,7 +6902,7 @@ function lanceTick(dt, proc, segs, ox, oy) {
       if (P.frag > 0) {
         const n = 1 + P.frag;
         for (let k = 0; k < n; k++)
-          fireBullet(e.x, e.y, simRnd(TAU), 0.42, { sm: 0.72, rm: 0.72, lm: 0.5, noFrag: true });
+          fireBullet(e.x, e.y, simRnd(TAU), 0.42, { sm: 0.72, rm: 0.72, lm: 0.5, noFrag: true, shard: true });
       }
       if (struck.size === 1 || rnd() < 0.34)
         floatText(e.x, e.y - e.r - 6, Math.round(pulse),
@@ -6916,7 +6958,7 @@ function updateLance(dt) {
     // every double holds its own (GEMINI III: four of you); drawn as one list
     const all = [];
     zTwins().forEach((t, k) => {
-      const tgt = nearestEnemy(t.x, t.y, laserRange() * 1.15);
+      const tgt = nearestEnemy(t.x, t.y, lanceReach() * 1.15);
       const ang = tgt ? Math.atan2(tgt.y - t.y, tgt.x - t.x) : P.laserAim + Math.PI;
       if (!k) P.twinAng = ang;
       const segs = castLanceBeams(ang, t.x, t.y);
@@ -6931,7 +6973,7 @@ function fireLance() {
   P.ocCount++;
   const heavy = P.overcharge > 0 && P.ocCount % 7 === 0;
   P.laserHeavy = heavy;
-  P.laserDps = P.dmg * LANCE_DPS * stanceMul() * rewardShotMul()
+  P.laserDps = P.dmg * LANCE_DPS * stanceMul() * rewardShotMul() * v2GunMul()   // VOIDRUNNER 2.0: a doctrine's gun figure (BUILDS)
              * (heavy ? 1.6 + 0.5 * P.overcharge : 1);
   P.laserT = lanceDur();
   P.laserEnv = lanceEnv(0);
@@ -7784,7 +7826,7 @@ function damageEnemy(e, dmg, crit, srcX, srcY, opts = {}) {
     if (e.eliteBoss === 'warded' && e.wardN > 0) dmg *= 0.3;
   }
   if (e.amalPart)
-    dmg *= 1 - (amalDR()[P.weapon] !== undefined ? amalDR()[P.weapon] : 0.95);
+    dmg *= 1 - amalDRFor();
 
   /* THE UNWRITTEN keeps its health on the fight, in lines, not on either
      body: a hit fills that half's gash (unwHit), and only both open at once
@@ -9042,7 +9084,8 @@ function onBossDefeat(e) {
   credits += cr;
   if (eliteDown) {
     for (const w of enemies) if (!w.dead && w.ward === e.id) { w.xp = 0; killEnemy(w); }   // its wards go with it
-    P.xp += P.xpNext;                    // and a level
+    if (PILOTS.length > 1) PILOTS.forEach((_, k) => pilotDo(k, () => { P.xp += P.xpNext; }));   // and a level, for each of you
+    else P.xp += P.xpNext;
     setTimeout(() => { if (state === 'play') banner('ELITE DOWN  ·  DOUBLE CREDITS  ·  A LEVEL', ELITE_COL, 3.0); }, 1200);
   }
   if (v2Scored()) {   // VOIDRUNNER 2.0: by how deep, and more for beating its par
@@ -9327,6 +9370,11 @@ function closeShop() {
 function buyShop(i) {
   const it = shopItems[i];
   if (!it || it.sold) return;
+  if (it.kind === 'up' && v2SlotsBlock(it.up)) {   // VOIDRUNNER 2.0: twelve cards a run (BUILDS)
+    shopMsg = 'YOUR ' + V2_SLOTS + ' CARD SLOTS ARE FULL'; shopMsgT = 1.6;
+    Audio_.tone(150, 0.18, 'square', 0.1, 80);
+    return;
+  }
   if (credits < it.cost) {
     shopMsg = 'NOT ENOUGH CREDITS'; shopMsgT = 1.3;
     Vox.bark('shop.short', VOX_PRI.bark, 'queued');
@@ -35909,7 +35957,7 @@ const Tales = {
       if (typeof amalgam !== 'undefined' && amalgam) who = 'amalgam';
       else for (const o of enemies) if (!o.dead && o.type === 'boss' && !o.hacked && !o.shadow && o.boss) { who = talesWho(o); break; }
     }
-    if (who) Tales.add('d:' + who);
+    if (who && !runWon) Tales.add('d:' + who);   // VOIDRUNNER 2.0: a run won by its way out was not felled by anything
     if (mine.book && mine.book === BOOKS.shopkeeper) Tales.open('n:shopkeeper', 2, true);
   },
 
@@ -40849,7 +40897,7 @@ function zShadowShot(x, y, spd, dmg) {
 
 /* Two more arrows a volley, in a fan */
 function zFan(x, y, ang) {
-  for (const s of [-1, 1]) fireBullet(x, y, ang + s * 0.16, 1, { noFrag: true });
+  for (const s of [-1, 1]) fireBullet(x, y, ang + s * 0.16, 1, { noFrag: true, gun: true });
 }
 
 /* A volley from a double, as yours: the whole of it when the twin is a sign's,
@@ -40859,7 +40907,7 @@ function zVolley(x, y, ang) {
     for (let i = 0; i < P.count; i++) {
       const off = P.count === 1 ? 0 : (i - (P.count - 1) / 2) * (P.spread * 1.9);
       fireBullet(x + Math.cos(ang) * 18, y + Math.sin(ang) * 18,
-                 ang + off + simRnd(P.spread, -P.spread) * 0.5, 1, { foreign: true });
+                 ang + off + simRnd(P.spread, -P.spread) * 0.5, 1, { foreign: true, gun: true });
     }
     return;
   }
@@ -40872,14 +40920,14 @@ function zVolley(x, y, ang) {
       const a0 = P.count === 1 ? 0 : (i - (P.count - 1) / 2) * (P.spread * 1.9);
       const a = ang + a0 + simRnd(P.spread, -P.spread) * 0.5;
       if (slug) fireBullet(mx + nx * off, my + ny * off, a, 1.6 + 0.7 * P.overcharge,
-                           { rm: 2.1, sm: 0.86, pierce: 2, foreign: true });
-      else fireBullet(mx + nx * off, my + ny * off, a, 1, { foreign: true });
+                           { rm: 2.1, sm: 0.86, pierce: 2, foreign: true, gun: true });
+      else fireBullet(mx + nx * off, my + ny * off, a, 1, { foreign: true, gun: true });
     }
   }
   for (let i = 0; i < (P.back || 0); i++)
     fireBullet(x - Math.cos(ang) * muzzle, y - Math.sin(ang) * muzzle,
-               ang + Math.PI + (i - (P.back - 1) / 2) * 0.2, 0.8, { foreign: true });
-  if (P.arrow) for (const s of [-1, 1]) fireBullet(mx, my, ang + s * 0.16, 1, { noFrag: true, foreign: true });
+               ang + Math.PI + (i - (P.back - 1) / 2) * 0.2, 0.8, { foreign: true, gun: true });
+  if (P.arrow) for (const s of [-1, 1]) fireBullet(mx, my, ang + s * 0.16, 1, { noFrag: true, foreign: true, gun: true });
 }
 
 /* THE VAGRANT's double swings when it does: everything in its reach, in a
@@ -45376,7 +45424,7 @@ function chooseOffer(i) {
   /* Two Minds: every fifth level, the card you did not take comes with you.
      Taken from the remaining offers so the choice still costs something. */
   if (P.twoMinds && P.level % 5 === 0) {
-    const rest = offers.filter((o, k) => k !== i && !o.doctrine);   // a doctrine is only ever chosen
+    const rest = offers.filter((o, k) => k !== i && !o.doctrine && !v2SlotsBlock(o));   // a doctrine is only ever chosen; and no thirteenth card
     if (rest.length) {
       const extra = rest[simRndi(rest.length)];
       applyUpgrade(extra);
@@ -46258,14 +46306,14 @@ function updatePlayer(dt) {
         const a0 = P.count === 1 ? 0 : (i - (P.count - 1) / 2) * (spread * 1.9);
         const a = P.ang + a0 + simRnd(spread, -spread) * 0.5;
         if (slug) fireBullet(mx + nx * off, my + ny * off, a,
-                             1.6 + 0.7 * P.overcharge, { rm: 2.1, sm: 0.86, pierce: 2 });
-        else      fireBullet(mx + nx * off, my + ny * off, a);
+                             1.6 + 0.7 * P.overcharge, { rm: 2.1, sm: 0.86, pierce: 2, gun: true });
+        else      fireBullet(mx + nx * off, my + ny * off, a, 1, { gun: true });
       }
     }
     if (P.back) {
       for (let i = 0; i < P.back; i++) {
         const a = P.ang + Math.PI + (i - (P.back - 1) / 2) * 0.2;
-        fireBullet(P.x - Math.cos(P.ang) * muzzle, P.y - Math.sin(P.ang) * muzzle, a, 0.8);
+        fireBullet(P.x - Math.cos(P.ang) * muzzle, P.y - Math.sin(P.ang) * muzzle, a, 0.8, { gun: true });
       }
     }
     if (P.arrow) zFan(mx, my, P.ang);      // SAGITTARIUS: two more a volley
@@ -46982,8 +47030,10 @@ const ELITE_AFF = {
   herald:    { n: 'HERALD',    d: 'calls elite escorts to it' }
 };
 const ELITE_KEYS = Object.keys(ELITE_AFF);
+// the bosses that may come elite: the sectors' five and THE ARCHIVE's. THE OTHER's fight is scripted round its floor, its mirrors and its corruption
+const ELITE_OK = ['warden', 'forgeheart', 'broodmother', 'archivist', 'nullcore', 'curator'];
 function eliteRoll(e) {
-  if (!e || e.type !== 'boss' || !v2On() || PVP || rushOn() || snowOn() || hlAreaOn() || Chal.on || assist || stage.up || freeRun) return;
+  if (!e || e.type !== 'boss' || !ELITE_OK.includes(e.boss) || e.virus || !v2On() || rushOn() || snowOn() || hlAreaOn() || assist || stage.up || freeRun) return;
   const dep = depthNow();
   const ch = dep < ELITE_CHANCE.length ? ELITE_CHANCE[dep] : 0.85;
   if (!(simRand() < ch)) return;
@@ -48923,6 +48973,8 @@ function refillThrottle(bucket, target, dt) {
 const AMAL_DR1 = { bullet: 0.95, laser: 0.5, blade: 0.6 };   // the normal game's, and THE RITE's always (it is tuned against it)
 const AMAL_DR = { bullet: 0.4, laser: 0.25, blade: 0.25 };
 const amalDR = () => (v2On() && !amalRite ? AMAL_DR : AMAL_DR1);
+// the cut on this hull's weapon: a hull not in the table takes the table's bullet figure (STITCHES' body, an outside pilot's)
+const amalDRFor = () => { const t = amalDR(); return t[P.weapon] !== undefined ? t[P.weapon] : v2On() ? t.bullet : 0.95; };
 
 /* VOIDRUNNER 2.0: what each of his blows takes, as a share of the hull it
    lands on. Flat figures were written for a pilot who could not die: twelve
@@ -64394,12 +64446,12 @@ function updateBullets(dt) {
         const n = 2 + b.frag;
         for (let k = 0; k < n; k++) {
           const a = base + Math.PI + (k - (n - 1) / 2) * 0.55 + simRnd(0.2, -0.2);
-          fireBullet(b.x, b.y, a, 0.42, { sm: 0.72, rm: 0.72, lm: 0.5, noFrag: true });
+          fireBullet(b.x, b.y, a, 0.42, { sm: 0.72, rm: 0.72, lm: 0.5, noFrag: true, shard: b.kill });
         }
       }
       /* VOIDRUNNER 2.0, THE KILL: a round that kills stops there (BUILDS).
          PENETRATOR makes it cost one pierce; an arrow loses half its flight. */
-      const killed = e.dead && v2On() && !PVP && V2.killStops;
+      const killed = b.kill && e.dead && v2On() && V2.killStops;
       if (b.arrow) {
         // an arrow does not stop for anything
         (b.hits || (b.hits = new Set())).add(e.id);
@@ -70746,7 +70798,7 @@ function btlMe() {
   }
   me.segs = BTL_G.segs;
   me.half = lanceHalf() * (P.laserEnv || 0);
-  me.range = laserRange() * (P.laserHeavy ? 1.5 : 1);
+  me.range = lanceReach() * (P.laserHeavy ? 1.5 : 1);
   me.dash = P.dashT > 0 ? 1 : 0;
   const q = odPhase();
   me.od = q;
@@ -71884,6 +71936,7 @@ const hlAreaOn = () => !!(hlArea && Chal.on && Chal.on.hl);
 function hlAreaStart(id) {
   const A = HL_AREAS[id];
   if (!A || netLive()) return;             // an area is flown alone
+  runV2Next = false;                     // VOIDRUNNER 2.0: a mode of its own is never a 2.0 run (v2On)
   resetGame();
   Chal.on = { id: 'hl-' + id, n: A.stage.name, tier: 0, goal: null, hl: id,
               accent: A.stage.accent, d: HL_EVENT.n, m: {} };
@@ -79031,7 +79084,7 @@ function drawAmalgamBar() {
   }
 
   // the flat cut it takes off your weapon, which is invisible otherwise
-  const cut = amalDR()[P.weapon] !== undefined ? amalDR()[P.weapon] : 0.95;
+  const cut = amalDRFor();
   ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = '#fca5a5';
   ctx.textAlign = 'left';
@@ -80087,7 +80140,7 @@ function drawLance() {
      the same shape drives the alpha. The run carries across segments, so a
      bounced lance reads as one length of cooling light rather than starting
      bright again at every wall. */
-  const lrange = laserRange() * (P.laserHeavy ? 1.5 : 1);
+  const lrange = lanceReach() * (P.laserHeavy ? 1.5 : 1);
   const heat = t => 0.34 + 0.66 * (1 - clamp(t / Math.max(1, lrange), 0, 1));
   const segGrad = (s, run, base) => {
     const g = ctx.createLinearGradient(s.x1, s.y1, s.x2, s.y2);
@@ -90273,7 +90326,7 @@ const CHANGELOG = [
     ['new', 'DOCTRINES: once a run, from level 8, commit to a style: MARKSMAN, BUCKSHOT, PENETRATOR, '
           + 'HIVE MIND, IRONCLAD or CONDUIT. Each one strikes the cards that fight it from your offers.'],
     ['new', 'A 2.0 run holds twelve different cards. Full, a level deals only what you have, and once '
-          + 'that is maxed, spares. New cards: FOCUS LENS pays for the slots you leave empty, MASTERY '
+          + 'that is maxed, spares. New cards: SPECIALIST pays for the slots you leave empty, MASTERY '
           + 'for every card you max, CHOKE buys back range.'],
     ['note', 'In 2.0 a round that kills stops there, and every extra barrel costs range, far more when '
            + 'stacked. One build no longer clears every screen.']
@@ -91131,6 +91184,7 @@ function startDaily() {
   const m = sh.m || {};
   if (m.char !== undefined) applyChar(m.char);
   runSeedNext = dailyHash('voidrunner-run-' + sh.day);   // everyone's daily plays the same seed
+  runV2Next = false;                     // VOIDRUNNER 2.0: a mode of its own is never a 2.0 run (v2On)
   resetGame();
   Chal.on = { id: 'daily:' + sh.day, n: sh.name, tier: 0, goal: null,
               daily: true, dailyRanked: ranked, accent: sh.accent,
@@ -96015,6 +96069,7 @@ function startSnow() {
   const wi = fsWolfIdx();
   if (selectedChar !== wi) { applyChar(wi); Save.profile.charIdx = selectedChar; Save.writeLocal(); }
   if (!fsWolfPicked()) { fsNote('THE TWELVE DAYS ARE ' + FS_WOLF.n + '’S, IN EVENT MODE', '#94a3b8'); return; }
+  runV2Next = false;                     // VOIDRUNNER 2.0: a mode of its own is never a 2.0 run (v2On)
   resetGame();
   Chal.on = { id: 'snow', n: 'THE TWELVE DAYS', tier: 0, goal: null, snow: true,
               accent: FS_COL, d: 'A boss a day, as the carol counts.', m: {} };
@@ -97247,6 +97302,7 @@ function haulReset() {
 }
 function startHaul() {
   if (!fsCanHaul()) return;
+  runV2Next = false;                     // VOIDRUNNER 2.0: a mode of its own is never a 2.0 run (v2On)
   resetGame();
   Chal.on = { id: 'haul', n: 'THE HAUL', tier: 0, goal: null, haul: true,
               accent: FS_COL, d: 'Presents behind you; the chimney ahead.', m: {} };
@@ -98536,6 +98592,7 @@ function rushPayout(w0, w1, quiet) {
 
 function startRush() {
   if (netLive()) return;                   // a rush is flown alone
+  runV2Next = false;                     // VOIDRUNNER 2.0: a mode of its own is never a 2.0 run (v2On)
   resetGame();
   Chal.on = { id: 'rush', n: 'BOSS RUSH', tier: 0, goal: null, rush: true,
               accent: RUSH_COL, d: 'Every stage boss, back to back.', m: {} };
@@ -105954,6 +106011,11 @@ function upAfter() {
 function upCatch() {
   if (!upDue) return false;
   if (upAfter()) return true;
+  if (runEnds()) {                       // VOIDRUNNER 2.0: the room this place in the run asks for (afterReward)
+    const g = gatesFor();
+    if (g.length === 1 && g[0] === 'normal' && !RUN.altPath) return false;
+    openPortalRoom(g); return true;
+  }
   if (RUN.altPath) { openPortalRoom(); return true; }
   return false;
 }
@@ -110979,7 +111041,7 @@ function rewardTick(dt) {
       q.t -= dt;
       if (q.t <= 0) {
         P.echoQ.splice(i, 1);
-        fireBullet(P.x, P.y, q.a, 0.55 * P.echo, { noFrag: true });
+        fireBullet(P.x, P.y, q.a, 0.55 * P.echo, { noFrag: true, gun: true });   // a repeat of a gun round is a gun round (BUILDS)
         Audio_.tone(760, 0.05, 'square', 0.035, 900);
       }
     }
@@ -113197,6 +113259,7 @@ function startChallenge(c) {
   if (!c || !chalOpen(c)) return;
   const m = c.m || {};
   if (m.char !== undefined) applyChar(m.char);
+  runV2Next = false;                     // VOIDRUNNER 2.0: a mode of its own is never a 2.0 run (v2On)
   resetGame();
   Chal.on = c; Chal.won = false; Chal.reward = null;
   Chal.waveT = m.time || 0; Chal.moveT = 1.2; Chal.curseT = 2;

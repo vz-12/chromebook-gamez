@@ -1250,7 +1250,7 @@ chooses it:
   stacked; a run holds twelve different cards (`V2_SLOTS`), then deals only
   what it holds, then SPARES; one DOCTRINE a run from level 8 (MARKSMAN,
   BUCKSHOT, PENETRATOR, HIVE MIND, IRONCLAD, CONDUIT), each striking the cards
-  that fight it; and FOCUS LENS, MASTERY and CHOKE. None of these cards is in
+  that fight it; and SPECIALIST, MASTERY and CHOKE. None of these cards is in
   `UPGRADES`, so the codex is unchanged.
 - **Elite bosses** (ELITE BOSSES). From the second sector a sector boss may come
   elite (`ELITE_CHANCE`, climbing with depth): 45% more health and an affix

@@ -52,6 +52,10 @@ const SCENARIOS = [
                       above: true },
   { name: 'parted', seed: 205,   lat: 40,  jit: 20, loss: 0.05, hostHz: 60, guestHz: 72,  host: 'ember',  wing: 'runner', kit: true,
                       part: { guest: [1500], host: [6000] } },
+  /* VOIDRUNNER 2.0 (the beta): the host said yes and the guest said no. The
+     run is the host's, so the guest must play 2.0's rules (runPack's v2), or
+     the two games part at once. Awake hulls, so the evolutions' kits are in it. */
+  { name: 'beta', seed: 207,     lat: 30,  jit: 15, loss: 0.05, hostHz: 60, guestHz: 60,  host: 'runner', wing: 'ember', kit: true, v2: true },
 ];
 const TICKS = SHORT ? 3600 : 10800;          // three minutes of game, or one
 
@@ -273,6 +277,7 @@ function play(sc) {
   const G = { name: 'guest', g: loadGame(IDX, { w: 900, h: 640 }), hz: sc.guestHz };
   H.g.run(SETUP('host', sc.host, sc.kit, false, sc.kit, sc.yes, (sc.part || {}).host, sc.life, sc.loot, sc.above), 'setup-host');
   G.g.run(SETUP('guest', sc.wing, sc.kit, sc.guestSave, sc.kit, sc.yes, (sc.part || {}).guest, sc.life, sc.loot, sc.above), 'setup-guest');   // its own pilot, awake too when the scenario has kits
+  if (sc.v2) { H.g.run(`Save.profile.v2beta = 'in'`); G.g.run(`Save.profile.v2beta = 'out'`); }   // the beta: the host's yes, the guest's no
   H.peer = G; G.peer = H;
   for (const m of [H, G]) { m.inbox = []; m.next = 0; m.last = 0; m.lastRel = 0; m.frames = 0; m.waitFrames = 0; }
   H.g.run(`Net.ping = ${sc.lat * 2};`);
@@ -365,7 +370,9 @@ function play(sc) {
   // (keyed run * 1e6 + step; the step within its run is what the windows below are in)
   for (const [t, h] of ph) { if (!pg.has(t)) continue; compared++; if (pg.get(t) !== h) { diffs.push(t % 1e6); if (firstDiff == null) firstDiff = t % 1e6; } }
   const secs = now / 1000;
+  const v2Both = [H.g.run('!!RUN.v2'), G.g.run('!!RUN.v2')];   // the beta scenario: both on the host's 2.0
   return {
+    v2Both,
     compared, firstDiff, diffs, ticks: [tick(H), tick(G)],
     resyncs: [H.g.run('LS.resyncs'), G.g.run('LS.resyncs')],
     replayed: G.g.run('LS.replayed'),
@@ -400,6 +407,7 @@ for (const sc of SCENARIOS) {
      screen of its own over it (cards or gear, and the host's graphics, only
      in the full run). */
   const [ah, ag] = r.acts, miss = [];
+  if (sc.v2 && !(r.v2Both[0] && r.v2Both[1])) miss.push('the beta: host and guest not both on 2.0 ' + JSON.stringify(r.v2Both));
   if (!ah.pick && !ah.gearTake && !SHORT) miss.push('no card or gear chosen');   // THE VAGRANT has loot, not cards, and may find none in a minute
   if (!ah['pick·guest'] && !ah['gearTake·guest'] && !SHORT) miss.push("the guest's pilot never chose its own card or gear");
   // THE PLANETARIUM: each pilot reads for its own ship

@@ -362,6 +362,41 @@ were, then climbs 13% a wave (bosses 11%, damage 6%) instead of jumping ×151.
 - **The deep floor** stops paying past 240 kills a sector until its nodes are
   broken (it was a forty-hour farm).
 
+### Builds and elite bosses (9 Dec)
+
+A round that kills stops there; every extra barrel costs range; twelve card
+slots a run, then spares; one DOCTRINE a run (MARKSMAN, BUCKSHOT, PENETRATOR,
+HIVE MIND, IRONCLAD, CONDUIT); SPECIALIST, MASTERY and CHOKE; and ELITE BOSSES
+(ENRAGED, WARDED, UNDYING, HAILSTORM, HERALD) from the second sector. README,
+VOIDRUNNER 2.0, has the figures.
+
+### What 2.0 never touches (the audit, 9 Dec)
+
+Checked pilot by pilot and mode by mode; `npm run test:v2` holds each one.
+- **The rites** (the evolutions' set pieces: THE AMALGAM for EMBER, ROOT for
+  THE HACKER, ONE POINT OH for VOIDRUNNER, THE FOUNDER for THE VAGRANT) are
+  never 2.0, even when a 2.0 run hands over to one: EMBER's keeps THE
+  AMALGAM's decimal point.
+- **Modes of their own** (a daily, a rush, a challenge, THE HAUL, THE TWELVE
+  DAYS, ALL HALLOWS' areas) and **PvP** are never 2.0: their boards and pages
+  are shared. A mode's starter clears `runV2Next` before its `resetGame`, so
+  not even its setup reads 2.0.
+- **The gun is the gun.** THE KILL, THE BARRELS and a doctrine's gun figure
+  read `fireBullet`'s `gun` (the volley, a double's copy of it, SAGITTARIUS's
+  fan, ECHO CHAMBER's repeat) and `shard` (a fragment). Books, IMAGO's armory
+  and evolution, STITCHES, the lantern, a counter's ring and every awakened
+  hull's moves keep their own designs. The lance pays THE BARRELS through
+  `lanceReach`; OVERDRIVE's SCORCH reads `laserRange` as it was.
+- **Per hull:** EMBER is never dealt BUCKSHOT or PENETRATOR (one beam, no
+  rounds); THE VAGRANT and STITCHES take no cards, slots or doctrines;
+  THE AMALGAM's 2.0 cut covers every hull (STITCHES' body included).
+- **Elites:** the sectors' five and THE CURATOR only; never THE OTHER, never a
+  corrupted boss. In co-op both pilots get the level.
+- **The normal game** plays identically to the build before 2.0 (85093b1): a
+  run-by-run fingerprint, every pilot, THE AMALGAM, every rite, ONE POINT OH,
+  the events, LONG RUNS (ONE POINT OH's fight grows with each WHAT CHANGED
+  date, by design).
+
 ### Testing it (for you)
 
 1. Open the game: the card asks. PLAY 2.0 (signed in: +500 VOID CREDITS in

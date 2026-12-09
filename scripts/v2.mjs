@@ -194,7 +194,7 @@ const pierceRun = v2 => {
     P.pierce = 3; P.dmg = 1000; P.crit = 0;
     const a = spawnEnemy('grunt', P.x + 200, P.y, { elite: false }), b = spawnEnemy('grunt', P.x + 260, P.y, { elite: false });
     for (const e of [a, b]) { e.spd = 0; e.maxHp = e.hp = 10; e.dmg = 0; }
-    fireBullet(P.x + 150, P.y, 0);
+    fireBullet(P.x + 150, P.y, 0, 1, { gun: true });
     for (let i = 0; i < 40; i++) { if (state !== 'play') state = 'play'; update(1 / 60); }
     return [!!a.dead, !!b.dead];
   })()`);
@@ -209,7 +209,7 @@ g.run(`P.count = 5; P.parallel = 2;`); const r6 = J(g, `v2RangeMul()`);
 ok(r0 === 1 && r1 > 0.85 && r6 < 0.5, 'THE BARRELS: one extra barrel costs a little range, six cost more than half', [r0, r1, r6]);
 g.run(`P.v2c = { v2_choke: 3 };`);
 ok(J(g, `v2RangeMul()`) > r6 + 0.15, 'and CHOKE buys some back', J(g, `v2RangeMul()`));
-ok(J(g, `(() => { P.v2c = {}; fireBullet(P.x, P.y, 0); const b = bullets[bullets.length - 1]; return b.life < P.blife * 0.8; })()`), 'a round flies that much less far');
+ok(J(g, `(() => { P.v2c = {}; fireBullet(P.x, P.y, 0, 1, { gun: true }); const b = bullets[bullets.length - 1]; return b.life < P.blife * 0.8; })()`), 'a gun round flies that much less far');
 enter({ v2: false });
 g.run(`P.count = 5; P.parallel = 2;`);
 ok(J(g, `v2RangeMul()`) === 1, 'the normal game: no range cost');
@@ -234,7 +234,7 @@ g.run(`P.level = 9;`);
 ok(!J(g, `!!doctrineDue()`), 'and not every level');
 g.run(`P.level = 8; applyUpgrade(DOC_BY.dc_marksman);`);
 ok(J(g, `P.doctrine`) === 'dc_marksman' && !J(g, `offerPool().pool.some(u => ['multi', 'para', 'back'].includes(u.id))`), 'MARKSMAN: Split Barrel, Twin Link and Backdraft struck from every offer');
-ok(J(g, `stanceMul()`) > 1.6 && J(g, `v2RangeMul()`) === 1.5, 'and the gun hits harder and further', [J(g, `stanceMul()`), J(g, `v2RangeMul()`)]);
+ok(J(g, `v2GunMul()`) === 1.7 && J(g, `v2RangeMul()`) === 1.5, 'and the gun hits harder and further', [J(g, `v2GunMul()`), J(g, `v2RangeMul()`)]);
 g.run(`P.level = 12;`);
 ok(!J(g, `!!doctrineDue()`), 'one doctrine a run');
 enter();
@@ -242,10 +242,10 @@ g.run(`applyUpgrade(UPGRADES.find(u => u.id === 'multi')); P.level = 8;`);
 ok(!J(g, `DOC_BY.dc_marksman.ok(P)`), 'a doctrine is only offered while nothing it strikes is held');
 g.run(`P.twoMinds = 1; P.level = 10; offers = [UPGRADES.find(u => u.id === 'rate'), DOC_BY.dc_ironclad]; state = 'levelup'; chooseOffer(0);`);
 ok(!J(g, `!!P.doctrine`), 'TWO MINDS never hands over a doctrine you did not choose');
-// FOCUS LENS
+// SPECIALIST
 enter();
 g.run(`globalThis.__m0 = stanceMul(); applyUpgrade(V2_CARDS.find(u => u.id === 'v2_focus'));`);
-ok(J(g, `stanceMul() / __m0`) > 1.5, 'FOCUS LENS: few cards, more damage (11 empty slots: +55%)', J(g, `stanceMul() / __m0`));
+ok(J(g, `stanceMul() / __m0`) > 1.5, 'SPECIALIST: few cards, more damage (11 empty slots: +55%)', J(g, `stanceMul() / __m0`));
 ok(!J(g, `Codex.u.has ? Codex.u.has('v2_focus') : false`), 'and 2.0\'s own cards stay out of the codex');
 
 section('ELITE BOSSES');
@@ -263,6 +263,69 @@ g.run(`ELITE_CHANCE[3] = 0.4;`);
 enter({ v2: false });
 g.run(`stageIdx = normalIdx = 4; stage = STAGES[4]; wave = 25; globalThis.__eb = spawnEnemy('boss', P.x + 400, P.y, { boss: stage.boss }); eliteRoll(__eb);`);
 ok(!J(g, `!!__eb.eliteBoss`), 'the normal game: no elites');
+
+section('SPECIAL CASES (the audit)');
+// THE KILL and THE BARRELS are the gun's: a book's ring of piercing fire still pierces, and keeps its reach
+enter();
+const ring = J(g, `(() => {
+  P.pierce = 0; P.dmg = 1000; P.crit = 0; P.count = 5; P.parallel = 2;
+  const a = spawnEnemy('grunt', P.x + 200, P.y, { elite: false }), b = spawnEnemy('grunt', P.x + 260, P.y, { elite: false });
+  for (const e of [a, b]) { e.spd = 0; e.maxHp = e.hp = 10; e.dmg = 0; }
+  fireBullet(P.x + 150, P.y, 0, 2.4, { pierce: 8, lm: 2.4, rm: 1.6 });   // THE FORGE's book, as it fires
+  const life = bullets[bullets.length - 1].life;
+  for (let i = 0; i < 40; i++) { if (state !== 'play') state = 'play'; update(1 / 60); }
+  return [!!a.dead, !!b.dead, life >= P.blife * 2.4 - 1e-9];
+})()`);
+ok(ring.join() === 'true,true,true', 'a book\'s piercing ring pierces through kills, at its full reach', ring);
+// a doctrine's gun figure is the gun's: an evolution's own kit (IMAGO's armory) is not cut by HIVE MIND
+enter();
+g.run(`P.v2c = {}; P.doctrine = 'dc_hive'; P.crit = 0;`);
+const hive = J(g, `(() => { const n = bullets.length; fireBullet(P.x, P.y, 0, 1, { gun: true }); const gunB = bullets[bullets.length - 1].dmg;
+  fireBullet(P.x, P.y, 0, 1, {}); const kitB = bullets[bullets.length - 1].dmg; return [gunB, kitB]; })()`);
+ok(Math.abs(hive[0] / hive[1] - 0.65) < 1e-6, 'HIVE MIND cuts the gun\'s rounds, not a kit\'s', hive);
+// the lance: THE BARRELS shorten the beam, not OVERDRIVE's SCORCH (laserRange)
+enter({}, 'ember');
+g.run(`P.back = 4;`);
+ok(J(g, `lanceReach() < laserRange() - 1`) && J(g, `laserRange()`) > 0, 'the lance\'s beam pays for its barrels; what reads laserRange (SCORCH) does not', [J(g, `lanceReach()`), J(g, `laserRange()`)]);
+g.run(`P.level = 8; P.up.pierce = 1;`);
+ok(!J(g, `DOC_BY.dc_buckshot.ok(P)`) && !J(g, `DOC_BY.dc_penetrator.ok(P)`), 'the lance is never dealt BUCKSHOT or PENETRATOR (one beam, no rounds)');
+ok(J(g, `upDesc(UPGRADES.find(u => u.id === 'pierce'))`).indexOf('kill stops') < 0, 'and its Railshot (Focusing Lens) does not say a kill stops the round');
+// THE AMALGAM: every hull is in 2.0's table (STITCHES' body took the old 95%)
+enter({}, 'stitches');
+g.run(`wave = 25; startAmalgam();`);
+ok(J(g, `amalDRFor()`) === J(g, `AMAL_DR.bullet`), 'THE AMALGAM: STITCHES takes 2.0\'s cut, not the old 95%', J(g, `amalDRFor()`));
+// the rites stay as they were, in a 2.0 run too: EMBER's AMALGAM keeps the decimal point
+enter({}, 'ember');
+g.run(`enterRite('ember');`);
+ok(!J(g, `v2On()`), 'a rite is never 2.0 (an evolution\'s set piece)');
+g.run(`P.iframe = 0; P.revive = 0; P.deadman = 0; P.shield = 0; P.hp = 1; amalgam && amalgam.rite && (amalgam.rite.clash = null); hurtPlayer(99999);`);
+ok(J(g, `state`) !== 'dead' && J(g, `amalDec`) >= 1, 'EMBER\'s rite: a killing blow moves the decimal point, as it always did', [J(g, `state`), J(g, `amalDec`)]);
+// a mode of its own is never 2.0 (even in the moment before it says what it is)
+enter();
+g.run(`FS.force = true; fsP().mode = 'event'; startSnow();`);
+ok(!J(g, `!!RUN.v2`), 'THE TWELVE DAYS: a 2.0 save plays it as it is');
+g.run(`fsP().mode = 'game'; Chal.on = null;`);
+enter();
+g.run(`startRush();`);
+ok(!J(g, `!!RUN.v2`) && !J(g, `v2On()`), 'and so is a rush');
+g.run(`Chal.on = null;`);
+// ELITE BOSSES: never THE OTHER (its floor, its mirrors, its corruption)
+enter();
+g.run(`stageIdx = 0; altIdx = 1; stage = altPool()[1]; wave = 35; ELITE_CHANCE[7] = 1; globalThis.__eo = spawnEnemy('boss', P.x + 400, P.y, { boss: 'theother' }); eliteRoll(__eo);`);
+ok(!J(g, `!!__eo.eliteBoss`), 'ELITE BOSSES: never THE OTHER');
+// the slots hold at the shop and through TWO MINDS
+enter();
+g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 12)) applyUpgrade(u); credits = 99999;
+       globalThis.__new = UPGRADES.find(u => weaponOK(u) && !u.pilot && !(P.up[u.id] > 0));
+       shopItems = [{ kind: 'up', up: __new, name: 'X', desc: '', rar: __new.rar, cost: 10 }]; buyShop(0);`);
+ok(!J(g, `!!P.up[__new.id]`) && J(g, `slotsUsed(P)`) === 12, 'the shop will not sell a thirteenth card', J(g, `slotsUsed(P)`));
+g.run(`P.twoMinds = 1; P.level = 10; const held = UPGRADES.find(u => P.up[u.id] > 0 && P.up[u.id] < u.max);
+       offers = [held || V2_SPARES[0], __new]; state = 'levelup'; chooseOffer(0);`);
+ok(!J(g, `!!P.up[__new.id]`), 'and TWO MINDS will not hand one over');
+// THE WAY UP's catch: in a 2.0 run, the room 2.0 asks for
+enter();
+g.run(`stageIdx = normalIdx = STAGES.length - 1; stage = STAGES[stageIdx]; wave = 25; upDue = true; portals.length = 0; upCatch();`);
+ok(J(g, `portals.map(p => p.kind).join()`) === 'exit', 'THE WAY UP, let down at the end of a 2.0 run: the way out', J(g, `portals.map(p => p.kind)`));
 
 section('THE BETA');
 g.run(`state = 'menu'; delete Save.profile.v2beta; fsSee('film'); Save.profile.logSeen = LOG_VER; Packs.on = false; Quests.on = false; Save.profile.runs = 0;`);
@@ -294,6 +357,7 @@ g.run(`P.iframe = 1e9;`); steps(240);
 ok(J(g, `amalgam.parts.filter(p => p.e && p.e.leading).length`) === 0, 'every piece on its own clock, no turns');
 enter({ v2: false });
 g.run(`(() => {
+  wave = 1;                              // (the normal game's curve reads wave 0 as loop -1: health below zero)
   const a = spawnEnemy('healer', P.x + 300, P.y, { elite: false }), b = spawnEnemy('healer', P.x + 340, P.y, { elite: false });
   for (const e of [a, b]) { e.spd = 0; e.cd = 1e9; e.dmg = 0; e.healT = 0; }
   b.hp = b.maxHp * 0.3; globalThis.__h = [b.id, b.hp]; P.iframe = 1e9;
