@@ -6,13 +6,24 @@
    compare-and-swap UPDATEs behave as they do on Cloudflare (D1 is SQLite);
    only the network in between is missing. A batch runs as one transaction,
    as D1's does.
+
+   D1's own limit is kept too: a statement may bind at most 100 values
+   (?1 to ?100). SQLite allows far more, so without this check a query that
+   grows with a list (every look in a pack, say) passes here and fails live.
    ========================================================================= */
 import { DatabaseSync } from 'node:sqlite';
+
+export const D1_MAX_BINDS = 100;
+function d1Limit(text, args) {
+  const top = Math.max(0, ...[...text.matchAll(/\?(\d+)/g)].map(m => +m[1]));
+  if (args.length > D1_MAX_BINDS || top > D1_MAX_BINDS)
+    throw new Error(`D1_ERROR: variable number must be between ?1 and ?${D1_MAX_BINDS} (this statement binds ${Math.max(args.length, top)}): SQLITE_ERROR`);
+}
 
 export function makeD1(file = ':memory:') {
   const sql = new DatabaseSync(file);
   const stmt = (text, args = []) => ({
-    bind: (...a) => stmt(text, a),
+    bind: (...a) => { d1Limit(text, a); return stmt(text, a); },
     _run() {
       const s = sql.prepare(text);
       const r = s.run(...args);

@@ -74,6 +74,15 @@ const look = d => d.call('GET', '/api/packs?pid=' + d.pid);
 const post = (d, body) => d.call('POST', '/api/packs', Object.assign({ pid: d.pid }, body));
 
 /* ---------------------------------------------------------------------- */
+section('the test database binds no more than D1 does');
+{
+  let threw = '';
+  try { await DB.prepare('SELECT ' + Array.from({ length: 101 }, (_, i) => '?' + (i + 1)).join(', ')).bind(...Array(101).fill(1)).all(); }
+  catch (e) { threw = String(e.message || e); }
+  ok(/between \?1 and \?100/.test(threw), '101 values in one statement fail here as they do live', threw);
+  ok(!!(await DB.prepare('SELECT ?100 AS n').bind(...Array(100).fill(7)).first()), 'a hundred are fine');
+}
+
 section('the packs and their odds');
 {
   ok(PACKS['og-y1'].buy && PACKS['og-y1'].price > 0, 'the OG pack is sold');
@@ -271,6 +280,11 @@ section('the draw');
   const acct = one('SELECT account FROM account_pids WHERE pid = ?', d.pid).account;
   const ins = DB.sql.prepare("INSERT INTO look_grants (account, item, why, at) VALUES (?, ?, 'FROM A YEAR 1 OG PACK', 1)");
   for (const it of set) ins.run(acct, key(it));
+  ins.run(acct, 'skin:not-a-pack-look');
+  // more looks than D1 binds in one statement (100): the view still loads, and counts the set's alone (9 Dec 2026)
+  const whole = await look(d);
+  ok(set.length > 100 && whole.status === 200 && whole.d.packs['og-y1'].owned === set.length && whole.d.packs['og-y1'].total === set.length,
+     'signed in with the whole OG set: the packs load and count every look of it', whole.status === 200 ? whole.d.packs['og-y1'] : whole);
   const before = one('SELECT COUNT(*) AS n FROM look_grants WHERE account = ?', acct).n;
   for (let i = 0; i < 3; i++) await givePack(DB, d.pid, 'og-y1', 'test:many-' + i);
   let refund = 0, items = 0, dupes = 0;

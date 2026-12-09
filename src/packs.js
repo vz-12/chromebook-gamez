@@ -137,17 +137,20 @@ export async function givePack(db, pid, kind, reason, pids = [pid]) {
 
 /* The looks of a set the account already holds (granted, by a pack or a hand),
    and with `listed`, the ones it has up for sale too: a draw counts those as
-   held, so one comes out a duplicate rather than a second copy. */
+   held, so one comes out a duplicate rather than a second copy.
+   The account's grants are read whole and kept to the set here, not with an
+   IN list of the set's looks: D1 binds at most 100 values a statement, and the
+   OG pack alone holds more looks than that. */
 async function heldLooks(db, account, set, listed) {
-  const keys = PACK_ITEMS.filter(it => it.set === set).map(it => it.kind + ':' + it.id);
-  if (!account || !keys.length) return new Set();
-  const res = await db.prepare(`SELECT item FROM look_grants WHERE account = ?1 AND item IN (${marks(keys.length, 2)})`)
-    .bind(account, ...keys).all();
-  const out = new Set(((res && res.results) || []).map(r => r.item));
+  const keys = new Set(PACK_ITEMS.filter(it => it.set === set).map(it => it.kind + ':' + it.id));
+  if (!account || !keys.size) return new Set();
+  const res = await db.prepare(`SELECT item FROM look_grants WHERE account = ?1`).bind(account).all();
+  const out = new Set();
+  for (const r of (res && res.results) || []) if (keys.has(r.item)) out.add(r.item);
   if (listed) {
     await ensureMarket(db);
     const up = await db.prepare(`SELECT item FROM market WHERE seller = ?1 AND status = 'open'`).bind(account).all();
-    for (const r of (up && up.results) || []) out.add(r.item);
+    for (const r of (up && up.results) || []) if (keys.has(r.item)) out.add(r.item);
   }
   return out;
 }
