@@ -8,6 +8,11 @@ user's answers of the same day are folded in:
   customization.
 - The ship in flight becomes a small 3D render.
 
+And then:
+- The game launches on Windows and macOS (and Linux, for the Steam Deck).
+- The user commits the 3D models when the work reaches them.
+- Profiles are shared between the web and Steam.
+
 The decisions still open are at the end (§13).
 
 The brief (the user, 9 Dec 2026): "With the steam release being the next
@@ -32,16 +37,19 @@ for large updates."
 | The game | all of it, ported: every pilot, sector, boss, finale, mode and look | the game as it is today |
 | 3D (§6): THE GARAGE, the profile's hull and pilot, pilot customization, the hull in flight | at launch | THE GARAGE and the profile later, free (as the menu already promises); flight stays 2D |
 | Updates | first | large updates later, on a lower priority |
+| Platforms | Windows, macOS, Linux (Steam Deck) | any browser |
 | Code | a new codebase (this plan) | this repo, as now |
 
 - **A full release, not Steam's Early Access label.** It is a complete game.
   "Steam first" means Steam gets updates first, not that it is unfinished.
-- **What the two share:** the server in this repo. That covers accounts,
-  looks, VOID CREDITS, packs, titles, awards, surveys and bug reports.
+- **What the two share:** the server in this repo. That covers accounts and
+  the profile (§8), looks, VOID CREDITS, packs, titles, awards, surveys and
+  bug reports.
 - **What they don't share:**
   - Co-op and PvP between them: two engines cannot play one lockstep game.
   - The boards: the two games score under different rules.
-  - The run save itself (§8).
+  - Records, statistics and settings. The progress both games mean the
+    same way is shared (§8).
   - Patreon: the Steam game has none of it (§7).
 
 The promise this plan keeps is on the menu today. HANGAR's GARAGE door says
@@ -70,8 +78,12 @@ in Godot's shading language.
 - **It builds and tests headless on Linux.** Exports for Windows, Linux and
   macOS run from the command line, so CI and cloud sessions can build all of
   them.
-- **Native Linux.** The Steam Deck runs the Linux build directly, with no
-  Proton layer.
+- **Windows, macOS and Linux from one project** (the user, 9 Dec 2026: "We
+  actually do need to make sure both mac os and windows can run the game").
+  - Godot exports for Intel and Apple Silicon Macs, and can sign and
+    notarize a Mac build from Linux (`rcodesign`), so CI does not need a
+    Mac to make one.
+  - The Steam Deck runs the Linux build directly, with no Proton layer.
 - **2D and 3D in one engine.** The arena is drawn on the GPU (shaders, GPU
   particles, HDR glow). THE GARAGE is real 3D: glTF models and PBR
   materials.
@@ -291,8 +303,9 @@ in `index.html`):
 | Co-op and PvP | the other player's hull in their looks, from the hello's wire as now |
 
 **The models:**
-- **The hulls exist** (the user, 9 Dec 2026), outside this repo. They come
-  into the new repo as glTF, which Blender exports directly, with:
+- **The hulls exist** (the user, 9 Dec 2026), outside this repo. The user
+  commits them when the work reaches them. They come in as glTF, which
+  Blender exports directly, with:
   - full detail for THE GARAGE and the profile, and a lighter version for
     flight;
   - named attachment points: the engines (trails, flames), the wings
@@ -300,6 +313,10 @@ in `index.html`):
     attaches (OVERDRIVE's vanes, SUPERUSER's mane, RONIN's blade);
   - a scale in the simulation's units: the hull's hitbox is 13
     (`P.r`), and the model is sized to it.
+- **Until a model arrives, a stand-in is used.** Today's outline of the
+  hull (`hullPath`) is extruded into a simple solid. That is enough to build
+  and judge the camera, the tilt, the rim and the core dot in phase 1. The
+  real model replaces it when it is committed, with no other change.
 - **The pilots** are the people in the cockpits: the five on the menu's
   carousel (`menu/pilot_*.webp`). The profile needs each one as a posed
   model; an idle animation needs a rig as well, which is optional.
@@ -447,20 +464,52 @@ The original is about 150 KB (`onepointoh/first.html`), a small port.
 
 ---
 
-## 8. Accounts and progress between the two
+## 8. Accounts and the shared profile
 
-- **Signing in with Steam makes or finds an account.** A player who already
-  has a web account links it once, with its name and password. From then
-  on, what the server holds is shared both ways: looks (hull and pilot),
-  VOID CREDITS, titles, awards, packs. The one exception is SUPPORTER looks,
-  which stay on the web (§7).
-- **The run save is the Steam game's own.** It is in a new format, kept in
-  Steam Cloud. On linking, it **imports the web save once**: unlocked
-  pilots, the codex, records, the story so far. The two saves then go
-  their own ways, because the games differ (2.0 only, new systems). A
-  merge in both directions, as `Save.merge` does today, would have to
-  understand both games forever.
-- **Never shared:** boards, co-op and PvP.
+The user, 9 Dec 2026: "yes we can share profiles between web and steam".
+
+- **One account, both games.** Signing in with Steam finds or makes an
+  account. A player who already has a web account links it once, with its
+  name and password. From then on, Steam sign-in is that account.
+- **What the server holds is shared:**
+  - looks (hull and pilot), VOID CREDITS, packs, titles, awards, podiums;
+  - the public profile page.
+  SUPPORTER looks stay on the web (§7).
+- **The progress both games mean the same way is shared too, both ways.**
+  It goes through the account's save (`/api/account/save`), by the rules
+  `Save.merge` already uses between two devices: an unlock stays unlocked,
+  a codex entry or a page once seen stays seen, and a story mark once set
+  stays set. That covers:
+  - the pilots unlocked and awakened, and STITCHES' pieces;
+  - the codex and the tales;
+  - the story so far: THE FRACTURE and the deep floor, the library, THE
+    UNWRITTEN, THE AMALGAM, ROOT, THE FOUNDER, ONE POINT OH (the marks in
+    `RUN_FLAGS` and their neighbours);
+  - the challenges cleared, and the seasonal events' progress (`hl`, `fs`).
+
+  So a pilot unlocked on Steam is unlocked on the web, and the other way
+  round. Goals already done on the web count as Steam achievements as soon
+  as the account is linked: they are read off the record, as ACHIEVEMENTS
+  are today.
+- **Each game keeps to itself:**
+  - records and statistics, which are scored under different rules (and
+    the boards are separate);
+  - settings, graphics and controls;
+  - a run in progress, and the day's counters.
+  The Steam game keeps these in its own save, in Steam Cloud.
+- **How, with no change to the web game:**
+  - The Steam game reads the account's save and merges the shared fields
+    into its own, by the same rules as `Save.merge`, ported field for field.
+  - It writes them back by compare-and-swap, as the web already does.
+  - The shared fields are one list in the Steam game. A test runs the web's
+    `Save.merge` (in Node, through the game's VM) and the C# merge on the
+    same saves, and fails if they disagree.
+  - A field joins the list only while both games mean the same thing by it.
+  - The web's merge rebuilds a save from `Save.blank()` and drops fields it
+    does not know, so nothing that only the Steam game has can live in the
+    shared save. That is why Steam-only progress stays in Steam Cloud, and
+    looks live on the server.
+- **Never shared:** co-op, PvP and the boards.
 
 ---
 
@@ -471,11 +520,11 @@ after phase 1: the vertical slice is what tells us the real pace.
 
 | Phase | What | Done when |
 | --- | --- | --- |
-| **0. Foundations** | the new repo; Godot and C# set up; CI exporting Windows, Linux and macOS headless; Steamworks starting (test app 480 until ours exists); `VoidRunner.Sim`'s skeleton: step, seeded streams, input records, `SimMath`, snapshots, **two pilots from the first day**; `export-content.mjs`; the music mixer spike | a ship flies an empty arena on a PC and a Deck, by keyboard and controller; the fingerprint matches on all three systems |
-| **1. The vertical slice** | VOIDRUNNER (the pilot), THE GRID's five waves and its enemies, THE WARDEN, levels and cards, the shop, the HUD, death and the run report, music, voice and effects, the new look; **VOIDRUNNER's hull in 3D in flight**, with its rim, core dot and flashes, the hull tilting and the camera tilting both built (§6) | a fun five minutes at 60 fps on a Deck; the hull reads at a glance in a full wave; the angle chosen; the parity report is green for sector 1; **the store page can go up** |
+| **0. Foundations** | the new repo; Godot and C# set up; CI exporting Windows, Linux and macOS headless; Steamworks starting (test app 480 until ours exists); `VoidRunner.Sim`'s skeleton: step, seeded streams, input records, `SimMath`, snapshots, **two pilots from the first day**; `export-content.mjs`; the music mixer spike | a ship flies an empty arena on a Windows PC, a Mac and a Deck, by keyboard and controller; the Mac build is signed and notarized; the fingerprint matches on all three systems |
+| **1. The vertical slice** | VOIDRUNNER (the pilot), THE GRID's five waves and its enemies, THE WARDEN, levels and cards, the shop, the HUD, death and the run report, music, voice and effects, the new look; **VOIDRUNNER's hull in 3D in flight** (the stand-in until its model is committed, §6), with its rim, core dot and flashes, the hull tilting and the camera tilting both built (§6) | a fun five minutes at 60 fps on a Deck; the hull reads at a glance in a full wave; the angle chosen; the parity report is green for sector 1; **the store page can go up** |
 | **2. The run** | all five sectors and their enemies; the sector bosses and elites; all 119 cards, fusions, doctrines and the 2.0 builds; the shop's caps; 2.0's score, THE WAY OUT and INFINITE; the other four pilots' base kits | a whole 2.0 run with each pilot; the parity report is green against the 2.0 plan's targets (§11 there) |
 | **3. Depth** (the largest) | THE FRACTURE and the deep floor; the awakenings (IMAGO, OVERDRIVE, SUPERUSER, RONIN, STITCHES' shapes), with their 3D forms on the hull; the rites; the library, THE KEEPER, THE UNWRITTEN, THE AMALGAM, ROOT, THE FOUNDER and his tribunal, ONE POINT OH (and the first build); the planetarium; the codex and the tales; the daily, the rush, challenges and freeplay | every finale beaten by the bot, as the web's tests do; the achievements reachable |
-| **4. Together** | Steam sign-in and linking; Steam Cloud; the boards; co-op (lobbies, invites, Steam networking, the safety net); PvP; ON AIR, THE DOOR and FROM ABOVE; surveys and bug reports | two Steam accounts finish a co-op run across a PC and a Deck; a PvP match is rated |
+| **4. Together** | Steam sign-in and linking; the shared profile (§8); Steam Cloud; the boards; co-op (lobbies, invites, Steam networking, the safety net); PvP; ON AIR, THE DOOR and FROM ABOVE; surveys and bug reports | two Steam accounts finish a co-op run across a Mac and a Deck; a PvP match is rated; a pilot unlocked on Steam is unlocked on the web |
 | **5. 3D: hulls, pilots and looks** (alongside 2–4) | the five hulls and five pilots in glTF; the hull shader drawing every skin from the catalog; decals and trails; pilot customization (its slots, its kinds in the shared catalog, a first set of pilot looks); THE GARAGE; the profile's stage, yours and anyone's; packs, RECENT and the aftermarket | every one of the 252 hull looks in 3D, checked against its 2D picture; the profile turns your hull and pilot, and shows another player's in theirs |
 | **6. Launch** | the checklist (§10); a Playtest round; fixes | released |
 
@@ -506,7 +555,11 @@ after phase 1: the vertical slice is what tells us the real pace.
   - a trailer. The replay page's capture mode, rebuilt, records it.
   - a description.
 - **The content rating questionnaire.**
-- **Builds:** Windows and Linux (and macOS, §13), as depots.
+- **Builds:** Windows, macOS and Linux, as depots.
+- **macOS:** the Apple Developer Program ($99 a year), to sign and notarize
+  the Mac build.
+- **System requirements** for each platform on the store page, measured on
+  real machines in phase 1.
 - **Steam setup:** Steam Cloud's paths, the achievements and their icons,
   and the Steam Input default layout.
 - **The Deck compatibility review** (aim for Verified):
@@ -543,6 +596,7 @@ after phase 1: the vertical slice is what tells us the real pace.
 | The web moving while we port | The freeze in §11. |
 | A small PvP population on Steam at first | The queue's bots, as on the web; co-op and solo don't need a crowd. |
 | Godot and C# on a platform we haven't tried | Phase 0 exports and runs on every platform before any game is ported. |
+| macOS, the most different of the three (Apple Silicon, its graphics, signing) | Phase 0 builds, signs and runs it on a real Mac; CI's determinism test runs on Apple Silicon from the start. |
 | A small, detailed 3D hull reads worse in a crowd than the flat neon one | The rim, the core dot and the flashes (§6); phase 1 judges it by eye in a full wave, beside the 2D ship. |
 | Pilot customization is new design and new art | Settle its slots early (§13); make pilot looks data on a few materials where possible, as the hull skins are, so a new look is a row and not a model. |
 
@@ -552,30 +606,25 @@ after phase 1: the vertical slice is what tells us the real pace.
 
 **Decided (the user, 9 Dec 2026):**
 - **No Patreon on Steam** (§7).
-- **The hulls exist** (§6).
+- **The hulls exist,** and the user commits them when the work reaches them
+  (§6).
 - **The profile shows a hull and a pilot you can turn,** and pilots get
   customization (§6).
 - **The hull in flight is 3D,** top-down or slightly angled, sized down
   (§6).
+- **Windows and macOS at launch,** and Linux for the Steam Deck (§2, §10).
+- **Profiles are shared** between the web and Steam (§8).
 
 **Still open:**
-1. **Getting the models into the repo.** In what form do the hulls exist:
-   Blender files, Python that builds them in Blender, or exported models?
-   Are the pilots 3D models too, or only the menu's pictures? The models can
-   be committed to the new repo by hand, or fetched from your machine once
-   you connect its folder to a session.
-2. **Pilot customization's slots.** Proposed: a helmet, a visor, a suit, a
-   patch on the shoulder, and the suit's colours.
-3. **The angle in flight.** *Recommended:* the hull tilts and the camera
+1. **A private repo for the Steam game** (`voidrunner-steam`).
+   *Recommended.* It is a paid product carrying hidden content. The server
+   stays in this public repo, which both games use. Phase 0 starts there.
+2. **The web freeze during the port** (§11). *Recommended.*
+3. **Machines to test on.** CI can build and test every platform, but only
+   real machines tell how it plays and looks. We need a Windows PC, a Mac
+   (Apple Silicon) and a Steam Deck, or a way to borrow them.
+4. **Pilot customization's slots.** Proposed: a helmet, a visor, a suit, a
+   patch on the shoulder, and the suit's colours. Needed by phase 5.
+5. **The angle in flight.** *Recommended:* the hull tilts and the camera
    stays straight down. The vertical slice builds both, and you choose by
    eye.
-4. **Progress between the web and Steam.** *Recommended:* shared server
-   things (looks, credits, titles, awards), and the web save imported once
-   on linking (§8).
-5. **macOS at launch.** *Recommended:* Windows and Linux (Steam Deck) at
-   launch. macOS needs an Apple developer account ($99 a year) for
-   notarization, and comes after if wanted.
-6. **A private repo for the Steam game** (`voidrunner-steam`).
-   *Recommended.* It is a paid product carrying hidden content. The server
-   stays in this public repo, which both games use.
-7. **The web freeze during the port** (§11). *Recommended.*
