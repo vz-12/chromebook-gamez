@@ -1265,6 +1265,27 @@ node scripts/balance.mjs --amalgam 25             # THE AMALGAM, met by the buil
 node scripts/balance.mjs --route deep --open      # the fracture, as deep as the bot gets
 ```
 
+## The Steam port
+
+VOIDRUNNER for Steam is a full port in Godot and C#, in its own private repo,
+`voidrunner-steam`. `STEAM-PLAN.md` is the whole plan.
+- **This repo stays the web game,** on bug fixes only while the port is
+  under way.
+- **It keeps the server,** which both games share.
+- **It is where the port's content comes from.**
+
+```sh
+npm run export:content -- --out ../voidrunner-steam/content   # the tables, read from the live engine
+```
+
+`scripts/export-content.mjs` writes the game's tables as JSON: the pilots,
+enemies, bosses, sectors, cards, shop, codex and tales.
+- **A card's effect** is kept as its source.
+- **A boss's AI** is kept as its name.
+- **The music, voice and effects manifests** are copied as they are.
+- **Nothing is timestamped,** so exporting twice from one commit writes the
+  same bytes.
+
 ## Running it locally
 
 ```sh

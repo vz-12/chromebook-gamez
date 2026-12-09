@@ -89,8 +89,13 @@ in Godot's shading language.
   materials.
 - **A real UI system.** Themes and focus navigation make the menus
   controller-first, which Steam Deck Verified requires.
-- **Steam.** Steamworks.NET, a thin C# wrapper of Valve's SDK, or
-  GodotSteam's C# bindings. The first spike picks one.
+- **Steam.** Steamworks.NET, a thin C# wrapper of Valve's SDK (MIT, on
+  NuGet).
+
+**The versions (9 Dec 2026):**
+- **Godot 4.7.2,** the latest stable release.
+- **.NET 10,** the current long-term-support release. .NET 8, which Godot's
+  own library targets, went out of support in November 2026; .NET 10 runs it.
 
 **Why C#:**
 - **One statically typed language for everything:** the simulation, the
@@ -573,9 +578,10 @@ after phase 1: the vertical slice is what tells us the real pace.
 
 ## 11. The web, meanwhile
 
-- **During the port, the web holds still** (recommended): fixes and seasonal
-  events only. Every new web feature is one more thing the port has to
-  catch, and a port that chases a moving game does not finish.
+- **During the port, the web holds still** (the user, 9 Dec 2026: "there
+  won't be any major updates to the web version, only bug fixes"). Every
+  new web feature would be one more thing the port has to catch, and a port
+  that chases a moving game does not finish.
 - **After launch:**
   - New things land on Steam first.
   - The web gets them in batches, on a lower priority, ported back into
@@ -593,7 +599,7 @@ after phase 1: the vertical slice is what tells us the real pace.
 | The art is the bulk of the work | Re-author in order of what players see; the vertical slice sets the bar and the pace. Shaders and particle systems are reused across bosses and kits. |
 | Determinism across Windows, Linux and macOS | `SimMath`, the banned-call test, and CI comparing fingerprints on all three from phase 0, before there is much to break. |
 | Music timing in Godot | Our own mixer stream, spiked in phase 0. |
-| The web moving while we port | The freeze in §11. |
+| The web moving while we port | Bug fixes only (§11). Each re-export of the content shows what moved. |
 | A small PvP population on Steam at first | The queue's bots, as on the web; co-op and solo don't need a crowd. |
 | Godot and C# on a platform we haven't tried | Phase 0 exports and runs on every platform before any game is ported. |
 | macOS, the most different of the three (Apple Silicon, its graphics, signing) | Phase 0 builds, signs and runs it on a real Mac; CI's determinism test runs on Apple Silicon from the start. |
@@ -614,17 +620,49 @@ after phase 1: the vertical slice is what tells us the real pace.
   (§6).
 - **Windows and macOS at launch,** and Linux for the Steam Deck (§2, §10).
 - **Profiles are shared** between the web and Steam (§8).
+- **A private repo for the Steam game,** `voidrunner-steam`. The server stays
+  in this public repo, which both games use.
+- **The web gets bug fixes only** during the port (§11).
 
 **Still open:**
-1. **A private repo for the Steam game** (`voidrunner-steam`).
-   *Recommended.* It is a paid product carrying hidden content. The server
-   stays in this public repo, which both games use. Phase 0 starts there.
-2. **The web freeze during the port** (§11). *Recommended.*
-3. **Machines to test on.** CI can build and test every platform, but only
+1. **Machines to test on.** CI can build and test every platform, but only
    real machines tell how it plays and looks. We need a Windows PC, a Mac
    (Apple Silicon) and a Steam Deck, or a way to borrow them.
-4. **Pilot customization's slots.** Proposed: a helmet, a visor, a suit, a
+2. **Pilot customization's slots.** Proposed: a helmet, a visor, a suit, a
    patch on the shoulder, and the suit's colours. Needed by phase 5.
-5. **The angle in flight.** *Recommended:* the hull tilts and the camera
+3. **The angle in flight.** *Recommended:* the hull tilts and the camera
    stays straight down. The vertical slice builds both, and you choose by
    eye.
+
+---
+
+## 14. Where it is
+
+**Phase 0, begun 9 Dec 2026,** in `voidrunner-steam`:
+- **`VoidRunner.Sim`:**
+  - `SimMath` (fdlibm's `sin`, `cos`, `atan2`, `exp`, `log`, `pow`);
+  - `SimRng` (the web's `simRand`, exactly);
+  - the input record;
+  - `World` with any number of pilots;
+  - snapshots and fingerprints.
+  Ported so far: movement, the dash, the gun and the rounds in the air.
+- **22 tests:**
+  - SimMath's accuracy;
+  - the stream against the web's;
+  - determinism, and a run taken over from a snapshot;
+  - every field surviving a snapshot (by reflection);
+  - the golden runs;
+  - the rules, read from the compiled code: no float, no System.Math
+    transcendental, no Random, clock, threads, Numerics or Godot.
+- **The Godot project:** a ship flies an empty arena, by keyboard, mouse and
+  controller; Steam starts as test app 480 or the game plays offline.
+- **CI:** tests on Windows, Linux and macOS; Godot exports of all three.
+- **Content:** exported here by `scripts/export-content.mjs`
+  (`npm run export:content -- --out DIR`).
+
+**Still to do in phase 0:**
+- a first CI run on all three systems;
+- Godot's exports checked on real machines;
+- Steam with the SDK's library;
+- the music mixer spike;
+- signing and notarizing the Mac build.
