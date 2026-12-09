@@ -7,11 +7,13 @@
    and wears; B keeps only known pilots and well-formed ids (nothing it is
    sent reaches a prototype); the art is fetched for it; B's own looks never
    go on A's ship and A's never on B's; A's ship is drawn with its glow, paint,
-   decals and trail; and CUSTOMIZE's award thumbnails stay bare.
+   decals and trail; CUSTOMIZE's award thumbnails stay bare; and the packs'
+   catalogue, the art file and the pictures agree, look for look.
 
      node scripts/shiplooks.mjs */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadGame } from './lib/game-vm.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -118,6 +120,36 @@ ok(B.run(`ShipLook.worn('ember', 'skin')`) === '' && B.run(`ShipLook.worn('ember
    'a look of the wrong kind, or none there is: not worn');
 B.run('__calls.length = 0; drawPlayer(); pilotSkin = null;');
 ok(same(J(B, '__calls'), []), 'and nothing drawn for them', J(B, '__calls'));
+
+/* The packs' catalogue (src/pack-items.js, what the server draws) and the art
+   (ship-art.js, what the game paints) are written apart: two hundred skins
+   went into both at once (9 Dec 2026), so they are held to each other here. */
+section('the catalogue, the art and the pictures agree');
+const { PACK_ITEMS } = await import('../src/pack-items.js');
+const ROOT = path.join(here, '..');
+const art = J(B, `SHIP_ART.list().map(it => ({ id: it.id, n: it.n, r: it.r, hull: it.hull, set: it.set, kind: it.kind,
+  glow: it.spec && it.spec.glow, finish: it.kind === 'skin' && !!SHIP_ART.trim(it.id) }))`);
+const byId = Object.fromEntries(art.map(a => [a.id, a]));
+const looks = PACK_ITEMS.filter(it => ['skin', 'wing', 'trail'].includes(it.kind));
+const off = looks.filter(it => { const a = byId[it.id]; return !a || a.n !== it.n || a.r !== it.r || a.hull !== it.hull || a.set !== it.set || a.kind !== it.kind; });
+ok(!off.length, 'every pack look is in the art, with its name, rarity, pilot, pack and kind', off.map(it => it.id));
+const stray = art.filter(a => !looks.some(it => it.id === a.id));
+ok(!stray.length, 'and the art has nothing the packs cannot give', stray.map(a => a.id));
+const og = looks.filter(it => it.set === 'og-y1' && it.kind === 'skin');
+const bare = og.filter(it => !byId[it.id] || !byId[it.id].finish);
+ok(!bare.length, 'every OG skin is a finish (THE FINISH), not a pattern', bare.map(it => it.id));
+const per = {}; for (const it of og) per[it.hull] = (per[it.hull] || 0) + 1;
+ok(og.length === 225 && ['runner', 'ember', 'hacker', 'melee'].every(h => per[h] >= 56), 'the OG pack: 225 skins, fifty-six or more a pilot', { n: og.length, per });
+const glow = J(B, 'SHIP_GLOW');
+const dim = art.filter(a => a.kind === 'skin' && a.glow && glow[a.id] !== a.glow);
+ok(!dim.length, 'SHIP_GLOW is each skin\'s own glow', dim.map(a => [a.id, a.glow, glow[a.id]]));
+const nopic = looks.filter(it => !fs.existsSync(path.join(ROOT, 'ship-looks', it.id + '.webp')));
+ok(!nopic.length, 'every pack look has its picture in ship-looks/', nopic.map(it => it.id));
+const sha = buf => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
+ok(B.run('SHIP_ART_VER') === sha(ART), 'SHIP_ART_VER is ship-art.js\'s own (the game asks for it by that)', [B.run('SHIP_ART_VER'), sha(ART)]);
+const shots = crypto.createHash('sha256');
+for (const f of fs.readdirSync(path.join(ROOT, 'ship-looks')).sort()) shots.update(fs.readFileSync(path.join(ROOT, 'ship-looks', f)));
+ok(B.run('SHIP_SHOT_VER') === shots.digest('hex').slice(0, 10), 'SHIP_SHOT_VER is the pictures\' own (scripts/look-renders.mjs)');
 
 console.log(fails ? `\n${fails} FAILED, ${passes} passed` : `\n${passes} passed, 0 failed`);
 process.exit(fails ? 1 : 0);

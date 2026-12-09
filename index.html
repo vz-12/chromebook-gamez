@@ -91453,8 +91453,8 @@ function drawMenuDaily() {
    The packs' cosmetics, on the ship (the user, 7 Dec 2026: "we did make the
    skins you can pull from the packs ... add them to the customize screen").
 
-   Fifty-two of them (the OG pack's 32, the CELEBRATION pack's 20), each
-   belonging to one pilot (its `hull`):
+   Two hundred and fifty-two of them (the OG pack's 232, the CELEBRATION
+   pack's 20), each belonging to one pilot (its `hull`):
      skin    a whole-hull finish, painted over the hull's fill, under its detail
      wing    art on both wings (shown as DECAL; a profile's decal is another thing)
      trail   the engines' plume, and the stock flames in its colours
@@ -91481,13 +91481,13 @@ function drawMenuDaily() {
    the version of the pictures (ship-looks/*.webp), written by
    scripts/look-renders.mjs when it redraws them.
    ========================================================================= */
-const SHIP_ART_VER = 'dfcb35f30c';
-const SHIP_SHOT_VER = '30afd33d4c';
+const SHIP_ART_VER = '9ccedd26b3';
+const SHIP_SHOT_VER = '57b3aebeb2';
 const SHIP_KINDS = ['skin', 'wing', 'trail'];
 const SHIP_KIND_N = { skin: 'SKIN', wing: 'DECAL', trail: 'TRAIL' };
 const SHIP_SET_N = { 'og-y1': 'YEAR 1 OG PACK', 'celebration-y1': 'YEAR 1 CELEBRATION PACK' };
 /* a worn skin's glow on the hull (its colour under the player's own, like an award's) */
-const SHIP_GLOW = {"og-gunmetal": "#e2e8f0", "og-grid": "#67e8f9", "og-carbon": "#fca5a5", "og-warden": "#f87171", "og-foundry": "#fb923c", "og-hive": "#facc15", "og-mirror": "#e0f2fe", "og-broodmother": "#f0abfc", "og-vault": "#a78bfa", "og-null": "#c084fc", "og-fracture": "#f472b6", "og-the-void": "#f0abfc", "og-year-one": "#fff4c2", "og-lancer": "#f87171", "og-sentinel": "#7dd3fc", "og-tripwire": "#f87171", "og-acid-wash": "#bef264", "og-shopkeeper": "#fcd34d", "og-wraith": "#c4b5fd", "og-bookkeeper": "#fde68a", "og-archivist": "#c4b5fd", "og-the-other": "#5eead4", "og-curator": "#fef3c7", "og-unwritten": "#f8fafc", "og-amalgam": "#fca5a5", "cel-frostbite": "#bae6fd", "cel-cocoa": "#fde68a", "cel-evergreen": "#fca5a5", "cel-aurora": "#67e8f9", "cel-prowler": "#7dd3fc", "cel-candy-cane": "#fecaca", "cel-gingerbread": "#fde68a", "cel-wolf": "#e2e8f0", "cel-first-snow": "#bae6fd", "cel-ugly-sweater": "#fde68a", "cel-wrapped": "#fde68a", "cel-giant": "#93c5fd", "cel-general-frost": "#7dd3fc"};
+const SHIP_GLOW = {"og-gunmetal": "#e2e8f0", "og-grid": "#67e8f9", "og-carbon": "#fca5a5", "og-warden": "#f87171", "og-foundry": "#fb923c", "og-hive": "#facc15", "og-mirror": "#e0f2fe", "og-broodmother": "#f0abfc", "og-vault": "#a78bfa", "og-null": "#c084fc", "og-fracture": "#f472b6", "og-the-void": "#f0abfc", "og-year-one": "#fff4c2", "og-lancer": "#f87171", "og-sentinel": "#7dd3fc", "og-tripwire": "#f87171", "og-acid-wash": "#bef264", "og-shopkeeper": "#fcd34d", "og-wraith": "#c4b5fd", "og-bookkeeper": "#fde68a", "og-archivist": "#c4b5fd", "og-the-other": "#5eead4", "og-curator": "#fef3c7", "og-unwritten": "#f8fafc", "og-amalgam": "#fca5a5", "cel-frostbite": "#bae6fd", "cel-cocoa": "#fde68a", "cel-evergreen": "#fca5a5", "cel-aurora": "#67e8f9", "cel-prowler": "#7dd3fc", "cel-candy-cane": "#fecaca", "cel-gingerbread": "#fde68a", "cel-wolf": "#e2e8f0", "cel-first-snow": "#bae6fd", "cel-ugly-sweater": "#fde68a", "cel-wrapped": "#fde68a", "cel-giant": "#93c5fd", "cel-general-frost": "#7dd3fc", "og-pole-position": "#6183e4", "og-pit-lane": "#fde047", "og-slipstream": "#fb9d5c", "og-hairpin": "#fafcfd", "og-paddock": "#fcdb5b", "og-green-flag": "#64d68e", "og-apex": "#e76767", "og-chequered": "#fca5a5", "og-last-lap": "#f8bb54", "og-podium": "#fde68a", "og-field-grey": "#9ca3af", "og-olive-drab": "#d9dcc8", "og-sand-runner": "#fef3c7", "og-arctic-patrol": "#e76767", "og-sea-wolf": "#56c0f0", "og-night-watch": "#cbd5e1", "og-dogfight": "#fca5a5", "og-tail-gunner": "#daad4f", "og-wingman": "#d47a55", "og-ace": "#fde68a", "og-ruby": "#fc9caa", "og-sapphire": "#90c0fc", "og-emerald": "#71e0b8", "og-amethyst": "#d3a9fd", "og-topaz": "#fecf9e", "og-peridot": "#d2f693", "og-garnet": "#fa9c9c", "og-jade": "#aaf4c5", "og-onyx": "#bdbdc4", "og-opal": "#f5d0fe", "og-copper": "#f6c39b", "og-bronze": "#e9c98b", "og-titanium": "#74d1fa", "og-pewter": "#d4d4d8", "og-tungsten": "#f8bb54", "og-cobalt": "#e6f0fe", "og-ironclad": "#fca5a5", "og-rust-bucket": "#579f9a", "og-brass-knuckle": "#f4dc9b", "og-quench": "#93c5fd", "og-night-drive": "#f79ccc", "og-live-wire": "#80e8a6", "og-afterglow": "#fcb377", "og-blacklight": "#c288f9", "og-strobe": "#fafcfd", "og-laser-tag": "#64e0f3", "og-synthwave": "#f5c4fd", "og-overclock": "#f47c7c", "og-high-voltage": "#fcdb5b", "og-broadcast": "#74d1fa", "og-squall": "#b4bfcd", "og-heatwave": "#feeead", "og-fog-bank": "#f1f5f9", "og-dust-devil": "#f8e8ca", "og-hailstone": "#ebeff5", "og-monsoon": "#95effb", "og-thunderhead": "#a5b4fc", "og-whiteout": "#f8fafc", "og-cyclone": "#5eead4", "og-stormfront": "#fee97e", "og-red-giant": "#e76767", "og-white-dwarf": "#ebeff5", "og-pulsar": "#51cce1", "og-comet-tail": "#c0f7fd", "og-oort-cloud": "#e7e5e4", "og-dark-matter": "#c4b5fd", "og-quasar": "#e47ef4", "og-event-horizon": "#f08a55", "og-stardust": "#c1aefc", "og-supernova": "#fcb377", "og-mainframe": "#74d1fa", "og-firewall": "#fb9d5c", "og-backdoor": "#80e8a6", "og-kernel": "#bfee72", "og-packet-loss": "#d3a9fd", "og-checksum": "#6ce1d2", "og-rootkit": "#f47c7c", "og-stack-trace": "#fcd266", "og-sandbox": "#fde082", "og-zero-day": "#64e0f3", "og-viper": "#fcdb5b", "og-hornet": "#fde047", "og-kingfisher": "#fb9d5c", "og-orca": "#f5f8fb", "og-magpie": "#76a8f9", "og-moth": "#f5e6c8", "og-cobra": "#f8bb54", "og-barracuda": "#fcdb5b", "og-manta": "#ebeff5", "og-firefly": "#d9f99d", "og-bubblegum": "#f79ccc", "og-sherbet": "#fbc2e1", "og-mint-chip": "#9aeecd", "og-soda-pop": "#fafcfd", "og-lemon-drop": "#fefbd5", "og-liquorice": "#f79ccc", "og-candy-floss": "#cfeefe", "og-taffy": "#fef7d8", "og-gumdrop": "#c288f9", "og-rock-candy": "#f5d0fe", "og-caution": "#fcdb5b", "og-high-vis": "#fb9d5c", "og-safety-orange": "#fafcfd", "og-forklift": "#f0ca52", "og-scaffold": "#fb9d5c", "og-rivet": "#f47c7c", "og-quarantine": "#fcdb5b", "og-biohazard": "#bfee72", "og-containment": "#fafcfd", "og-meltdown": "#fb923c", "og-tuxedo": "#fafcfd", "og-champagne": "#c8af89", "og-velvet-rope": "#fda4af", "og-casino": "#d4af37", "og-jazz-age": "#579f9a", "og-penthouse": "#e5e7eb", "og-midnight-suit": "#93c5fd", "og-gilded": "#fde68a", "og-palace": "#e9d5ff", "og-high-roller": "#fff4c2", "og-magma": "#fdba74", "og-glacier": "#e0f2fe", "og-tide": "#74d1fa", "og-gale": "#f1f5f9", "og-quake": "#f8bb54", "og-spark": "#fee97e", "og-ash": "#d4d4d8", "og-sulfur": "#fef08a", "og-frostfire": "#fde68a", "og-obsidian": "#ddd6fe", "og-slate": "#8c939d", "og-granite": "#7c7977", "og-travertine": "#ad9976", "og-basalt": "#a1a1aa", "og-sandstone": "#b87159", "og-soapstone": "#79807c", "og-malachite": "#d4af37", "og-lapis": "#fde68a", "og-quartz": "#fbcfe8", "og-alabaster": "#fff7d6", "og-woodland": "#a3a98a", "og-splinter": "#808c75", "og-urban": "#737a85", "og-dune": "#efe3c8", "og-tundra": "#f1f5f9", "og-swamp": "#8c806a", "og-nightfall": "#94a3b8", "og-reef": "#fb9d5c", "og-autumn": "#a36c59", "og-dazzle": "#38bdf8", "og-per-pale": "#ce6060", "og-per-bend": "#f5f8fb", "og-chevronel": "#f5f8fb", "og-fess": "#e1c773", "og-chief": "#e1c773", "og-bordure": "#d4af37", "og-quarterly": "#fde68a", "og-saltire": "#f5f8fb", "og-pale": "#fca5a5", "og-bend-sinister": "#fde68a", "og-home-kit": "#fafcfd", "og-away-kit": "#6183e4", "og-third-kit": "#bfee72", "og-derby": "#e76767", "og-varsity": "#fcd266", "og-keeper": "#fbcfe8", "og-captain": "#fcdb5b", "og-golden-boot": "#e1c773", "og-hat-trick": "#fafcfd", "og-final-whistle": "#f8fafc", "og-deep-sea": "#90c0fc", "og-coral": "#fff5f6", "og-kelp": "#bfee72", "og-lagoon": "#f2feff", "og-seafoam": "#ccfbf1", "og-tidepool": "#fcd266", "og-riptide": "#e9f6fe", "og-shipwreck": "#99f6e4", "og-lighthouse": "#fef3c7", "og-abyss": "#5eead4", "og-player-one": "#f47c7c", "og-player-two": "#76a8f9", "og-insert-coin": "#fcd266", "og-extra-life": "#64d68e", "og-combo": "#f79ccc", "og-continue": "#fafcfd", "og-high-score": "#fcdb5b", "og-new-record": "#64e0f3", "og-game-over": "#f47c7c", "og-perfect": "#feeead", "og-dawn": "#febfc7", "og-dusk": "#d367e0", "og-blue-hour": "#6183e4", "og-twilight": "#a375f2", "og-long-afternoon": "#feeead", "og-midsummer": "#bfee72", "og-golden-hour": "#fdba74", "og-solstice": "#d25977", "og-equinox": "#56c0f0", "og-zenith": "#fcd266"};
 
 const ShipLook = {
   art: 'none',               // ship-art.js: none | loading | ready | failed
@@ -91542,7 +91542,7 @@ const ShipLook = {
   got(items) {
     const own = new Set(ShipLook.ownedList());
     let n = 0;
-    for (const it of items || []) if (it && SHIP_KINDS.includes(it.kind) && it.id) { own.add(it.kind + ':' + it.id); n++; }
+    for (const it of items || []) if (it && !it.dupe && SHIP_KINDS.includes(it.kind) && it.id) { own.add(it.kind + ':' + it.id); n++; }   // a DUPLICATE was owned already
     if (!n) return;
     Save.profile.shipOwned = [...own]; Save.writeLocal();
     ShipLook.at = 0;
@@ -92360,6 +92360,7 @@ body.nm-up.nm-notplay #vr-ad{display:none}
 #nm .card .fr .sf img{width:100%;height:62%;object-fit:cover;flex:none}
 #nm .card .fr .sf .t{flex:1;display:flex;flex-direction:column;gap:6px;padding:14px 16px}
 #nm .card .fr .sf .t .nw{margin-top:auto;padding-top:8px;border-top:1px solid rgba(148,163,184,.14);font-family:'JetBrains Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.14em;color:#64748b}
+#nm .card .fr .sf .t .nw.dp{color:#fde68a}
 #nm .card .fr .sf .t b{font-family:'Chakra Petch',Barlow,sans-serif;font-size:22px;line-height:1.05;letter-spacing:.04em;color:#f8fafc}
 
 /* THE CALENDAR: the wooden box */
@@ -92648,7 +92649,7 @@ const NM = {
     return `<span class="sf"><img src="ship-looks/${nmEsc(it.id)}.webp?v=${SHIP_SHOT_VER}" alt="${nmEsc(it.n)}">` +
       `<span class="t"><span class="lbl" style="color:${rr[1]}">${SHIP_KIND_N[it.kind]}${c ? ' · ' + nmEsc(fsCharName(c)) : ''}</span>` +
       `<b>${nmEsc(it.n)}</b><span class="lbl" style="color:${rr[1]}">${rr[0]}</span>` +
-      `<span class="nw">NEW · WEAR IT IN CUSTOMIZE</span></span></span>`;
+      (it.dupe ? `<span class="nw dp">DUPLICATE · ${CUR.sym} ${Number(it.credits) || 0} BACK</span>` : `<span class="nw">NEW · WEAR IT IN CUSTOMIZE</span>`) + `</span></span>`;
   },
 
   /* -------------------------------------------------------------- render */
@@ -92925,7 +92926,7 @@ const NM = {
     try { if (Survey.up()) S.push({ tag: 'QUICK SURVEY · Q', col: '#67e8f9', title: 'THE RUN YOU JUST FLEW', line: 'three quick questions', img: nmImg('chal.webp'), go: 'survey' }); } catch (e) {}
     if (fsToggleUp()) S.push({ tag: 'EVENT · E', col: '#bae6fd', title: FS_EVENT.n, line: 'THE FROST LEGION has come down: flip the switch', img: nmImg('bg_event.webp'), go: 'event' });
     const held = Packs.d ? Packs.d.held.length : 0;
-    S.push({ tag: 'PACKS', col: '#fdba74', title: held ? held + ' TO OPEN' : 'YEAR 1 OG PACKS', line: held ? 'in the HANGAR' : 'three looks a pack · ' + CUR.sym + ' 100', img: nmImg('og_pack.webp'), go: 'packs' });
+    S.push({ tag: 'PACKS', col: '#fdba74', title: held ? held + ' TO OPEN' : 'YEAR 1 OG PACKS', line: held ? 'in the HANGAR' : 'two looks a pack · ' + CUR.sym + ' 100', img: nmImg('og_pack.webp'), go: 'packs' });
     try {
       const L = Weekly.list(), n = Weekly.done();
       if (L.length) S.push({ tag: 'WEEKLY QUESTS', col: '#fdba74', title: n >= L.length ? 'ALL ' + L.length + ' DONE THIS WEEK' : n + ' / ' + L.length + ' DONE THIS WEEK',
@@ -93058,11 +93059,16 @@ const NM = {
     return `<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,${col}55,#05070d 70%);` +
       `font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:13px;letter-spacing:.14em;color:${col}">${nmEsc((r.kind || 'LOOK').toUpperCase())}</span>`;
   },
+  // what a DUPLICATE pays back, by rarity, as the server says (src/pack-items.js, DUPE_CREDITS)
+  dupeLine() {
+    const D = (Packs.d && Packs.d.dupes) || { common: 5, rare: 12, epic: 30, legendary: 75 };
+    return ['common', 'rare', 'epic', 'legendary'].map(r => CUR.sym + ' ' + (D[r] || 0)).join(' / ') + ' by rarity';
+  },
   packList() {
     const d = Packs.d;
     return FS_PACK_IDS.map(k => {
       const P = d && d.packs[k];
-      return { k, n: P ? P.n : k, held: P ? P.held : 0, price: P ? P.price : null, buy: P ? P.buy : false, owned: P ? P.owned : 0, total: P ? P.total : 0,
+      return { k, n: P ? P.n : k, size: P ? P.size : 2, held: P ? P.held : 0, price: P ? P.price : null, buy: P ? P.buy : false, owned: P ? P.owned : 0, total: P ? P.total : 0,
                odds: P ? P.odds : [], floor: P ? P.floor : null, art: NM_PACKS[k] || NM_PACKS['og-y1'] };
     });
   },
@@ -93087,7 +93093,7 @@ const NM = {
       `<div style="display:flex;height:10px;border-radius:2px;overflow:hidden">${pk.odds.map(o => `<div style="width:${o.pct}%;background:${o.col}"></div>`).join('')}</div>` +
       `<div style="display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:11px">${pk.odds.map(o => `<span style="color:${o.col}">${o.n.slice(0, 4)} ${o.pct}%</span>`).join('')}</div></div>` +
       `<div style="display:flex;flex-direction:column;gap:6px"><span class="lbl">THE SET · ${pk.owned} OF ${pk.total} OWNED</span>` +
-      `<span style="font-size:13px;line-height:1.45;color:#94a3b8">Three looks a pack, never one you have: banners, pictures and decals for your profile.${pk.floor ? ' Its last look is ' + pk.floor.toUpperCase() + ' or better.' : ''} A full set pays ${CUR.sym} 15 back a slot.</span></div></div>` : '';
+      `<span style="font-size:13px;line-height:1.45;color:#94a3b8">${pk.size === 1 ? 'One look' : pk.size === 3 ? 'Three looks' : 'Two looks'} a pack: skins, decals and trails for your pilots.${pk.floor ? ' Its last look is ' + pk.floor.toUpperCase() + ' or better.' : ''} One you already have is a DUPLICATE, and pays credits back instead: ${NM.dupeLine()}.</span></div></div>` : '';
     return `<div class="stage" data-r="stage"><div aria-hidden="true" style="position:absolute;inset:0;transition:background .5s;background:${glow}"></div>${strip}` +
       `<button class="side l" data-a="packPrev" tabindex="-1" aria-label="Previous pack (A)"${i > 0 ? '' : ' disabled'}>‹</button>` +
       `<button class="side r" data-a="packNext" tabindex="-1" aria-label="Next pack (D)"${i < L.length - 1 ? '' : ' disabled'}>›</button>` +
@@ -93290,7 +93296,7 @@ const NM = {
       `<div style="position:absolute;left:30px;right:30px;bottom:26px;display:flex;flex-direction:column;gap:10px">` +
       `<div style="display:flex;flex-direction:column;gap:5px;padding:12px 14px;border-radius:4px;background:rgba(5,4,3,.72);border:1px solid rgba(251,191,36,.22);font-size:14px;color:#e2e8f0">` +
       `<span class="lbl" style="font-size:10px">HOW THEY ARE EARNED</span><span>a run of a minute or more in an event <span style="color:#fde68a">· ${FS_EVENT.pay.run}</span></span>` +
-      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a pack slot with nothing new left to give <span style="color:#fde68a">· ${(Packs.d && Packs.d.refundEach) || 15} back</span></span>` +
+      `<span>your side wins an event <span style="color:#fde68a">· ${FS_EVENT.pay.win}</span></span><span>a DUPLICATE from a pack <span style="color:#fde68a">· ${NM.dupeLine()}</span></span>` +
       `<span>a look sold on THE AFTERMARKET <span style="color:#fde68a">· its price, less ${(Market.d && Market.d.cut) || 10}%</span></span></div>` +
       `<div style="display:flex;gap:10px"><button class="bigbtn" style="background:#fbbf24;color:#1c1404" data-a="store" data-v="market" tabindex="-1">SELL A LOOK ›</button>` +
       `<button class="bigbtn" style="border:1px solid #fbbf24;color:#fde68a" data-a="goPacks" tabindex="-1">SPEND ON PACKS ›</button></div></div></div>` +
@@ -93568,6 +93574,7 @@ const NM = {
         else if (!was && it && it.r === 'rare') { Audio_.select(); Audio_.tone(660, 0.16, 'triangle', 0.08, 990, 0.25); }
         else Audio_.select();
         const d = T.f.querySelector('.done'); if (d && T.op.flips.every(Boolean)) d.textContent = 'DONE';
+        const rf = T.f.querySelector('.rf'); if (rf && T.op.flips.every(Boolean)) rf.style.visibility = 'visible';
       } return;
       // CAREER
       case 'profile':
@@ -93740,7 +93747,7 @@ const NM = {
     if (Packs.busy) return;
     const h = Packs.d.held.find(x => x.kind === pk.k);
     if (!h) return;
-    NM.op = { k: pk.k, id: h.id, n: pk.n, art: pk.art, rip: 0, stage: 'focus', drag: false, tilt: { x: 0.5, y: 0.5 }, items: null, refund: 0, flips: [false, false, false], asked: false, best: '#ffffff' };
+    NM.op = { k: pk.k, id: h.id, n: pk.n, art: pk.art, rip: 0, stage: 'focus', drag: false, tilt: { x: 0.5, y: 0.5 }, items: null, refund: 0, flips: [], asked: false, best: '#ffffff' };
     Audio_.select();
     NM.sig = '';
     NM.render();
@@ -93752,7 +93759,8 @@ const NM = {
     o.asked = true;
     Packs.act({ op: 'open', id: o.id }, d => {
       if (NM.op !== o) return;
-      o.items = (d.items || []).slice(0, 3);
+      o.items = (d.items || []).slice(0, 4);
+      o.flips = o.items.map(() => false);
       o.refund = d.refund || 0;
       const order = ['common', 'rare', 'epic', 'legendary'];
       const best = o.items.reduce((m, it) => Math.max(m, order.indexOf(it.r)), 0);
@@ -93843,7 +93851,9 @@ const NM = {
           `<span class="em"></span><span style="font-family:'Chakra Petch',Barlow,sans-serif;font-weight:700;font-size:18px;letter-spacing:.3em;color:#e2e8f0">VOIDRUNNER</span><span class="lbl">${nmEsc(o.n)}</span></div>` +
           `<div class="fr" style="box-shadow:0 0 50px ${rc}80;border:2px solid ${rc}">${NM.cardFace(it)}</div></div></button>`;
       }).join('');
-      const refund = o.refund ? `<span class="lbl" style="color:#fde68a">A FULL SET: ${CUR.sym} ${o.refund} BACK</span>` : '';
+      const nd = (o.items || []).filter(it => it.dupe).length;
+      // said once every card is turned, so it does not give a card away
+      const refund = o.refund ? `<span class="lbl rf" style="color:#fde68a;visibility:${o.flips.every(Boolean) ? 'visible' : 'hidden'}">${nd === 1 ? 'A DUPLICATE' : nd + ' DUPLICATES'}: ${CUR.sym} ${o.refund} BACK</span>` : '';
       return `<div class="op cs" data-k="op" data-out="f"><div class="dim"></div><div class="cards"><span class="lbl" style="color:#cbd5e1">${nmEsc(o.n)} · ${isTouch && !Pad.active ? 'TAP' : 'CLICK'} A CARD TO TURN IT</span>` +
         `<div class="crow">${cards}</div>${refund}<button class="done" style="border:1px solid ${o.art.col};color:#f8fafc" data-a="opDone" tabindex="-1">${o.flips.every(Boolean) ? 'DONE' : 'SKIP'}</button></div></div>`;
     }
@@ -95219,7 +95229,7 @@ function fsDrawPacks() {
       ox += ctx.measureText(s).width + 10;
     }
     ctx.font = '600 9px ' + face; ctx.fillStyle = '#475569';
-    ctx.fillText('NOTHING TWICE: A SET RUN DRY PAYS ' + CUR.sym + ' ' + d.refundEach + ' A SLOT', tx, r.y + 88);
+    ctx.fillText('A DUPLICATE PAYS BACK ' + NM.dupeLine().toUpperCase(), tx, r.y + 88);
     ctx.font = "700 13px 'JetBrains Mono', ui-monospace, monospace"; ctx.fillStyle = P.held ? '#f8fafc' : '#475569';
     ctx.fillText('HELD  ' + P.held, tx, r.y + r.h - 20);
     fsButton(r.open, P.held ? (d.signedIn ? 'OPEN' : 'SIGN IN') : 'OPEN', FS_COL, P.held > 0 && !Packs.busy, inRect(mouse.x, mouse.y, r.open));
@@ -95255,8 +95265,9 @@ function fsDrawReveal(R) {
   const done = t > FS_PACK_SHAKE + n * FS_CARD_EVERY + 0.4;
   ctx.textAlign = 'center';
   if (R.refund > 0 && done) {
+    const nd = R.items.filter(it => it.dupe).length;
     ctx.font = '700 11px ' + face; ctx.fillStyle = CUR.col;
-    ctx.fillText('NOTHING NEW LEFT IN ' + (n ? 'A SLOT' : 'THE SET') + ':  ' + CUR.sym + ' ' + R.refund + ' BACK', W / 2, H * 0.5 + 170);
+    ctx.fillText((nd === 1 ? 'A DUPLICATE' : nd + ' DUPLICATES') + ':  ' + CUR.sym + ' ' + R.refund + ' BACK', W / 2, H * 0.5 + 170);
   }
   if (done) {
     ctx.font = '700 11px ' + face; ctx.letterSpacing = '0.16em'; ctx.fillStyle = '#64748b';
@@ -95355,6 +95366,10 @@ function fsArtLookCard(it, r, t, k) {
   fitFont(it.n, r.w - 24, '700', 15, "'Chakra Petch', Barlow, system-ui, sans-serif", 9);
   ctx.fillStyle = '#f8fafc';
   ctx.fillText(it.n, r.x + r.w / 2, r.y + r.h - 22);
+  if (it.dupe) {   // a DUPLICATE: what it paid instead
+    ctx.font = '700 9px ' + face; ctx.letterSpacing = '0.14em'; ctx.fillStyle = '#fde68a';
+    ctx.fillText('DUPLICATE · ' + CUR.sym + ' ' + (Number(it.credits) || 0), r.x + r.w / 2, r.y + r.h - 6);
+  }
   ctx.restore();
 }
 
