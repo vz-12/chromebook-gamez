@@ -43,6 +43,8 @@ const INF = args.includes('--infinite');   // VOIDRUNNER INFINITE
    AMALGAM there with the build the run made, mortal, and report the fight:
    how long it took, what it took off the hull, whether the pilot lived */
 const AMAL = args.includes('--amalgam') ? (+opt('--amalgam', 25) || 25) : 0;
+// --set key=value[,key=value]: change a VOIDRUNNER 2.0 figure (V2 in index.html) for this run, e.g. --set killStops=false
+const SETS = (opt('--set', '') || '').split(',').filter(Boolean).map(kv => kv.split('='));
 const CSV = opt('--csv', null), JSON_OUT = opt('--json', null);
 const IDX = path.join(here, '..', 'index.html');
 
@@ -132,6 +134,7 @@ g.run(`(() => {
     }
     uiArm = 0; ui('shopOut');
   };
+  globalThis.balSet = sets => { for (const [k, v] of sets) V2[k] = v === 'true' ? true : v === 'false' ? false : +v; };
   globalThis.balRun = (pilot, seed, skill, mins, god, route, open, inf, amal) => {
     BAL.amal = amal ? { at: amal, t0: 0, on: false, hurt: 0, hits: 0 } : null;
     if (amal) god = true;                // to his wave; mortal from the moment he stands up
@@ -191,6 +194,7 @@ g.run(`(() => {
   };
 })()`, 'balance-kit');
 
+if (SETS.length) { g.run(`balSet(${JSON.stringify(SETS)})`); console.log('V2: ' + SETS.map(kv => kv.join('=')).join(', ')); }
 const runs = [];
 const t0 = Date.now();
 for (const pilot of PILOTS) for (let s = 1; s <= SEEDS; s++) {

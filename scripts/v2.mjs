@@ -186,6 +186,84 @@ g.run(`(() => {
 })()`);
 ok(J(g, `enemies.filter(e => !e.dead && e.type === 'phaser').length`) <= 4, 'four decoys at most, however long the fight', J(g, `enemies.filter(e => !e.dead && e.type === 'phaser').length`));
 
+section('BUILDS');
+// THE KILL: a piercing round that kills stops; one that only wounds goes on
+const pierceRun = v2 => {
+  enter({ v2 });
+  return J(g, `(() => {
+    P.pierce = 3; P.dmg = 1000; P.crit = 0;
+    const a = spawnEnemy('grunt', P.x + 200, P.y, { elite: false }), b = spawnEnemy('grunt', P.x + 260, P.y, { elite: false });
+    for (const e of [a, b]) { e.spd = 0; e.maxHp = e.hp = 10; e.dmg = 0; }
+    fireBullet(P.x + 150, P.y, 0);
+    for (let i = 0; i < 40; i++) { if (state !== 'play') state = 'play'; update(1 / 60); }
+    return [!!a.dead, !!b.dead];
+  })()`);
+};
+ok(pierceRun(true).join() === 'true,false', '2.0: a round that kills stops there (one bullet, one body)', pierceRun(true));
+ok(pierceRun(false).join() === 'true,true', 'the normal game: it pierces on through', pierceRun(false));
+enter();
+g.run(`P.count = 1; P.parallel = 0; P.back = 0;`);
+const r0 = J(g, `v2RangeMul()`);
+g.run(`P.count = 2;`); const r1 = J(g, `v2RangeMul()`);
+g.run(`P.count = 5; P.parallel = 2;`); const r6 = J(g, `v2RangeMul()`);
+ok(r0 === 1 && r1 > 0.85 && r6 < 0.5, 'THE BARRELS: one extra barrel costs a little range, six cost more than half', [r0, r1, r6]);
+g.run(`P.v2c = { v2_choke: 3 };`);
+ok(J(g, `v2RangeMul()`) > r6 + 0.15, 'and CHOKE buys some back', J(g, `v2RangeMul()`));
+ok(J(g, `(() => { P.v2c = {}; fireBullet(P.x, P.y, 0); const b = bullets[bullets.length - 1]; return b.life < P.blife * 0.8; })()`), 'a round flies that much less far');
+enter({ v2: false });
+g.run(`P.count = 5; P.parallel = 2;`);
+ok(J(g, `v2RangeMul()`) === 1, 'the normal game: no range cost');
+// THE SLOTS
+enter();
+g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 12)) applyUpgrade(u);`);
+ok(J(g, `slotsUsed(P)`) === 12, 'twelve different cards fill the slots', J(g, `slotsUsed(P)`));
+ok(J(g, `offerPool().pool.every(u => cardHave(u) > 0)`), 'full: a level only deals cards already held', J(g, `offerPool().pool.map(u => u.id)`));
+g.run(`for (const id in P.up) { const u = upOf(id); while (P.up[id] < u.max) applyUpgrade(u); }`);
+ok(J(g, `offerUpgrades().every(u => u.spare)`) && J(g, `offerUpgrades().length`) === 3, 'all of them maxed: SPARES', J(g, `offerUpgrades().map(u => u.id)`));
+g.run(`globalThis.__d0 = P.dmg; applyUpgrade(V2_SPARES.find(u => u.id === 'sp_tune'));`);
+ok(Math.abs(J(g, `P.dmg / __d0`) - 1.04) < 1e-9 && J(g, `slotsUsed(P)`) === 12, 'a spare does what it says, and takes no slot');
+enter({ v2: false });
+g.run(`for (const u of UPGRADES.filter(u => weaponOK(u) && !u.pilot).slice(0, 14)) applyUpgrade(u);`);
+ok(J(g, `offerPool().pool.some(u => !(P.up[u.id] > 0))`), 'the normal game: no slots');
+// DOCTRINES
+enter();
+g.run(`P.level = 8;`);
+const due = J(g, `(doctrineDue() || {}).id`);
+ok(due && due.startsWith('dc_'), 'level 8: a doctrine is due', due);
+g.run(`P.level = 9;`);
+ok(!J(g, `!!doctrineDue()`), 'and not every level');
+g.run(`P.level = 8; applyUpgrade(DOC_BY.dc_marksman);`);
+ok(J(g, `P.doctrine`) === 'dc_marksman' && !J(g, `offerPool().pool.some(u => ['multi', 'para', 'back'].includes(u.id))`), 'MARKSMAN: Split Barrel, Twin Link and Backdraft struck from every offer');
+ok(J(g, `stanceMul()`) > 1.6 && J(g, `v2RangeMul()`) === 1.5, 'and the gun hits harder and further', [J(g, `stanceMul()`), J(g, `v2RangeMul()`)]);
+g.run(`P.level = 12;`);
+ok(!J(g, `!!doctrineDue()`), 'one doctrine a run');
+enter();
+g.run(`applyUpgrade(UPGRADES.find(u => u.id === 'multi')); P.level = 8;`);
+ok(!J(g, `DOC_BY.dc_marksman.ok(P)`), 'a doctrine is only offered while nothing it strikes is held');
+g.run(`P.twoMinds = 1; P.level = 10; offers = [UPGRADES.find(u => u.id === 'rate'), DOC_BY.dc_ironclad]; state = 'levelup'; chooseOffer(0);`);
+ok(!J(g, `!!P.doctrine`), 'TWO MINDS never hands over a doctrine you did not choose');
+// FOCUS LENS
+enter();
+g.run(`globalThis.__m0 = stanceMul(); applyUpgrade(V2_CARDS.find(u => u.id === 'v2_focus'));`);
+ok(J(g, `stanceMul() / __m0`) > 1.5, 'FOCUS LENS: few cards, more damage (11 empty slots: +55%)', J(g, `stanceMul() / __m0`));
+ok(!J(g, `Codex.u.has ? Codex.u.has('v2_focus') : false`), 'and 2.0\'s own cards stay out of the codex');
+
+section('ELITE BOSSES');
+enter();
+g.run(`stageIdx = normalIdx = 2; stage = STAGES[2]; wave = 15; ELITE_CHANCE[3] = 1;`);
+g.run(`globalThis.__eb = spawnEnemy('boss', P.x + 400, P.y, { boss: stage.boss }); globalThis.__hp0 = __eb.maxHp; eliteRoll(__eb);`);
+ok(!!J(g, `__eb.eliteBoss`) && Math.abs(J(g, `__eb.maxHp / __hp0`) - 1.45) < 1e-9, 'from the third sector a boss may come ELITE, with 45% more health', J(g, `__eb.eliteBoss`));
+g.run(`__eb.eliteBoss = 'warded'; eliteWards(__eb); eliteTick(__eb, 0.016); __eb.hp = __eb.maxHp; __eb.armor = 0; __eb.absorb = 0; __eb.dr = 0; damageEnemy(__eb, 1000, false, P.x, P.y, { silent: true });`);
+ok(Math.abs(J(g, `__eb.maxHp - __eb.hp`) - 300) < 1, 'WARDED: while its wards stand it takes 30%', J(g, `__eb.maxHp - __eb.hp`));
+g.run(`for (const w of enemies) if (w.ward === __eb.id) { w.xp = 0; killEnemy(w); } eliteTick(__eb, 0.016); __eb.hp = __eb.maxHp; damageEnemy(__eb, 1000, false, P.x, P.y, { silent: true });`);
+ok(Math.abs(J(g, `__eb.maxHp - __eb.hp`) - 1000) < 1, 'the wards broken: all of it', J(g, `__eb.maxHp - __eb.hp`));
+g.run(`globalThis.__c0 = credits; globalThis.__x0 = P.xp; onBossDefeat(__eb);`);
+ok(J(g, `P.xp - __x0`) > 0, 'down: a level', J(g, `P.xp - __x0`));
+g.run(`ELITE_CHANCE[3] = 0.4;`);
+enter({ v2: false });
+g.run(`stageIdx = normalIdx = 4; stage = STAGES[4]; wave = 25; globalThis.__eb = spawnEnemy('boss', P.x + 400, P.y, { boss: stage.boss }); eliteRoll(__eb);`);
+ok(!J(g, `!!__eb.eliteBoss`), 'the normal game: no elites');
+
 section('THE BETA');
 g.run(`state = 'menu'; delete Save.profile.v2beta; fsSee('film'); Save.profile.logSeen = LOG_VER; Packs.on = false; Quests.on = false; Save.profile.runs = 0;`);
 ok(!J(g, `v2CardDue()`), 'a new pilot flies the game first: not asked before a first run');

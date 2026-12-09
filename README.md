@@ -1245,6 +1245,16 @@ chooses it:
   losing to him re-arms his question. Card FUSIONS (two related cards maxed).
   Capped shop boosts, THE HOARD and THE CLIMB; calmer turrets, THE VAULT and
   THE ARCHIVIST; healers never mend each other.
+- **Builds** (BUILDS in `index.html`). A round that kills stops there; every
+  extra barrel (Split Barrel, Twin Link, Backdraft) costs range, steeply when
+  stacked; a run holds twelve different cards (`V2_SLOTS`), then deals only
+  what it holds, then SPARES; one DOCTRINE a run from level 8 (MARKSMAN,
+  BUCKSHOT, PENETRATOR, HIVE MIND, IRONCLAD, CONDUIT), each striking the cards
+  that fight it; and FOCUS LENS, MASTERY and CHOKE. None of these cards is in
+  `UPGRADES`, so the codex is unchanged.
+- **Elite bosses** (ELITE BOSSES). From the second sector a sector boss may come
+  elite (`ELITE_CHANCE`, climbing with depth): 45% more health and an affix
+  (ENRAGED, WARDED, UNDYING, HAILSTORM, HERALD). Double credits and a level.
 
 To make 2.0 everyone's game, `v2In()` returns true for every save (and the
 card and the chip go).
