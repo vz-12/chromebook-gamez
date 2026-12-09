@@ -11,14 +11,17 @@
                    together or not at all
      opening       signed in only; drawn on the server, once; what it gave is
                    the account's look (and CUSTOMIZE lists it owned)
-     the draw      nothing twice; the CELEBRATION pack's last slot rare or
-                   better; a set run dry pays the refund instead
+     the draw      two looks a pack, never one twice in a pack; the
+                   CELEBRATION pack's last slot rare or better; a look
+                   already owned (or up for sale) comes out a DUPLICATE and
+                   pays its rarity's credits instead of a second grant
    ========================================================================= */
 import { spawnSync } from 'node:child_process';
 import { makeD1 } from './lib/d1-sqlite.mjs';
 import { pay, GIFTS } from '../src/wallet.js';
 import { CALENDAR, CAL_ID, setPackRandom, drawPack, givePack } from '../src/packs.js';
-import { PACKS, PACK_ITEMS, RARITIES, DUPE_REFUND } from '../src/pack-items.js';
+import { PACKS, PACK_ITEMS, RARITIES, DUPE_CREDITS } from '../src/pack-items.js';
+import { BOUNDS } from '../src/market.js';
 
 const worker = (await import('../src/index.js')).default;
 const DB = makeD1();
@@ -75,6 +78,9 @@ section('the packs and their odds');
 {
   ok(PACKS['og-y1'].buy && PACKS['og-y1'].price > 0, 'the OG pack is sold');
   ok(!PACKS['celebration-y1'].buy, 'the CELEBRATION pack is never sold');
+  ok(Object.values(PACKS).every(P => P.size === 2), 'two looks a pack', Object.values(PACKS).map(P => P.size));
+  ok(RARITIES.every(r => DUPE_CREDITS[r.id] > 0 && DUPE_CREDITS[r.id] * 2 <= BOUNDS[r.id][0]),
+     'a duplicate pays something, and never more than half the least it could sell for', DUPE_CREDITS);
   const v = (await look(device())).d;
   for (const k of Object.keys(PACKS)) {
     const sum = v.packs[k].odds.reduce((a, o) => a + o.pct, 0);
@@ -82,6 +88,7 @@ section('the packs and their odds');
     ok(v.packs[k].total === PACK_ITEMS.filter(it => it.set === k).length, k + ': its collection is counted');
   }
   ok(v.signedIn === false && v.held.length === 0, 'signed out, a new pid: nothing held');
+  ok(JSON.stringify(v.dupes) === JSON.stringify(DUPE_CREDITS), 'what a duplicate pays is shown', v.dupes);
   const ids = PACK_ITEMS.map(it => it.kind + ':' + it.id);
   ok(new Set(ids).size === ids.length, 'every look in the packs is one of a kind');
 }
@@ -153,7 +160,7 @@ section('a fresh profile for every door (cleared cookies, 7 Dec 2026)');
   const r = await post(main, { op: 'open', id: copy });
   ok(r.status === 409 && !r.d.items, 'a copy, asked for by id: 409, nothing drawn', r.status);
   const o = await post(main, { op: 'open', id: kept });
-  ok(o.status === 200 && o.d.items.length === 3, 'the one kept opens');
+  ok(o.status === 200 && o.d.items.length === PACKS['celebration-y1'].size, 'the one kept opens');
   ok((await post(main, { op: 'open', id: copy })).status === 409, 'and the copies still do not');
   ok((await look(main)).d.held.length === 1, 'one pack left: the quest\'s');
   [CAL.from, CAL.to, CAL.celebration] = was;
@@ -210,11 +217,11 @@ section('opening');
   ok(v.signedIn && v.held.length === 1, 'signed in: the pack held before is the account\'s', v.held);
   let n = 0; setPackRandom(() => ((n++ * 0.37) % 1));
   const r = await post(a, { op: 'open', id: v.held[0].id });
-  ok(r.status === 200 && r.d.opened === 'og-y1' && r.d.items.length === PACKS['og-y1'].size, 'opened: three looks', r.d);
+  ok(r.status === 200 && r.d.opened === 'og-y1' && r.d.items.length === PACKS['og-y1'].size, 'opened: two looks', r.d);
   const keys = r.d.items.map(it => it.kind + ':' + it.id);
   ok(new Set(keys).size === keys.length, 'none of them twice');
   const g2 = DB.sql.prepare("SELECT item FROM look_grants WHERE item IN (" + keys.map(() => '?').join(',') + ")").all(...keys);
-  ok(g2.length === 3, 'each is the account\'s look now', g2);
+  ok(g2.length === PACKS['og-y1'].size && r.d.items.every(it => !it.dupe) && !r.d.refund, 'each is the account\'s look now, none a duplicate', g2);
   const again = await post(a, { op: 'open', id: v.held[0].id });
   ok(again.d.already && JSON.stringify(again.d.items) === JSON.stringify(r.d.items), 'opened twice: what it gave the first time', again.d);
   const cat = (await a.call('GET', '/api/account/look')).d;
@@ -222,38 +229,68 @@ section('opening');
   ok(r.d.items.every(it => all.find(x => x.id === it.id && x.owned && x.r === it.r)), 'CUSTOMIZE lists them owned, with their rarity');
   ok(r.d.items.every(it => it.hull && cat.items[it.kind].find(x => x.id === it.id && x.hull === it.hull)), 'each is a ship look, with its pilot', r.d.items);
   ok(all.some(x => x.set === 'og-y1' && !x.owned && /FROM A YEAR 1 OG PACK/.test(x.lock)), 'the rest wait, locked: FROM A YEAR 1 OG PACK');
-  ok(r.d.packs['og-y1'].owned === 3, 'the collection counts them', r.d.packs['og-y1']);
+  ok(r.d.packs['og-y1'].owned === PACKS['og-y1'].size, 'the collection counts them', r.d.packs['og-y1']);
 }
 
 /* ---------------------------------------------------------------------- */
 section('the draw');
 {
-  // nothing twice, until the set runs dry; then the refund
   const set = PACK_ITEMS.filter(it => it.set === 'og-y1');
-  const held = new Set();
+  const key = it => it.kind + ':' + it.id;
+  // never one look twice in a pack, and nothing owned yet: nothing a duplicate
   let n = 0; setPackRandom(() => ((n++ * 0.6180339) % 1));
-  for (let p = 0; p < Math.ceil(set.length / 3); p++) {
-    const d = drawPack('og-y1', held);
-    for (const it of d.items) { ok(!held.has(it.kind + ':' + it.id), 'drawn once: ' + it.id); held.add(it.kind + ':' + it.id); }
+  for (let p = 0; p < 200; p++) {
+    const d = drawPack('og-y1', new Set());
+    const ks = d.items.map(key);
+    if (d.items.length !== 2 || new Set(ks).size !== 2 || d.items.some(it => it.dupe) || d.refund) { ok(false, 'a fresh draw: two looks, apart, nothing a duplicate', d); break; }
   }
-  ok(held.size === set.length, 'the whole set, in ' + Math.ceil(set.length / 3) + ' packs', held.size);
-  const dry = drawPack('og-y1', held);
-  ok(dry.items.length === 0 && dry.refund === 3 * DUPE_REFUND, 'a pack from a dry set: the refund instead', dry);
+  // everything owned: every look a duplicate, each paying its rarity's credits
+  const all = new Set(set.map(key));
+  const full = drawPack('og-y1', all);
+  ok(full.items.length === 2 && full.items.every(it => it.dupe && it.credits === DUPE_CREDITS[it.r]), 'a full set: both looks DUPLICATES, with their credits', full);
+  ok(full.refund === full.items.reduce((a, it) => a + it.credits, 0), 'and the pack pays what they add up to', full);
+  // one owned: it is a duplicate, the other is not
+  setPackRandom(() => 0);
+  const first = drawPack('og-y1', new Set());
+  const mixed = drawPack('og-y1', new Set([key(first.items[0])]));
+  ok(mixed.items[0].dupe && !mixed.items[1].dupe && mixed.refund === DUPE_CREDITS[mixed.items[0].r], 'only the look already owned is a duplicate', mixed);
+  // rarities still by their odds, owned or not (a large sample: within a point or two of the weights)
+  setPackRandom(Math.random);
+  const tally = {}, N = 20000;
+  for (let p = 0; p < N / 2; p++) for (const it of drawPack('og-y1', all).items) tally[it.r] = (tally[it.r] || 0) + 1;
+  const tot = RARITIES.reduce((a, r) => a + r.w, 0);
+  ok(RARITIES.every(r => Math.abs((tally[r.id] || 0) / N * 100 - r.w / tot * 100) < 1.5), 'the odds hold with dupes on', tally);
   // the CELEBRATION pack's last slot, rare or better, even on the commonest roll
   setPackRandom(() => 0);
   const c = drawPack('celebration-y1', new Set());
   const ri = id => RARITIES.findIndex(r => r.id === id);
-  ok(ri(c.items[2].r) >= ri('rare'), 'the last slot: rare or better', c.items);
+  ok(c.items.length === 2 && ri(c.items[1].r) >= ri('rare'), 'the last slot: rare or better', c.items);
   ok(ri(c.items[0].r) === 0, 'the others roll freely (here: common)', c.items);
-  // a whole account's worth through the route: the refund lands in the wallet
+  // through the route: an account with everything gets duplicates, its credits, and no second grant
   const d = await signUp('collector');
-  const many = Math.ceil((set.length + 1) / PACKS['og-y1'].size);   // enough packs to run the set dry, and a slot over
-  for (let i = 0; i < many; i++) await givePack(DB, d.pid, 'og-y1', 'test:many-' + i);
-  setPackRandom(Math.random);
-  let refund = 0, items = 0;
-  for (const h of (await look(d)).d.held) { const r = (await post(d, { op: 'open', id: h.id })).d; refund += r.refund || 0; items += r.items.length; }
-  ok(items === set.length && refund === (many * PACKS['og-y1'].size - set.length) * DUPE_REFUND, many + ' packs: the set, and the rest refunded', { items, refund });
-  ok((await d.call('GET', '/api/wallet?pid=' + d.pid)).d.balance === refund, 'and the refund is in the wallet');
+  const acct = one('SELECT account FROM account_pids WHERE pid = ?', d.pid).account;
+  const ins = DB.sql.prepare("INSERT INTO look_grants (account, item, why, at) VALUES (?, ?, 'FROM A YEAR 1 OG PACK', 1)");
+  for (const it of set) ins.run(acct, key(it));
+  const before = one('SELECT COUNT(*) AS n FROM look_grants WHERE account = ?', acct).n;
+  for (let i = 0; i < 3; i++) await givePack(DB, d.pid, 'og-y1', 'test:many-' + i);
+  let refund = 0, items = 0, dupes = 0;
+  for (const h of (await look(d)).d.held) { const r = (await post(d, { op: 'open', id: h.id })).d; refund += r.refund || 0; items += r.items.length; dupes += r.items.filter(it => it.dupe).length; }
+  ok(items === 6 && dupes === 6 && refund > 0, 'three packs, a full set: six looks, six duplicates', { items, dupes, refund });
+  ok(one('SELECT COUNT(*) AS n FROM look_grants WHERE account = ?', acct).n === before, 'no look granted twice');
+  ok((await d.call('GET', '/api/wallet?pid=' + d.pid)).d.balance === refund, 'and their credits are in the wallet', refund);
+  // a look up for sale counts as owned: it comes out a duplicate, not a second copy
+  const e = await signUp('lister');
+  const eAcct = one('SELECT account FROM account_pids WHERE pid = ?', e.pid).account;
+  setPackRandom(() => 0);
+  const target = drawPack('og-y1', new Set()).items[0];
+  ins.run(eAcct, key(target));
+  const ls = await e.call('POST', '/api/market', { op: 'list', pid: e.pid, item: key(target), price: BOUNDS[target.r][0] });
+  ok(ls.status === 200 && !one('SELECT 1 AS x FROM look_grants WHERE account = ? AND item = ?', eAcct, key(target)), 'listed: the look is the market\'s', ls.d);
+  await givePack(DB, e.pid, 'og-y1', 'test:listed');
+  setPackRandom(() => 0);
+  const lo = (await post(e, { op: 'open', id: (await look(e)).d.held[0].id })).d;
+  ok(lo.items[0].id === target.id && lo.items[0].dupe && !one('SELECT 1 AS x FROM look_grants WHERE account = ? AND item = ?', eAcct, key(target)),
+     'drawn again while it is up for sale: a duplicate, no second copy', lo.items);
 }
 
 /* ---------------------------------------------------------------------- */

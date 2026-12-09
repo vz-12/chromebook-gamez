@@ -20,6 +20,11 @@
    device, gives what it gave the first time and nothing more. The odds come
    from src/pack-items.js and are shown on every pack.
 
+   DUPLICATES (9 Dec 2026). A slot can give a look the account already has
+   (granted, or up for sale on the aftermarket): it is marked dupe, and pays
+   its rarity's DUPE_CREDITS to the profile that held the pack, once, with
+   the opening (its reason 'pack:<id>:refund').
+
    BOUGHT WITH CREDITS, NEVER WITH MONEY. A pack is bought with VOID CREDITS,
    any of them, however they came (the user, 5 Dec 2026: credits are one
    currency, and the aftermarket (src/market.js) is a free way to earn them by selling
@@ -47,7 +52,8 @@
    ========================================================================= */
 import { originOk, ensureAuth } from './auth.js';
 import { ensureWallet, pay, isPid, pidsOf, balanceSql } from './wallet.js';
-import { PACKS, PACK_ITEMS, RARITIES, DUPE_REFUND } from './pack-items.js';
+import { PACKS, PACK_ITEMS, RARITIES, DUPE_CREDITS } from './pack-items.js';
+import { ensureMarket } from './market.js';
 
 export const CALENDAR = {
   'first-snow-2026': {
@@ -129,22 +135,32 @@ export async function givePack(db, pid, kind, reason, pids = [pid]) {
   return !!(r && r.meta && r.meta.changes);
 }
 
-/* The looks of a set the account already holds (granted, by a pack or a hand). */
-async function heldLooks(db, account, set) {
+/* The looks of a set the account already holds (granted, by a pack or a hand),
+   and with `listed`, the ones it has up for sale too: a draw counts those as
+   held, so one comes out a duplicate rather than a second copy. */
+async function heldLooks(db, account, set, listed) {
   const keys = PACK_ITEMS.filter(it => it.set === set).map(it => it.kind + ':' + it.id);
   if (!account || !keys.length) return new Set();
   const res = await db.prepare(`SELECT item FROM look_grants WHERE account = ?1 AND item IN (${marks(keys.length, 2)})`)
     .bind(account, ...keys).all();
-  return new Set(((res && res.results) || []).map(r => r.item));
+  const out = new Set(((res && res.results) || []).map(r => r.item));
+  if (listed) {
+    await ensureMarket(db);
+    const up = await db.prepare(`SELECT item FROM market WHERE seller = ?1 AND status = 'open'`).bind(account).all();
+    for (const r of (up && up.results) || []) out.add(r.item);
+  }
+  return out;
 }
 
 /* The draw: `size` slots, each a rarity by weight (the last no lower than the
-   pack's floor), then a look of it not yet held nor already drawn; a rarity
-   with nothing left gives the nearest that has something (lower first). */
+   pack's floor), then any look of it in the set but one this pack has already
+   given; a rarity with none gives the nearest that has some (lower first). A
+   look in `held` comes out a DUPLICATE: dupe, and its DUPE_CREDITS, which
+   `refund` adds up. */
 export function drawPack(kind, held) {
-  const P = PACKS[kind], pool = PACK_ITEMS.filter(it => it.set === kind);
-  const got = [], taken = new Set(held);
-  let refunds = 0;
+  const P = PACKS[kind], pool = PACK_ITEMS.filter(it => it.set === kind), own = new Set(held);
+  const got = [], inPack = new Set();
+  let refund = 0;
   for (let slot = 0; slot < P.size; slot++) {
     const floor = slot === P.size - 1 && P.floor ? RARITIES.findIndex(r => r.id === P.floor) : 0;
     const tiers = RARITIES.slice(floor);
@@ -155,18 +171,17 @@ export function drawPack(kind, held) {
     for (let d = 1; d < RARITIES.length; d++) { if (ri - d >= floor) order.push(ri - d); if (ri + d < RARITIES.length) order.push(ri + d); }
     let pick = null;
     for (const t of order) {
-      const left = pool.filter(it => it.r === RARITIES[t].id && !taken.has(it.kind + ':' + it.id));
+      const left = pool.filter(it => it.r === RARITIES[t].id && !inPack.has(it.kind + ':' + it.id));
       if (left.length) { pick = left[Math.floor(rand() * left.length)]; break; }
     }
-    if (!pick) {   // under the floor, as a last resort, before nothing at all
-      const left = pool.filter(it => !taken.has(it.kind + ':' + it.id));
-      if (left.length) pick = left[Math.floor(rand() * left.length)];
-    }
-    if (!pick) { refunds++; continue; }
-    taken.add(pick.kind + ':' + pick.id);
-    got.push({ kind: pick.kind, id: pick.id, n: pick.n, r: pick.r, hull: pick.hull });
+    if (!pick) break;   // a set smaller than a pack: it has given everything once
+    const key = pick.kind + ':' + pick.id;
+    inPack.add(key);
+    const out = { kind: pick.kind, id: pick.id, n: pick.n, r: pick.r, hull: pick.hull };
+    if (own.has(key)) { out.dupe = true; out.credits = DUPE_CREDITS[pick.r] || 0; refund += out.credits; }
+    got.push(out);
   }
-  return { items: got, refund: refunds * DUPE_REFUND };
+  return { items: got, refund };
 }
 
 async function view(db, today, w) {
@@ -195,7 +210,7 @@ async function view(db, today, w) {
   }
   const cal = CALENDAR[CAL_ID];
   const doors = doorsOf(cal, today).map(d => Object.assign(d, { claimed: claimed.has('cal:' + CAL_ID + ':' + d.day) }));
-  return { signedIn: !!w.account, packs: out, held, recent, balance, refundEach: DUPE_REFUND,
+  return { signedIn: !!w.account, packs: out, held, recent, balance, dupes: DUPE_CREDITS,
            calendar: { event: CAL_ID, n: cal.n, from: cal.from, to: cal.to, today, doors } };
 }
 
@@ -245,7 +260,7 @@ async function open(env, w, b, today) {
   const same = ((await db.prepare(`SELECT id, reason, at, opened FROM packs WHERE reason = ?1 AND pid IN (${marks(w.pids.length, 2)})`)
     .bind(row.reason, ...w.pids).all()).results) || [];
   if (!canonical(same).has(row.id)) return reply(Object.assign({ error: 'that pack is already yours once' }, await view(db, today, w)), 409);
-  const held = await heldLooks(db, w.account.id, row.kind);
+  const held = await heldLooks(db, w.account.id, row.kind, true);
   const drawn = drawPack(row.kind, held);
   const now = Date.now();
   const won = await db.prepare('UPDATE packs SET opened = ?2, account = ?3, contents = ?4 WHERE id = ?1 AND opened IS NULL')
@@ -254,12 +269,12 @@ async function open(env, w, b, today) {
     const again = await db.prepare('SELECT kind, contents FROM packs WHERE id = ?1').bind(id).first();
     return reply(Object.assign({ opened: again.kind, already: true }, JSON.parse(again.contents || '{}'), await view(db, today, w)));
   }
-  const why = 'FROM A ' + PACKS[row.kind].n;
-  if (drawn.items.length)
-    await db.batch(drawn.items.map(it => db.prepare('INSERT OR IGNORE INTO look_grants (account, item, why, at) VALUES (?1, ?2, ?3, ?4)')
+  const why = 'FROM A ' + PACKS[row.kind].n, fresh = drawn.items.filter(it => !it.dupe);
+  if (fresh.length)
+    await db.batch(fresh.map(it => db.prepare('INSERT OR IGNORE INTO look_grants (account, item, why, at) VALUES (?1, ?2, ?3, ?4)')
       .bind(w.account.id, it.kind + ':' + it.id, why, now)));
   if (drawn.refund > 0)
-    await pay(db, row.pid, drawn.refund, 'pack:' + id + ':refund', { note: PACKS[row.kind].n + ': NOTHING NEW LEFT' }).catch(() => false);
+    await pay(db, row.pid, drawn.refund, 'pack:' + id + ':refund', { note: PACKS[row.kind].n + ': DUPLICATES' }).catch(() => false);
   return reply(Object.assign({ opened: row.kind }, drawn, await view(db, today, w)));
 }
 
