@@ -367,7 +367,7 @@ section('the crack');
   // fight, as the bot does, until the lock lifts
   g.run(`P.maxHp = P.hp = 60000; ${BOT}`);
   const seen = { ph: new Set(), stages: new Set(), hollow: false, base: false, panes: 0, sweeps: 0, restores: 0, oldDash: false };
-  for (let s = 0; s < 480 && g.run(`!!opo`); s++) {   // his fight grows with every WHAT CHANGED day (480 s from 2.3.1, 9 Dec)
+  for (let s = 0; s < 480 && g.run(`!!opo`); s++) {   // his fight grows with every WHAT CHANGED day (480 s from 2.4, 9 Dec)
     steps(g, 60, true);
     const o = g.run(`opo && JSON.stringify({ ph: opo.ph, stage: opo.stage, up: Object.keys(P.up).length, hollow: opo.hollow, panes: opo.panes.length, sweeps: opo.sweeps.length, restores: opo.restores.length, dmg: P.dmg })`);
     if (!o) break;
@@ -536,7 +536,7 @@ section('returning players: the fight, with their own story open');
     g.run(`OPO_HOST.broke({ up: { rate: 2, dmg: 2, multi: 1 } }); P.maxHp = P.hp = 60000; ${BOT}`);
     ok(g.run(`!!opo && !tear && !P.key && !keyItem`), what + ': nothing of it follows you into his fight', g.run(`JSON.stringify({ tear: !!tear, key: P.key })`));
     let strays = 0;
-    for (let s = 0; s < 480 && g.run(`!!opo`); s++) {   // his fight grows with every WHAT CHANGED day (480 s from 2.3.1, 9 Dec)
+    for (let s = 0; s < 480 && g.run(`!!opo`); s++) {   // his fight grows with every WHAT CHANGED day (480 s from 2.4, 9 Dec)
       // hurt now and then, as a fight does: a tear would open for that
       g.run(`if (opo && opo.stage === 'fight' && simTick % 600 < 60) P.hp = Math.min(P.hp, P.maxHp * 0.3);`);
       steps(g, 60);

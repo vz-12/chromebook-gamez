@@ -1263,6 +1263,30 @@ chooses it:
   a counter priced against the purse it was opened with (`v2ShopPrice`): the
   whole of it costs the purse ÷ `V2.shopWealth` (1.5), so what a pilot carries
   buys about a shop and a half; never below the list prices, discounts kept.
+- **Afflictions and covens** (AFFLICTIONS, 10 Dec). Ten enemies, sent only in
+  COVENS of two to four from a 2.0 run's third wave (`covenOn`; never a boss
+  wave, a room apart, the sandbox or an assisted first sector). A coven keeps
+  one beat (`covenBeat`, 4.4 s quickening to 2.6 s): its members light up
+  together for `COV_TELE` (0.9 s, a white thread between them, a ring closing
+  on each) and strike at once. Six put their affliction on you when a hit of
+  theirs lands (`AFF_DUR`: longer each sector deeper): HUSH SILENCE (the weapon
+  stops: 0.8 s, +0.2 s a sector, at most 3 s), FLAYER DEEP CUT (double damage),
+  BOG MIRE (half speed), CLAMP JAM (no dash), BLIGHT WITHER (nothing heals),
+  HEXER HEX (hits 40% softer). Four casters, from the fourth sector, curse you
+  the moment they arrive and for as long as they stand: VEIL SHROUD (you see
+  250 round the hull; the VEIL shows through), BREACH EXPOSED (shields, the
+  shell and armour do nothing), ANCHOR TETHER (chained, and hauled on its
+  beat), SEER MARKED (every enemy round bends toward you). Two at once
+  (`COMBOS`): EXECUTION (SILENCE + DEEP CUT: a mark that sets and falls, a
+  sixth of your health and doubled), PINNED (MIRE + JAM: rooted a second), ROT
+  (WITHER + HEX: 2.5% a second), FLAYED (DEEP CUT + EXPOSED: triple), HUNTED
+  (SHROUD + MARKED: their rounds faster), DRAGGED (TETHER + MIRE: reeled in),
+  BLACKOUT (SILENCE + SHROUD: drones and sentries stop too). Each coven is built
+  to land one combo (`COVENS`). A shield, the shell, a dodge or a parry turns an
+  affliction aside with its hit; a death cheated clears them; a coven killed
+  whole pays. The state is on the pilot (`P.aff`, counted in `P.affN`) and every
+  reader checks the count, so where none is sent nothing changes. No codex
+  entry yet. `--set covens=false` turns them off in the simulator.
 
 To make 2.0 everyone's game, `v2In()` returns true for every save (and the
 card and the chip go).

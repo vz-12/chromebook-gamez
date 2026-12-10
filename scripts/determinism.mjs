@@ -330,6 +330,11 @@ const S = [
     starter: 'RUN.v2 = true; wave = 25; P.maxHp = P.hp = 4000; P.dmg *= 60; startAmalgam()' },
   { name: 'v2-end',     char: 'runner', seed: 136, steps: 10800, shops: true, gates: true,
     starter: "RUN.v2 = true; RUN.altPath = true; P.up.rate = 6; P.up.multi = 4; P.dmg *= 40; normalIdx = stageIdx = STAGES.length - 1; enterStage(STAGES[stageIdx]); wave = 24" },
+  /* and its covens (AFFLICTIONS): the fourth sector, where the casters come, with three covens already
+     on the floor (a SHROUD and a MARK, a TETHER, an EXECUTION's halves) and more on their way */
+  { name: 'v2-covens',  char: 'runner', seed: 137, steps: 10800, shops: true, gates: true,
+    starter: "RUN.v2 = true; P.maxHp = P.hp = 3000; P.dmg *= 25; normalIdx = stageIdx = 3; enterStage(STAGES[3]); wave = 15; " +
+             "for (const k of ['hunt', 'drown', 'quiet']) covenSpawn(COVENS.find(c => c.k === k))" },
   { name: 'root',       char: 'hacker', seed: 109, steps: 7200,  kit: true, starter: 'resetGame(); startRoot()' },
   { name: 'tribunal',   char: 'melee',  seed: 110, steps: 7200,  kit: true, starter: 'resetGame(); startTribunal()' },
   { name: 'rite-ember', char: 'ember',  seed: 111, steps: 7200,  kit: true, starter: "enterRite('ember')" },
@@ -364,7 +369,7 @@ const S = [
   // ONE POINT OH: the portal rooms past THE FRACTURE, his voice in them and the old door walked past,
   // and his fight, from the shatter to today (the route's own test, npm run test:opo, takes the door)
   { name: 'opo-route',  char: 'runner', seed: 119, steps: 21600, shops: true, gates: true, starter: 'RUN.altPath = true; RUN.opoCoax = 4' },
-  // (every CHANGELOG date is another hit in his fight, so it grows with each update: 360 s from 2.1, 19 Nov; 480 s from 2.3.1, 9 Dec)
+  // (every CHANGELOG date is another hit in his fight, so it grows with each update: 360 s from 2.1, 19 Nov; 480 s from 2.4, 9 Dec)
   { name: 'onepointoh', char: 'runner', seed: 120, steps: 28800, starter: 'resetGame(); opoOpen({ up: { rate: 2, dmg: 1, multi: 1, pierce: 1 } })' },
   /* A run that is hunted (FROM ABOVE): from its first sector and every few
      seconds here, aimed at where the hull is, so that many are aimed and

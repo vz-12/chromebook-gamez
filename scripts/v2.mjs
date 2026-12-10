@@ -16,6 +16,9 @@
      FUSIONS       two maxed cards that belong together deal a fusion, once
      HEALERS       mend the pack, never each other
      THE ARCHIVIST four decoys at most
+     AFFLICTIONS   the ten afflicters and their covens: what each puts on
+                   you, how long, the combos, the beat they keep together,
+                   and none of it outside 2.0
      THE BETA      2.0 is opt-in while it is a beta: asked once on the menu,
                    a run is 2.0 only when its save said yes, a co-op guest
                    plays the host's, a daily never is, and a save that said
@@ -41,8 +44,8 @@ const g = loadGame(IDX, { w: 1280, h: 720 });
 g.run(`pageDead = true; Save.profile.name = 'PILOT'; Save.profile.gfxSeen = GFX_VER; Save.profile.logSeen = LOG_VER;
   Save.profile.tutDone = true; Save.profile.firstFlight = 'no'; state = 'menu';
   globalThis.__mv = [0, 0];
-  inputSource = rec => { rec.mx = __mv[0]; rec.my = __mv[1]; rec.trig = false; rec.lmb = false; rec.auto = false;
-    rec.dash = false; rec.touch = false; rec.taim = null; rec.local = false;
+  inputSource = rec => { rec.mx = __mv[0]; rec.my = __mv[1]; rec.trig = !!globalThis.__trig; rec.lmb = rec.trig; rec.auto = false;
+    rec.dash = !!globalThis.__dash; rec.touch = false; rec.taim = null; rec.local = false;
     rec.press = inputQueue.splice(0); rec.held = ''; rec.ax = P.x + 300; rec.ay = P.y; };`);
 
 // a fresh standard run on a save with the given flags (in the 2.0 beta unless v2: false); the room emptied
@@ -361,6 +364,131 @@ ok(J(g, `__bo.dmg`) === J(g, `__do`) && !J(g, `!!__bo.v2pace`), 'THE OTHER keeps
 enter({ v2: false });
 g.run(`globalThis.__b1 = spawnEnemy('boss', P.x + 400, P.y, { boss: 'warden' }); globalThis.__d1 = __b1.dmg; v2BossTune(__b1);`);
 ok(J(g, `__b1.dmg`) === J(g, `__d1`) && !J(g, `!!__b1.v2pace`), 'the normal game: as it was');
+
+section('AFFLICTIONS (10 Dec)');
+ok(J(g, `Object.keys(AFX).length`) === 10 && J(g, `Object.keys(AFX).every(k => ETYPE[k] && AFF[AFX[k].aff])`), 'ten afflicters, each carrying its own affliction');
+ok(J(g, `Object.keys(AFX).filter(k => AFX[k].cast).join()`) === 'veil,breach,anchor,seer', 'four of them casters, the later game\'s');
+ok(J(g, `COVENS.every(c => COMBOS[c.co] && c.m.some(k => AFX[k].aff === COMBOS[c.co].a) && c.m.some(k => AFX[k].aff === COMBOS[c.co].b))`), 'every coven carries both halves of the combo it is named for');
+ok(J(g, `COVENS.filter(c => c.m.some(k => AFX[k].cast)).every(c => c.from >= 4)`), 'the casters\' covens come from the fourth sector');
+// when they come
+enter();
+g.run(`wave = 2; spawnBudget = 40; covenWaveStart(false); globalThis.__c2 = covenDue.length;
+       wave = 3; covenWaveStart(false); globalThis.__c3 = covenDue.length;
+       wave = 24; spawnBudget = 200; covenWaveStart(false); globalThis.__c24 = covenDue.length;
+       wave = 10; covenWaveStart(true); globalThis.__cb = covenDue.length;`);
+ok(J(g, `[__c2, __c3, __c24, __cb]`).join() === '0,1,2,0', 'none in the first two waves, one from the third, two on a late sector\'s last wave, none with a boss', J(g, `[__c2, __c3, __c24, __cb]`));
+g.run(`wave = 3; spawnBudget = 40; covenWaveStart(false); spawnBudget = 20; covenWaveTick();`);
+ok(J(g, `covens.length`) === 1 && J(g, `enemies.filter(e => e.cov === covens[0].id).length`) === 2, 'once its share of the wave is out, a coven of two arrives together');
+enter({ v2: false });
+g.run(`wave = 8; spawnBudget = 60; covenWaveStart(false);`);
+ok(J(g, `covenDue.length`) === 0, 'the normal game sends none');
+g.run(`betweenWaves = 0.01; spawnT = 0; P.iframe = 1e9;`); steps(60 * 30);
+ok(!J(g, `afxAny`) && !J(g, `enemies.some(e => AFX[e.type])`) && J(g, `P.affN`) === 0, 'and in thirty seconds of its waves nothing of this is made');
+// SILENCE
+enter();
+g.run(`wave = 3; globalThis.__h = spawnEnemy('hush', P.x + 300, P.y, { elite: false }); __h.spd = 0; __h.cd = 1e9; P.iframe = 0; hurtPlayer(5, { src: __h, shot: {} });`);
+ok(J(g, `!!P.aff.silence`) && Math.abs(J(g, `P.aff.silence.t`) - 0.8) < 1e-9, 'a HUSH hit that lands: SILENCE, 0.8 s in the first sector', J(g, `P.aff`));
+g.run(`wave = 21;`);
+ok(Math.abs(J(g, `affDur('silence')`) - 1.6) < 1e-9 && J(g, `(wave = 60, affDur('silence'))`) === 3, 'longer the deeper: 1.6 s in the fifth, never past 3', J(g, `affDur('silence')`));
+g.run(`wave = 3; affClear(); P.shield = 1; P.shieldMax = 1; P.iframe = 0; hurtPlayer(5, { src: __h, shot: {} });`);
+ok(J(g, `P.affN`) === 0 && J(g, `P.shield`) === 0, 'a shield that takes the hit takes its affliction with it');
+g.run(`affClear(); bullets.length = 0; P.fireT = 0; __trig = true;`); steps(30);
+const shotsFree = J(g, `bullets.length`);
+g.run(`affGive('silence', 2, 0, false); bullets.length = 0;`); steps(30);
+ok(shotsFree > 0 && J(g, `bullets.length`) === 0, 'SILENCED, the gun does not fire', [shotsFree, J(g, `bullets.length`)]);
+steps(150);
+ok(J(g, `bullets.length`) > 0 && !J(g, `!!P.aff.silence`), 'and fires again once it lifts');
+g.run(`__trig = false;`);
+// DEEP CUT, EXPOSED, FLAYED
+enter();
+g.run(`P.armor = 0; P.iframe = 0; globalThis.__d1 = hurtPlayer(10); P.iframe = 0; affGive('deepcut', 3, 0, false); globalThis.__d2 = hurtPlayer(10);
+       P.iframe = 0; affGive('expose', 1, 0, true); affTick(0); globalThis.__d3 = hurtPlayer(10);`);
+ok(J(g, `__d2 / __d1`) === 2, 'DEEP CUT: a blow lands twice as hard', [J(g, `__d1`), J(g, `__d2`)]);
+ok(J(g, `__d3 / __d1`) === 3 && J(g, `!!P.affCo.flayed`), 'and EXPOSED with it is FLAYED: three times', J(g, `__d3`));
+g.run(`affClear(); affGive('expose', 1, 0, true); P.shield = 1; P.shieldMax = 1; P.armor = 50; P.iframe = 0; globalThis.__d4 = hurtPlayer(10);`);
+ok(J(g, `__d4`) === 10 && J(g, `P.shield`) === 1, 'EXPOSED: the shield does not block, and armour takes nothing off', J(g, `__d4`));
+// HEX
+enter();
+g.run(`wave = 3; globalThis.__t = spawnEnemy('brute', P.x + 300, P.y, { elite: false }); __t.maxHp = __t.hp = 1e6; __t.spd = 0;
+       damageEnemy(__t, 100, false, P.x, P.y, { silent: true, noChain: true }); globalThis.__l1 = 1e6 - __t.hp;
+       affGive('hex', 3, 0, false); damageEnemy(__t, 100, false, P.x, P.y, { silent: true, noChain: true }); globalThis.__l2 = 1e6 - __t.hp - __l1;`);
+ok(Math.abs(J(g, `__l2 / __l1`) - 0.6) < 1e-9, 'HEX: what you hit with lands 40% softer', [J(g, `__l1`), J(g, `__l2`)]);
+// MIRE, JAM, PINNED
+enter();
+g.run(`__mv = [1, 0]; globalThis.__x0 = P.x;`); steps(40);
+const free = J(g, `P.x - __x0`);
+g.run(`P.x = __x0; P.vx = 0; affGive('mire', 3, 0, false);`); steps(40);
+const mired = J(g, `P.x - __x0`);
+ok(mired < free * 0.6 && mired > free * 0.35, 'MIRE: half speed', [free, mired]);
+g.run(`affClear(); affGive('jam', 3, 0, false); P.dashCh = P.dashMax; __dash = true;`); steps(5);
+ok(J(g, `P.dashCh`) === J(g, `P.dashMax`) && J(g, `P.dashT`) <= 0, 'JAM: no dash');
+g.run(`__dash = false; affGive('mire', 3, 0, false); affTick(0); P.x = __x0; P.vx = 0;`); steps(30);
+ok(J(g, `!!P.affCo.pinned`) && Math.abs(J(g, `P.x - __x0`)) < 6, 'MIRE and JAM together: PINNED, rooted where it stands', J(g, `P.x - __x0`));
+g.run(`__mv = [0, 0];`);
+// WITHER, ROT
+enter();
+g.run(`P.hp = 200; affGive('wither', 6, 0, false); P.hp = 300; affTick(1 / 60); globalThis.__w1 = P.hp;
+       P.hp = 150; affTick(1 / 60); P.hp = 190; affTick(1 / 60); globalThis.__w2 = P.hp;`);
+ok(J(g, `__w1`) === 200 && J(g, `__w2`) === 150, 'WITHER: nothing heals, and a blow lowers the ceiling', [J(g, `__w1`), J(g, `__w2`)]);
+g.run(`affClear(); P.hp = P.maxHp = 400; affGive('wither', 6, 0, false); affGive('hex', 6, 0, false); globalThis.__r0 = P.hp;`); steps(121);
+ok(Math.abs(J(g, `__r0 - P.hp`) - 20) < 0.5 && J(g, `!!P.affCo.rot`), 'WITHER and HEX: ROT, two and a half per cent a second', J(g, `__r0 - P.hp`));
+g.run(`P.revive = 1; P.iframe = 0; P.hp = 1; hurtPlayer(9999);`); steps(2);
+ok(J(g, `state`) === 'play' && J(g, `P.affN`) === 0 && J(g, `P.hp`) === J(g, `P.maxHp * 0.5`), 'a death cheated (SECOND WIND) takes it all off, WITHER\'s ceiling too', [J(g, `P.affN`), J(g, `P.hp`)]);
+// EXECUTION
+enter();
+g.run(`P.hp = P.maxHp = 400; P.armor = 0; P.iframe = 0; affGive('silence', 3, 0, false); affGive('deepcut', 3, 0, false); affTick(0);`);
+ok(J(g, `!!P.affCo.execution && !!P.affExec`), 'SILENCE and DEEP CUT: EXECUTION marks you');
+steps(85);
+ok(Math.abs(J(g, `400 - P.hp`) - 128) < 1 && J(g, `P.hitBy`) === 'EXECUTION', 'stand in it and it falls: a sixth of your health, doubled by the cut', [J(g, `400 - P.hp`), J(g, `P.hitBy`)]);
+g.run(`affClear(); P.hp = 400; P.iframe = 0; affGive('silence', 3, 0, false); affGive('deepcut', 3, 0, false); affTick(0);`);
+steps(30); g.run(`__mv = [1, 0];`); steps(55); g.run(`__mv = [0, 0];`);
+ok(J(g, `P.hp`) === 400, 'move once it has set, and it misses', J(g, `P.hp`));
+// BLACKOUT
+enter();
+g.run(`P.drones = 2; globalThis.__da = P.droneAng; affGive('silence', 3, 0, false); affGive('shroud', 3, 0, true); affTick(0);`); steps(10);
+ok(J(g, `!!P.affCo.blackout`) && J(g, `P.droneAng`) === J(g, `__da`), 'SILENCE and SHROUD: BLACKOUT, the drones stop too');
+// the casters
+enter();
+g.run(`wave = 16; globalThis.__v = spawnEnemy('veil', P.x + 300, P.y, { elite: false }); __v.spd = 0; __v.cd = 1e9; P.iframe = 1e9;`); steps(2);
+ok(J(g, `!!P.aff.shroud && P.aff.shroud.held === 1`), 'a caster\'s curse is on you the moment it arrives (SHROUD, from a VEIL)');
+steps(120);
+ok(J(g, `!!P.aff.shroud`), 'and holds while it stands');
+g.run(`killEnemy(__v);`); steps(30);
+ok(!J(g, `!!P.aff.shroud`), 'kill it and the curse lifts');
+g.run(`globalThis.__v2 = spawnEnemy('breach', P.x + 300, P.y, { elite: false }); __v2.spd = 0; __v2.cd = 1e9; __v2.hacked = true;`); steps(5);
+ok(!J(g, `!!P.aff.expose`), 'a caster taken (THE HACKER) curses nobody');
+g.run(`__v2.dead = true;`); steps(2);
+// TETHER
+enter();
+g.run(`wave = 16; globalThis.__a = spawnEnemy('anchor', P.x - 60, P.y, { elite: false }); __a.spd = 0; __a.cd = 1e9; P.iframe = 1e9; __mv = [1, 0];`); steps(180);
+ok(J(g, `Math.hypot(P.x - __a.x, P.y - __a.y)`) < J(g, `TETHER_LEN + 25`) && J(g, `!!P.aff.tether`), 'TETHER: chained, no further than the chain', J(g, `Math.hypot(P.x - __a.x, P.y - __a.y)`));
+g.run(`__mv = [0, 0];`);
+// MARKED
+enter();
+const bend = mark => J(g, `(() => {
+  ${mark ? `const s = spawnEnemy('seer', P.x - 600, P.y - 300, { elite: false }); s.spd = 0; s.cd = 1e9;` : ''}
+  P.iframe = 1e9; ebullets.length = 0;
+  ebullets.push({ x: P.x + 160, y: P.y - 300, vx: 0, vy: 300, r: 6, dmg: 1, life: 5, col: '#fff' });
+  const b = ebullets[0];
+  for (let i = 0; i < 40; i++) update(1 / 60);
+  return b.x - P.x;
+})()`);
+const straight = bend(false), bent = bend(true);
+ok(Math.abs(straight - 160) < 1 && bent < 150, 'MARKED: their rounds bend toward you (a SEER stands)', [straight, bent]);
+// THE BEAT
+enter();
+g.run(`wave = 8; globalThis.__c = covenSpawn(COVENS.find(c => c.k === 'quiet'));
+       let i = 0; for (const e of enemies) if (e.cov === __c.id) { e.x = P.x + 220 + i * 60; e.y = P.y + 40 * i; i++; }
+       P.iframe = 1e9; __c.t = 1.2;`);
+steps(30);
+ok(J(g, `enemies.filter(e => e.cov === __c.id).every(e => e.tele > 0)`), 'a coven lights up together before it strikes');
+g.run(`globalThis.__hit = null; for (let i = 0; i < 90; i++) { update(1 / 60); if (ebullets.some(b => b.aff === 'silence')) { __hit = enemies.filter(e => e.type === 'flayer' && e.cov === __c.id).map(e => e.lungeT > 0); break; } }`);
+ok(J(g, `__hit`) && J(g, `__hit`).length && J(g, `__hit`).every(Boolean), 'and strikes together: the HUSH\'s bolt and the FLAYER\'s lunge on the same beat', J(g, `__hit`));
+g.run(`globalThis.__cr = credits; for (const e of enemies) if (e.cov === __c.id) killEnemy(e);`); steps(3);
+ok(J(g, `covens.length`) === 0 && J(g, `credits - __cr`) > 0, 'a coven put down entirely pays', J(g, `credits - __cr`));
+// names on the report
+ok(J(g, `hitName(spawnEnemy('flayer', P.x + 300, P.y, { elite: false }))`) === 'FLAYER', 'what killed you is named, though it has no codex entry yet');
+ok(!J(g, `Codex.e.has('flayer')`), 'and nothing is written in the codex for it');
 
 section('THE BETA');
 g.run(`state = 'menu'; delete Save.profile.v2beta; fsSee('film'); Save.profile.logSeen = LOG_VER; Packs.on = false; Quests.on = false; Save.profile.runs = 0;`);
