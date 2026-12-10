@@ -19,6 +19,9 @@
                    whatever came before in the run
      THE STANDS    THE FOUNDER, again: a door in the hub once THE TRIBUNAL
                    is won; a fight that records nothing and ends in the hub
+     THE BOSS HALL every boss put down, fought again with a build picked by
+                   hand: who is in it, the picker, the fight in its own sector,
+                   won and lost back to the build, nothing recorded
    ========================================================================= */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -206,6 +209,61 @@ g.run(`for (let i = 0; i < 200; i++) update(${STEP});`);
 ok(J(`inHub`) && J(`state`) === 'play', 'a beat, and back to the hub', J(`state`));
 ok(J(`Save.profile.runs`) === runs0, 'and still nothing recorded');
 g.run(`exitHub();`);
+
+section('THE BOSS HALL (the user, 10 Dec: "fight all the bosses you\'ve defeated with upgrades you can pick by hand")');
+g.run(`state = 'menu'; for (const k of ['trueEnd', 'amalgamDone', 'rootDone', 'tribunalDone', 'keeperDone']) Save.profile[k] = false;
+       Save.profile.bestWave = 0; Save.profile.otherKills = 0; for (const k of Object.keys(Tales.n)) if (k.startsWith('k:')) delete Tales.n[k];`);
+ok(!J(`hallAny()`), 'nothing put down yet: nobody in the hall');
+g.run(`Save.profile.bestWave = 12;`);
+ok(J(`[hallBeaten('warden'), hallBeaten('forgeheart'), hallBeaten('broodmother')]`).join() === 'true,true,false', 'a run past wave 12: THE WARDEN and FORGEHEART are in it, BROODMOTHER is not');
+ok(!J(`hallBeaten('shopkeeper')`), 'but not THE SHOPKEEPER: getting past wave 10 says nothing about him');
+g.run(`Tales.n['k:curator'] = 1; Save.profile.amalgamDone = true; Save.profile.tribunalDone = true;`);
+ok(J(`hallBeaten('curator') && hallBeaten('amalgam') && hallBeaten('founder')`) && !J(`hallBeaten('root')`), 'felled once (FORGOTTEN TALES\' count), or its ending won: in it');
+ok(!J(`HALL.some(h => h.k === 'onepointoh')`), 'never ONE POINT OH: his fight takes the whole game back');
+g.run(`openHall(); uiArm = 0; Hall.sel = HALL.findIndex(h => h.k === 'broodmother'); hallKey('enter');`);
+ok(J(`state`) === 'hall' && /RUN FIRST/.test(J(`Hall.msg`)), 'one not yet beaten will not open');
+g.run(`openHallKit(HALL.findIndex(h => h.k === 'warden')); uiArm = 0; Hall.kits[CHAR().id] = {};`);
+ok(J(`state`) === 'hallkit' && J(`Hall.wave`) === 5, 'one beaten opens its build, at the wave a run meets it');
+const u0 = J(`(() => { const u = hallPool(CHAR().id).find(x => (x.max || 1) >= 3); return { id: u.id, max: u.max }; })()`);
+g.run(`(() => { const u = UPGRADES.find(x => x.id === '${u0.id}'); for (let i = 0; i < ${u0.max}; i++) hallCard(u, 1); })()`);
+ok(J(`hallKit()['${u0.id}'] | 0`) === u0.max, 'a card, clicked up to its cap');
+g.run(`hallCard(UPGRADES.find(x => x.id === '${u0.id}'), 1);`);
+ok(J(`hallKit()['${u0.id}'] | 0`) === 0, 'and once more, round to none');
+g.run(`hallCard(UPGRADES.find(x => x.id === '${u0.id}'), -1);`);
+ok(J(`hallKit()['${u0.id}'] | 0`) === u0.max, 'one less from none: back to the cap');
+ok(J(`hallPool('stitches').every(u => u.pilot === 'stitches')`) && J(`hallPool('ember').every(u => !LANCE_DEAD.includes(u.id))`), 'each pilot is offered only what it could be dealt');
+g.run(`hallWaveBy(3); Hall.kits[CHAR().id] = { '${u0.id}': 2 };`);
+const c0 = J(`Codex.e.size`), runs1 = J(`Save.profile.runs`), best1 = J(`Save.profile.best || 0`);
+g.run(`hallKitKey('enter');`);
+ok(J(`!!RUN.hall && freeRun && bossAlive && stage.boss === 'warden' && wave === 8`), 'FIGHT: THE WARDEN, in THE GRID, at the wave chosen, in a sandbox', [J(`stage.name`), J(`wave`)]);
+ok(J(`P.up['${u0.id}']`) === 2 && J(`Object.keys(P.up).length`) === 1, 'the hull carries what was picked, and nothing else', J(`P.up`));
+g.run(`handleKey('\\\\');`);
+ok(!J(`freeOpen`), 'and not the sandbox\'s console');
+g.run(`for (const e of enemies) if (e.type === 'boss' && !e.dead) { e.floor = undefined; damageEnemy(e, 1e9, false, P.x, P.y); }`);
+ok(J(`RUN.hall && RUN.hall.done`) && !J(`bossAlive`) && J(`libraryPortal`) === null && J(`state`) === 'play', 'put down: no shop, no gate, no library');
+g.run(`for (let i = 0; i < 260; i++) update(1 / 60);`);
+ok(J(`state`) === 'hallkit' && !J(`RUN.hall`) && !J(`freeRun`), 'and back to the build', J(`state`));
+ok(J(`Hall.last && Hall.last.won && Hall.last.k === 'warden'`), 'its card says so');
+ok(J(`Codex.e.size`) === c0 && J(`Save.profile.runs`) === runs1 && J(`(Save.profile.best || 0)`) === best1, 'nothing recorded: the codex, the runs, the best');
+g.run(`hallKitKey('enter'); P.iframe = 0; P.revive = 0; P.hp = 1; hurtPlayer(9999);`);
+ok(J(`state`) === 'dead' && J(`lastStats && lastStats.hall`), 'lost: no run, no death screen of its own');
+g.run(`handleKey('enter');`);
+ok(J(`state`) === 'dead', 'a key on the way out starts nothing');
+g.run(`for (let i = 0; i < 200; i++) update(1 / 60);`);
+ok(J(`state`) === 'hallkit' && J(`Hall.last && !Hall.last.won`), 'a beat, and back to the build');
+g.run(`hallKitKey('enter'); state = 'pause'; quitToMenu();`);
+ok(J(`state`) === 'hallkit' && !J(`RUN.hall`), 'left from the pause screen: back to the build too');
+for (const [k, has] of [['keeper', `bossAlive`], ['shopkeeper', `bossAlive`], ['unwritten', `!!unwritten`], ['amalgam', `!!amalgam`], ['root', `!!root`], ['founder', `!!tribunal`]]) {
+  g.run(`Save.profile.keeperDone = Save.profile.trueEnd = Save.profile.rootDone = true; Tales.n['k:shopkeeper'] = 1;
+         openHallKit(HALL.findIndex(h => h.k === '${k}')); uiArm = 0; hallGo();`);
+  ok(J(`!!RUN.hall`) && J(has), k + ': its own fight, straight away');
+  g.run(`hallBack();`);
+}
+g.run(`Save.profile.amalgamDone = true; openHallKit(HALL.findIndex(h => h.k === 'amalgam')); uiArm = 0; hallGo();
+       for (const p of amalgam.parts) { p.e.hp = 0; p.e.dead = true; }`);
+g.run(`for (let i = 0; i < 6; i++) update(1 / 60);`);
+ok(!J(`!!outro`) && J(`RUN.hall && RUN.hall.done`) && J(`Save.profile.amalgamDone`) === true, 'THE AMALGAM put down in it: no ending, the page stays up');
+g.run(`hallBack(); state = 'menu';`);
 
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

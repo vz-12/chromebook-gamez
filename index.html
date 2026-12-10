@@ -2563,7 +2563,7 @@ function touchBtns() {
   if ((kit && kitHasV()) || rootCmdReady()) out.push({ k: 'v', t: 'V', ...at(269, 206), r: 25, col: kit ? '#f0abfc' : ROOT_COL });
   // ROOT'S RITE is typed: this opens the console, and the phone's keyboard with it (TouchKb)
   if (conAvail() && !con.open) out.push({ k: 'enter', t: 'TYPE', ...at(150, 112), r: 27, col: ROOT_COL });
-  if (freeRun) out.push({ k: '\\', t: 'TOOLS', x: W - 32, y: 204, r: 20, col: '#38bdf8' });   // FREEPLAY's console
+  if (freeRun && !RUN.hall) out.push({ k: '\\', t: 'TOOLS', x: W - 32, y: 204, r: 20, col: '#38bdf8' });   // FREEPLAY's console (not THE BOSS HALL's fights)
   return out;
 }
 // a screen over the run, answered by pointing rather than flying: THE FOUNDER's door, the vigil's stand, FREEPLAY's tools
@@ -9065,6 +9065,7 @@ function updateWaves(dt) {
 }
 
 function onBossDefeat(e) {
+  if (RUN.hall) { hallWon(); return; }   // THE BOSS HALL: no shop, no gate, no library, no ending
   tale('boss', e);                       // FORGOTTEN TALES: before any of the endings below return
   if (assist) assistEnd('done');         // FIRST FLIGHT: the first boss down is where the help ends
   hlBossPay();                           // ONE DAY: whatever was put aside, paid
@@ -20891,6 +20892,7 @@ function tribunalTick(dt) {
     if (T.over > 7.2) {
       tribunal = null; bossAlive = false;
       if (RUN.stands) { standsWon(); return; }   // THE STANDS: no library, no level; back to the hub
+      if (RUN.hall) { hallWon(); return; }       // THE BOSS HALL: the same, back to the build
       if (!RUN.tribunalDone) {
         runSet('tribunalDone', true);
         Save.writeLocal(); Save.flush();
@@ -44786,6 +44788,7 @@ function resetGame() {
   upBegin();                             // and whether it may go up, and nothing up yet (THE WAY UP)
   stRunBegin();                          // and whether it is the run that goes up to free STITCHES
   standsBegin();                         // and whether it is THE STANDS (THE FOUNDER, again)
+  hallBegin();                           // or a fight in THE BOSS HALL
   // and whether it is assisted (FIRST FLIGHT): only ever for one pilot on its own
   assist = runAssistNext && !MP.on && !LS.on ? { saved: false } : null;
   runAssistNext = false;
@@ -44885,6 +44888,7 @@ function gameOverRun(quiet) {
   state = 'dead';
   runSaveClear();                        // an ended run is not continued (CONTINUE)
   // a sandbox's death screen: "again" is the sandbox again, with these cards and back in this room apart (startFreeplay)
+  if (RUN.hall) { hallLost(quiet); return; }   // THE BOSS HALL: no run; a beat, and back to the build
   freeAgain = freeRun ? { up: Object.assign({}, P.up), at: upAt } : null;
   /* ONE POINT OH: the fight is no run. Nothing is recorded, and the lock
      holds: a beat, then the first build's menu again. */
@@ -45124,6 +45128,7 @@ function handleKey(k) {
   if (state === 'dead' && lastStats && lastStats.opo) return;   // and a lost fight is no run to start again: the lock takes it back
   if (state === 'dead' && lastStats && lastStats.stFree) return;   // nor STITCHES' fight: it goes back to the menu by itself
   if (state === 'dead' && lastStats && lastStats.stands) return;   // nor THE STANDS: back to the hub by itself
+  if (state === 'dead' && lastStats && lastStats.hall) return;     // nor THE BOSS HALL: back to the build by itself
   // co-op: this machine's keys are its own pilot's (its cards, its gear)
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), () => handleKey(k)); return; }
   if (fsFilmOn()) { if (k === 'escape' || k === ' ' || k === 'enter') fsFilmClose(); return; }   // THE FIRST SNOW: the film
@@ -45147,7 +45152,7 @@ function handleKey(k) {
     return;
   }
   // --- freeplay console: its own key, and it swallows nothing else ---
-  if (freeRun && k === '\\') {
+  if (freeRun && !RUN.hall && k === '\\') {
     freeOpen = !freeOpen; freeSel = 0; freeSub = ''; Audio_.select(); return;
   }
   if (freeRun && freeOpen && state === 'play') {
@@ -45168,6 +45173,8 @@ function handleKey(k) {
   if (state === 'changelog') { logKey(k); return; }
   if (state === 'daily') { dailyKey(k); return; }
   if (state === 'rush') { rushKey(k); return; }
+  if (state === 'hall') { hallKey(k); return; }         // THE BOSS HALL
+  if (state === 'hallkit') { hallKitKey(k); return; }
   if (state === 'skin') { skinKey(k); return; }
   if (state === 'ost') { ostKey(k); return; }
   if (state === 'ach') { achKey(k); return; }        // ACHIEVEMENTS
@@ -45445,6 +45452,7 @@ function mixFromMouse() {
 function quitToMenu() {
   // ONE POINT OH: a fight left is a fight lost, and the lock holds
   if (opo && OpoLock.on) { if (state !== 'dead') gameOver(true); return; }
+  if (RUN.hall) { hallBack(); return; }  // THE BOSS HALL: a fight left is back to its build
   rsCard = null;
   inVigil = false;
   inHub = false; hubTut.on = false;      // THE HUB, quit from its pause screen: out of the room
@@ -45466,6 +45474,7 @@ function handleClick() {
   if (state === 'dead' && lastStats && lastStats.opo) return;
   if (state === 'dead' && lastStats && lastStats.stFree) return;   // STITCHES' fight: back to the menu by itself
   if (state === 'dead' && lastStats && lastStats.stands) return;   // THE STANDS: back to the hub by itself
+  if (state === 'dead' && lastStats && lastStats.hall) return;     // THE BOSS HALL: back to the build by itself
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), handleClick); return; }
   if (state === 'tour') { tourClick(); return; }   // FIRST FLIGHT
   if (choice) {
@@ -45489,6 +45498,8 @@ function handleClick() {
   if (state === 'changelog') { logClick(); return; }
   if (state === 'daily') { dailyClick(); return; }
   if (state === 'rush') { rushClick(); return; }
+  if (state === 'hall') { hallClick(); return; }        // THE BOSS HALL
+  if (state === 'hallkit') { hallKitClick(); return; }
   if (state === 'skin') { skinClick(); return; }
   if (state === 'ost') { ostClick(); return; }
   if (state === 'ach') { achClick(); return; }       // ACHIEVEMENTS
@@ -45977,6 +45988,7 @@ function update(dt) {
   rsCardTick(dt);          // his ending outlives his body, and ends at the menu
   stOutTick(dt);           // STITCHES: its fight, lost or won, ends at the menu
   standsOutTick(dt);       // THE STANDS: won or lost, back to the hub
+  hallOutTick(dt);         // THE BOSS HALL: won or lost, back to the build
   // the link is kept alive on its own clock, whatever the game is doing
   netTick(dt);
   if (MP.lostT > 0) MP.lostT -= dt;
@@ -46010,7 +46022,7 @@ function update(dt) {
   if (state === 'ost') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }     // THE SOUNDTRACK, over the menu
   if (state === 'ach') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }     // ACHIEVEMENTS, over the menu
   if (state === 'survey') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }  // SURVEYS, over the menu
-  if (state === 'daily' || state === 'rush') {
+  if (state === 'daily' || state === 'rush' || state === 'hall' || state === 'hallkit') {   // (THE BOSS HALL)
     updateMenu(dt);
     if (uiArm > 0) uiArm -= dt;
     return;
@@ -49693,6 +49705,7 @@ function unwWin() {
   unwTears = [];
   unwritten = null;
   bossAlive = false;
+  if (RUN.hall) { hallWon(); return; }   // THE BOSS HALL: nothing written, no word from him after
   Codex.seeEnemy('unwritten');           // the entry exists now
   tale('unw');
   chalCheckGoal('unwritten');
@@ -64074,6 +64087,7 @@ function amalWin() {
   amalgam = null;
   enemies.length = 0; ebullets.length = 0;
   bossAlive = false;
+  if (RUN.hall) { hallWon(); return; }   // THE BOSS HALL: no ending, the page stays up
   Codex.seeEnemy('amalgam');
   chalCheckGoal('amalgam');
   Codex.flush();
@@ -64343,7 +64357,7 @@ function devTalkWhy() {
 // and where he may say it: an ordinary run (or the sandbox), never a mode of its own, a rite, a room up the light, the hub or a scene playing
 function devTalkHere() {
   return !Chal.on && !rushOn() && !snowOn() && !hlAreaOn() && !PVP && !(amalRite || rootRite || oprRite || vrRite) &&
-         !inHub && !inVigil && !upIn() && !opo && !RUN.stands &&
+         !inHub && !inVigil && !upIn() && !opo && !RUN.stands && !RUN.hall &&
          !rootDeath && !rootOut && !intrusion && !turning && !amalOpen && !outro;
 }
 
@@ -65727,6 +65741,7 @@ function render() {
       state === 'lan' || state === 'chal' ||
       (state === 'settings' && setFrom === 'menu') ||
       (state === 'changelog' && logOverMenu()) || state === 'daily' || state === 'rush' ||
+      state === 'hall' || state === 'hallkit' ||
       (state === 'skin' && skinOverMenu()) || state === 'ost' || state === 'ach' || state === 'survey') {
     if (state === 'chal') { drawChal(); drawScreenBack(); }
     else {
@@ -65740,6 +65755,8 @@ function render() {
       if (state === 'changelog') drawChangelog();
       if (state === 'daily') drawDaily();
       if (state === 'rush') drawRush();
+      if (state === 'hall') drawHall();         // THE BOSS HALL
+      if (state === 'hallkit') drawHallKit();   // and a build for it
       if (state === 'skin') drawSkins();
     }
     // these pages return before the pass at the foot of render(), and they are
@@ -66028,6 +66045,7 @@ function render() {
     if (lastStats && lastStats.opo) drawOpoLost();   // ONE POINT OH: a lost fight is no run, and the lock holds
     else if (lastStats && lastStats.stFree) stDrawLost();   // STITCHES: nor is the fight for it
     else if (lastStats && lastStats.stands) standsDrawLost();   // THE STANDS: nor is a rematch
+    else if (lastStats && lastStats.hall) hallDrawLost();       // nor a fight in THE BOSS HALL
     else { drawDead(); hlDrawDead(); aboveDrawDead(); }   // ALL HALLOWS: the word after his fight; and what ended the run, if it came from above
   }
   if (!bare) lsDrawHint();   // lockstep: who is choosing, who paused
@@ -68370,7 +68388,7 @@ const HLW = { me: null, P: null, prev: null, t: 0, hover: null };
    same list render() draws the menu for. */
 function hlWrMenuish() {
   return state === 'menu' || state === 'name' || state === 'lan' ||
-    state === 'chal' || state === 'daily' || state === 'rush' ||
+    state === 'chal' || state === 'daily' || state === 'rush' || state === 'hall' || state === 'hallkit' ||
     (state === 'settings' && setFrom === 'menu') || (state === 'changelog' && logOverMenu()) ||
     (state === 'skin' && skinOverMenu()) || state === 'ost' || state === 'ach' || state === 'survey';
 }
@@ -85684,6 +85702,398 @@ function startFreeplay(again) {
   Audio_.select();
 }
 
+/* ============================ THE BOSS HALL (10 Dec) ============================
+   The user: "a better idea is making a boss hall where you can fight all the
+   bosses you've defeated with upgrades you can pick by hand".
+
+   PLAY's modes, BOSS HALL. Every boss you have put down stands in it (HALL,
+   hallBeaten): the five sectors', THE ARCHIVE's and THE MIRROR's, THE
+   SHOPKEEPER, THE BOOKKEEPER, THE UNWRITTEN, THE AMALGAM, ROOT and THE
+   FOUNDER. Pick one and build the hull by hand (hallkit): the pilot (the
+   menu's), the wave it is fought at (its home wave to start with: how deep a
+   run meets it, which is what its health and its blows read), and every card
+   the pilot could be dealt, each to any count up to its cap. FIGHT, and it is
+   in its own sector (or its own room) at once.
+   A sandbox (freeRun: no score, no best, no boards, no codex, no tales, no
+   CONTINUE, nothing written to the save, so a finale won here ends nothing),
+   without the sandbox's console. Won or lost, back to the build, so the
+   next try is one key away. THE STANDS in the hub stays: it is THE FOUNDER's
+   own way back. ONE POINT OH is not here: his fight takes the whole game
+   back to its first build until he is beaten.
+================================================================================ */
+const HALL_COL = '#e8d5a3';
+// who stands in it, in the order they are met; home: the wave a run meets it at, where a fight here starts
+const HALL = [
+  { k: 'warden',      home: 5 },
+  { k: 'forgeheart',  home: 10 },
+  { k: 'broodmother', home: 15 },
+  { k: 'archivist',   home: 20 },
+  { k: 'nullcore',    home: 25 },
+  { k: 'curator',     home: 30 },
+  { k: 'theother',    home: 35 },
+  { k: 'shopkeeper',  home: 10 },
+  { k: 'keeper',      home: 25 },
+  { k: 'unwritten',   home: 25 },
+  { k: 'amalgam',     home: 25 },
+  { k: 'root',        home: 50 },
+  { k: 'founder',     home: 50 }
+];
+const HALL_WAVE_MAX = 60;
+const HALL_TILL = 1500;                  // THE SHOPKEEPER's: what he is carrying when he steps out (his health is his till)
+const Hall = { sel: 0, k: '', wave: 0, cur: 0, kits: {}, waves: {}, msg: '', msgT: 0, last: null };
+let hallNext = null;                     // the next run is a fight in the hall (resetGame takes it: hallBegin)
+let hallOutT = 0;                        // won or lost: the beat before the build again
+
+// whether it has been put down: FORGOTTEN TALES' count of it, the endings' flags, or a run that went past it
+function hallBeaten(k) {
+  const p = Save.profile || {};
+  if (((Tales.n && Tales.n['k:' + k]) | 0) > 0) return true;
+  switch (k) {
+    case 'unwritten': return !!p.trueEnd;
+    case 'amalgam':   return !!p.amalgamDone;
+    case 'root':      return !!p.rootDone;
+    case 'founder':   return !!p.tribunalDone;
+    case 'keeper':    return !!p.keeperDone;
+    case 'theother':  return (p.otherKills | 0) > 0;
+  }
+  // a sector's boss (the five of the run, never one called out of a shop): nobody gets past one without putting it down
+  const H = HALL.find(h => h.k === k);
+  return !!H && STAGES.some(s => s.boss === k) && (p.bestWave | 0) > H.home;
+}
+const hallAny = () => HALL.some(h => hallBeaten(h.k));
+// every card this pilot could be dealt (weaponOK's rule, for any pilot: it reads P), the challenges' rewards it has earned
+function hallPool(id) {
+  const C = CHARS.find(c => c.id === id) || CHAR(), w = C.weapon;
+  return chalFilterPool(UPGRADES.filter(u => (u.pilot ? u.pilot === C.id : w !== 'body') &&
+    !(w === 'laser' && LANCE_DEAD.includes(u.id)) && !(w === 'blade' && MELEE_DEAD.includes(u.id))));
+}
+const hallKit = () => (Hall.kits[CHAR().id] = Hall.kits[CHAR().id] || {});
+const hallLevel = () => { let n = 0; const K = hallKit(); for (const u of hallPool(CHAR().id)) n += Math.min(K[u.id] | 0, u.max || 1); return n; };
+
+function openHall() {
+  if (Chal.on) Chal.on = null;
+  state = 'hall'; uiArm = 0.25; Hall.msg = '';
+  const i = HALL.findIndex(h => hallBeaten(h.k));
+  if (!hallBeaten((HALL[Hall.sel] || HALL[0]).k)) Hall.sel = Math.max(0, i);
+  Audio_.select();
+}
+function closeHall() { state = 'menu'; uiArm = 0.25; Audio_.select(); }
+function openHallKit(i) {
+  const h = HALL[i];
+  if (!h || !hallBeaten(h.k)) { Hall.msg = 'PUT IT DOWN IN A RUN FIRST'; Hall.msgT = 2.2; Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
+  Hall.sel = i; Hall.k = h.k; Hall.wave = Hall.waves[h.k] || h.home; Hall.cur = 0;
+  state = 'hallkit'; uiArm = 0.25;
+  Audio_.select();
+}
+function hallWaveBy(d) {
+  Hall.wave = clamp(Hall.wave + d, 1, HALL_WAVE_MAX);
+  Hall.waves[Hall.k] = Hall.wave;
+  Audio_.tone(520 + Hall.wave * 6, 0.04, 'sine', 0.03, 700);
+}
+function hallPilotBy(d) {
+  const n = CHARS.length;
+  for (let j = 1; j < n; j++) {
+    const i = (selectedChar + d * j + n * 4) % n, c = CHARS[i];
+    if (charOpen(c) && !c.outside) { applyChar(i); Save.profile.charIdx = selectedChar; Save.writeLocal(); Hall.cur = 0; Audio_.select(); return; }
+  }
+}
+// a card, one up (round to none past its cap), or one down
+function hallCard(u, d) {
+  const K = hallKit(), max = u.max || 1;
+  const n = (K[u.id] | 0) + d;
+  K[u.id] = n > max ? 0 : n < 0 ? max : n;
+  if (!K[u.id]) delete K[u.id];
+  Audio_.tone(d > 0 ? 760 : 420, 0.04, 'square', 0.03, d > 0 ? 980 : 300);
+}
+
+/* ------------------------------- the fight ------------------------------- */
+function hallGo() {
+  if (!hallBeaten(Hall.k)) return;
+  hallNext = { k: Hall.k, wave: Hall.wave, kit: Object.assign({}, hallKit()) };
+  resetGame();                           // takes it (hallBegin)
+  freeRun = true;                        // a sandbox: nothing recorded (set after the reset, which clears it)
+  state = 'play'; uiArm = 0.3;
+  hallStart();
+}
+// resetGame: whether this run is a fight in the hall
+function hallBegin() {
+  RUN.hall = hallNext; hallNext = null; hallOutT = 0;
+}
+function hallStart() {
+  const H = RUN.hall, pool = hallPool(P.charId);
+  for (const u of pool) for (let i = 0, n = Math.min(H.kit[u.id] | 0, u.max || 1); i < n; i++) freeCard(u);
+  P.hp = P.maxHp; P.xpMul = 0;           // nothing paid: no level-up in the middle of it
+  wave = H.wave; betweenWaves = 1e9; spawnBudget = 0;
+  enemies.length = 0; ebullets.length = 0; portals.length = 0; awaitingPortal = false; libraryPortal = null;
+  // its own sector: the floor it is met on, its hazards and its light
+  const def = STAGES.concat(ALT_STAGES).find(s => s.boss === H.k);
+  if (def) enterStage(def);
+  betweenWaves = 1e9; spawnBudget = 0;
+  switch (H.k) {
+    case 'keeper':     startKeeperFight(); break;
+    case 'shopkeeper': credits = HALL_TILL; summonShopkeeper(); break;
+    case 'unwritten':  startUnwritten(); break;
+    case 'amalgam':    startAmalgam(); break;
+    case 'root':       startRoot(); break;
+    case 'founder':    startTribunal(); break;
+    default: {
+      const cx = (arena.x0 + arena.x1) / 2, cy = (arena.y0 + arena.y1) / 2;
+      P.x = cx; P.y = cy + 260; P.vx = P.vy = 0;
+      const e = spawnEnemy('boss', cx, cy - 160, { boss: H.k });
+      bossAlive = true;
+      v2BossTune(e);                     // a 2.0 run's, if the beta is yours
+      banner(BOSSES[H.k].name, BOSSES[H.k].col, 3.0);
+      Audio_.boss();
+    }
+  }
+  H.t0 = elapsed;
+}
+// put down (onBossDefeat, unwWin, amalWin, tribunalTick): the room empties, and back to the build
+function hallWon() {
+  const H = RUN.hall;
+  if (!H || H.done) return;
+  H.done = 1;
+  bossAlive = false;
+  root = null; unwritten = null; amalgam = null; tribunal = null; amalOpen = null;
+  for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].hacked) enemies.splice(i, 1);
+  ebullets.length = 0;
+  const secs = Math.max(0, elapsed - (H.t0 || 0));
+  Hall.last = { k: H.k, won: true, secs };
+  banner(BOSSES[H.k].name + '   DOWN   ·   ' + fmtTime(secs), HALL_COL, 3.2, 'NOTHING RECORDED   ·   BACK TO YOUR BUILD');
+  drawFlashT = 0.3; Audio_.levelup();
+  hallOutT = 3.4;
+}
+// a death in it (gameOverRun): no run, no screen; a beat, and back to the build
+function hallLost(quiet) {
+  const H = RUN.hall;
+  Hall.last = { k: H ? H.k : '', won: false, secs: Math.max(0, elapsed - ((H && H.t0) || 0)) };
+  lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, hall: true };
+  if (quiet) { hallBack(); return; }
+  explode(P.x, P.y, 180, 0, COL.player);
+  burst(P.x, P.y, 90, COL.player, 460, 4, 1.1);
+  shake(1); Audio_.over();
+  hallOutT = 2.4;
+}
+// back to the build (and the room left as it is: the next fight resets it)
+function hallBack() {
+  RUN.hall = null; freeRun = false; hallOutT = 0;
+  runSaveClear();
+  state = HALL.some(h => h.k === Hall.k) ? 'hallkit' : 'hall';
+  uiArm = 0.4;
+}
+// every frame (update)
+function hallOutTick(dt) {
+  if (!(hallOutT > 0) || (hallOutT -= dt) > 0) return;
+  hallOutT = 0;
+  if (RUN.hall && (state === 'play' || state === 'dead')) hallBack();
+}
+
+/* --------------------------------- screens --------------------------------- */
+function hallRects() {
+  const cols = W >= 900 ? 4 : 3, gap = 12;
+  const cw = Math.min(250, (W - 64 - (cols - 1) * gap) / cols), ch = 80;
+  const gw = cols * cw + (cols - 1) * gap, x0 = (W - gw) / 2;
+  const rows = Math.ceil(HALL.length / cols);
+  const y0 = Math.max(104, Math.min(H * 0.2, H - 120 - rows * (ch + gap)));
+  const cards = HALL.map((h, i) => ({ i, x: x0 + (i % cols) * (cw + gap), y: y0 + Math.floor(i / cols) * (ch + gap), w: cw, h: ch }));
+  const by = Math.min(H - 56, y0 + rows * (ch + gap) + 14);
+  return { cols, cards, back: { x: W / 2 - 90, y: by, w: 180, h: 38 } };
+}
+function hallGlyph(k, x, y, s, lit) {
+  const b = BOSSES[k];
+  ctx.save();
+  if (lit) {
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(x, y, s * 2.2, b.col, 0.28);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.lineWidth = 2;
+  ctx.fillStyle = rgba(lit ? b.col : '#334155', lit ? 0.22 : 0.3);
+  ctx.strokeStyle = lit ? b.col : '#475569';
+  poly(x, y, s, b.sides || 6, uiTime * 0.2 * (lit ? 1 : 0) - Math.PI / 2);
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawHall() {
+  const g = hallRects(), face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,4,9,0.86)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.save(); ctx.letterSpacing = '0.08em';
+  fitFont('BOSS HALL', W - 80, '700', 30, "'Chakra Petch', Barlow, system-ui, sans-serif", 18);
+  ctx.fillStyle = '#f8fafc'; ctx.fillText('BOSS HALL', W / 2, 58);
+  ctx.letterSpacing = '0.22em'; ctx.font = '700 9px ' + face; ctx.fillStyle = HALL_COL;
+  ctx.fillText('EVERY ONE YOU HAVE PUT DOWN   ·   YOUR BUILD, BY HAND   ·   NOTHING RECORDED', W / 2, 80);
+  ctx.restore();
+  for (const c of g.cards) {
+    const h = HALL[c.i], b = BOSSES[h.k], lit = hallBeaten(h.k);
+    const on = c.i === Hall.sel, hot = inRect(mouse.x, mouse.y, c);
+    ctx.fillStyle = lit ? 'rgba(14,16,26,0.96)' : 'rgba(9,10,15,0.9)';
+    roundRect(c.x, c.y, c.w, c.h, 10); ctx.fill();
+    ctx.strokeStyle = on || hot ? rgba(lit ? b.col : '#64748b', 0.95) : rgba(lit ? b.col : '#334155', lit ? 0.35 : 0.5);
+    ctx.lineWidth = on ? 2.4 : 1.2;
+    roundRect(c.x, c.y, c.w, c.h, 10); ctx.stroke();
+    hallGlyph(h.k, c.x + 38, c.y + c.h / 2, 20, lit);
+    ctx.textAlign = 'left';
+    const name = lit ? b.name : '? ? ?';
+    fitFont(name, c.w - 86, '700', 14, "'Chakra Petch', Barlow, system-ui, sans-serif", 9);
+    ctx.fillStyle = lit ? '#f1f5f9' : '#475569';
+    ctx.fillText(name, c.x + 70, c.y + 34);
+    ctx.font = '600 9.5px ' + face;
+    const n = (Tales.n && Tales.n['k:' + h.k]) | 0, best = Tales.n && Tales.n['t:' + h.k];
+    const sub = !lit ? 'NOT YET PUT DOWN'
+              : (n ? 'FELLED ×' + n : 'FELLED') + (best ? '   ·   BEST ' + fmtTime(best) : '') + '   ·   WAVE ' + (Hall.waves[h.k] || h.home);
+    ctx.fillStyle = lit ? '#94a3b8' : '#334155';
+    fitFont(sub, c.w - 86, '600', 9.5, face, 7);
+    ctx.fillText(sub, c.x + 70, c.y + 54);
+    if (Hall.last && Hall.last.k === h.k) {
+      ctx.fillStyle = Hall.last.won ? '#86efac' : '#fca5a5';
+      ctx.font = '700 8.5px ' + face;
+      ctx.fillText(Hall.last.won ? 'LAST: DOWN IN ' + fmtTime(Hall.last.secs) : 'LAST: FELL', c.x + 70, c.y + 68);
+    }
+  }
+  ctx.textAlign = 'center';
+  if (Hall.msgT > 0) { Hall.msgT -= lastDT; ctx.font = '700 11px ' + face; ctx.fillStyle = '#fca5a5'; ctx.fillText(Hall.msg, W / 2, g.back.y - 12); }
+  fsButton(g.back, 'BACK  [ESC]', '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
+  ctx.font = '500 10px ' + face; ctx.fillStyle = '#475569';
+  ctx.fillText('ARROWS · CHOOSE      ENTER · YOUR BUILD', W / 2, Math.min(H - 8, g.back.y + g.back.h + 18));
+  ctx.restore();
+}
+function hallKey(k) {
+  if (uiArm > 0) return;
+  const g = hallRects(), n = HALL.length;
+  if (k === 'escape' || k === 'backspace' || k === 'q') { closeHall(); return; }
+  if (k === 'arrowleft' || k === 'a') Hall.sel = (Hall.sel - 1 + n) % n;
+  else if (k === 'arrowright' || k === 'd') Hall.sel = (Hall.sel + 1) % n;
+  else if (k === 'arrowup' || k === 'w') Hall.sel = Math.max(0, Hall.sel - g.cols);
+  else if (k === 'arrowdown' || k === 's') Hall.sel = Math.min(n - 1, Hall.sel + g.cols);
+  else if (k === 'enter' || k === ' ') { openHallKit(Hall.sel); return; }
+  else return;
+  Audio_.tone(600, 0.03, 'sine', 0.02, 700);
+}
+function hallClick() {
+  if (uiArm > 0) return;
+  const g = hallRects();
+  if (inRect(mouse.x, mouse.y, g.back)) { closeHall(); return; }
+  for (const c of g.cards) if (inRect(mouse.x, mouse.y, c)) { Hall.sel = c.i; openHallKit(c.i); return; }
+}
+
+function hallKitRects() {
+  const pool = hallPool(CHAR().id);
+  const cols = W >= 1120 ? 6 : W >= 900 ? 5 : W >= 680 ? 4 : 3;
+  const gap = 7, tw = Math.min(196, (W - 48 - (cols - 1) * gap) / cols);
+  const rows = Math.ceil(pool.length / cols);
+  const y0 = 168, room = H - y0 - 70;
+  const th = clamp(Math.floor(room / Math.max(1, rows)) - gap, 20, 34);
+  const gw = cols * tw + (cols - 1) * gap, x0 = (W - gw) / 2;
+  const tiles = pool.map((u, i) => ({ u, i, x: x0 + (i % cols) * (tw + gap), y: y0 + Math.floor(i / cols) * (th + gap), w: tw, h: th }));
+  const by = Math.min(H - 52, y0 + rows * (th + gap) + 10);
+  const bw = Math.min(170, (W - 80) / 4);
+  return { cols, tiles,
+    waveL: { x: W / 2 - 150, y: 112, w: 30, h: 30 }, waveR: { x: W / 2 - 40, y: 112, w: 30, h: 30 },
+    pilotL: { x: W / 2 + 20, y: 112, w: 30, h: 30 }, pilotR: { x: W / 2 + 190, y: 112, w: 30, h: 30 },
+    clear: { x: W / 2 - 2 * bw - 18, y: by, w: bw, h: 38 }, all: { x: W / 2 - bw - 6, y: by, w: bw, h: 38 },
+    back:  { x: W / 2 + 6, y: by, w: bw, h: 38 },        fight: { x: W / 2 + bw + 18, y: by, w: bw, h: 38 } };
+}
+function drawHallKit() {
+  const g = hallKitRects(), face = "Barlow, 'Segoe UI', system-ui, sans-serif", b = BOSSES[Hall.k], K = hallKit();
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,4,9,0.9)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  hallGlyph(Hall.k, W / 2 - 160 - Math.min(160, W * 0.12), 70, 22, true);
+  ctx.save(); ctx.letterSpacing = '0.06em';
+  fitFont(b.name, W - 200, '700', 26, "'Chakra Petch', Barlow, system-ui, sans-serif", 16);
+  ctx.fillStyle = b.col; ctx.fillText(b.name, W / 2, 62);
+  ctx.letterSpacing = '0.2em'; ctx.font = '700 9px ' + face; ctx.fillStyle = HALL_COL;
+  ctx.fillText('YOUR BUILD, BY HAND   ·   LEVEL ' + hallLevel(), W / 2, 84);
+  ctx.restore();
+  // the wave, and the pilot
+  const ctl = (r, s, hot) => { ctx.fillStyle = hot ? 'rgba(232,213,163,0.22)' : 'rgba(232,213,163,0.08)'; roundRect(r.x, r.y, r.w, r.h, 7); ctx.fill();
+    ctx.strokeStyle = rgba(HALL_COL, 0.6); ctx.lineWidth = 1; roundRect(r.x, r.y, r.w, r.h, 7); ctx.stroke();
+    ctx.fillStyle = HALL_COL; ctx.font = '700 14px ' + face; ctx.fillText(s, r.x + r.w / 2, r.y + 20); };
+  for (const [r, s] of [[g.waveL, '‹'], [g.waveR, '›'], [g.pilotL, '‹'], [g.pilotR, '›']]) ctl(r, s, inRect(mouse.x, mouse.y, r));
+  ctx.font = '700 12px ' + face; ctx.fillStyle = '#f1f5f9';
+  ctx.fillText('WAVE ' + Hall.wave, (g.waveL.x + g.waveL.w + g.waveR.x) / 2, 132);
+  const C = CHAR();
+  fitFont(C.n, g.pilotR.x - g.pilotL.x - g.pilotL.w - 10, '700', 12, face, 8);
+  ctx.fillStyle = C.col || '#f1f5f9';
+  ctx.fillText(C.n, (g.pilotL.x + g.pilotL.w + g.pilotR.x) / 2, 132);
+  ctx.font = '500 9px ' + face; ctx.fillStyle = '#64748b';
+  ctx.fillText('Q / E', (g.waveL.x + g.waveL.w + g.waveR.x) / 2, 154);
+  ctx.fillText('Z / C', (g.pilotL.x + g.pilotL.w + g.pilotR.x) / 2, 154);
+  // the cards
+  for (const t of g.tiles) {
+    const u = t.u, n = Math.min(K[u.id] | 0, u.max || 1), max = u.max || 1, col = RARITY[u.rar] || '#94a3b8';
+    const on = t.i === Hall.cur, hot = inRect(mouse.x, mouse.y, t);
+    ctx.fillStyle = n ? rgba(col, 0.2) : 'rgba(12,15,24,0.92)';
+    roundRect(t.x, t.y, t.w, t.h, 6); ctx.fill();
+    ctx.strokeStyle = on || hot ? rgba(col, 0.95) : rgba(col, n ? 0.6 : 0.22); ctx.lineWidth = on ? 2 : 1;
+    roundRect(t.x, t.y, t.w, t.h, 6); ctx.stroke();
+    ctx.textAlign = 'left';
+    const nm = upName(u);
+    fitFont(nm, t.w - 46, '700', Math.min(11, t.h * 0.36), face, 7);
+    ctx.fillStyle = n ? '#f8fafc' : '#94a3b8';
+    ctx.fillText(nm, t.x + 8, t.y + t.h / 2 + 4);
+    ctx.textAlign = 'right'; ctx.font = '700 10px ' + face;
+    ctx.fillStyle = n ? col : '#475569';
+    ctx.fillText(n + '/' + max, t.x + t.w - 7, t.y + t.h / 2 + 4);
+  }
+  ctx.textAlign = 'center';
+  fsButton(g.clear, 'CLEAR', '#94a3b8', true, inRect(mouse.x, mouse.y, g.clear));
+  fsButton(g.all, 'EVERY CARD', HALL_COL, true, inRect(mouse.x, mouse.y, g.all));
+  fsButton(g.back, 'BACK  [ESC]', '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
+  fsButton(g.fight, 'FIGHT  [ENTER]', b.col, true, inRect(mouse.x, mouse.y, g.fight));
+  ctx.font = '500 10px ' + face; ctx.fillStyle = '#475569';
+  ctx.fillText('CLICK A CARD · ONE MORE (SHIFT · ONE LESS)      ARROWS + SPACE / BACKSPACE', W / 2, Math.min(H - 6, g.fight.y + g.fight.h + 16));
+  ctx.restore();
+}
+function hallKitKey(k) {
+  if (uiArm > 0) return;
+  const g = hallKitRects(), n = g.tiles.length;
+  if (k === 'escape') { state = 'hall'; uiArm = 0.2; Audio_.select(); return; }
+  if (k === 'enter') { hallGo(); return; }
+  if (k === 'q') { hallWaveBy(-1); return; }
+  if (k === 'e') { hallWaveBy(1); return; }
+  if (k === 'z') { hallPilotBy(-1); return; }
+  if (k === 'c') { hallPilotBy(1); return; }
+  if (!n) return;
+  if (k === 'arrowleft') Hall.cur = (Hall.cur - 1 + n) % n;
+  else if (k === 'arrowright') Hall.cur = (Hall.cur + 1) % n;
+  else if (k === 'arrowup') Hall.cur = Math.max(0, Hall.cur - g.cols);
+  else if (k === 'arrowdown') Hall.cur = Math.min(n - 1, Hall.cur + g.cols);
+  else if (k === ' ' || k === '=' || k === '+') { hallCard(g.tiles[Hall.cur].u, 1); return; }
+  else if (k === 'backspace' || k === '-' || k === 'delete') { hallCard(g.tiles[Hall.cur].u, -1); return; }
+  else return;
+  Audio_.tone(600, 0.03, 'sine', 0.02, 700);
+}
+function hallKitClick() {
+  if (uiArm > 0) return;
+  const g = hallKitRects(), hit = r => inRect(mouse.x, mouse.y, r);
+  if (hit(g.fight)) { hallGo(); return; }
+  if (hit(g.back)) { state = 'hall'; uiArm = 0.2; Audio_.select(); return; }
+  if (hit(g.clear)) { Hall.kits[CHAR().id] = {}; Audio_.select(); return; }
+  if (hit(g.all)) { const K = hallKit(); for (const t of g.tiles) K[t.u.id] = t.u.max || 1; Audio_.levelup(); return; }
+  if (hit(g.waveL)) { hallWaveBy(keys.shift ? -5 : -1); return; }
+  if (hit(g.waveR)) { hallWaveBy(keys.shift ? 5 : 1); return; }
+  if (hit(g.pilotL)) { hallPilotBy(-1); return; }
+  if (hit(g.pilotR)) { hallPilotBy(1); return; }
+  for (const t of g.tiles) if (hit(t)) { Hall.cur = t.i; hallCard(t.u, keys.shift ? -1 : 1); return; }
+}
+// a fight in it lost: the beat before the build again (render's dead branch)
+function hallDrawLost() {
+  const L = Hall.last, b = L && BOSSES[L.k];
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,4,8,0.6)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = "700 22px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.fillStyle = b ? b.col : HALL_COL;
+  ctx.fillText((b ? b.name : 'IT') + ' STANDS', W / 2, H / 2 - 8);
+  ctx.font = "500 12px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = '#78716c';
+  ctx.fillText('Nothing was recorded. Back to your build.', W / 2, H / 2 + 20);
+  ctx.restore();
+}
+
 // a card taken quietly (no fanfare: these come a hundred at a time)
 function freeCard(u) {
   P.up[u.id] = (P.up[u.id] || 0) + 1;
@@ -85756,7 +86166,7 @@ function drawFreeplay() {
     ctx.font = "700 10px Barlow, 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = '#38bdf8';
     ctx.globalAlpha = 0.55 + Math.sin(uiTime * 2) * 0.2;
-    ctx.fillText('FREEPLAY  ·  [ \\ ] CONSOLE  ·  UNRECORDED', 16, 74);
+    ctx.fillText(RUN.hall ? 'BOSS HALL  ·  UNRECORDED' : 'FREEPLAY  ·  [ \\ ] CONSOLE  ·  UNRECORDED', 16, 74);
     ctx.restore();
     return;
   }
@@ -91335,6 +91745,13 @@ function drawPauseAssist() {
    notes that nobody is ever shown.
    ========================================================================= */
 const CHANGELOG = [
+  { id: 22, v: '2.5', date: '10 DEC 2026', lines: [
+    ['new', 'BOSS HALL, under PLAY: every boss you have put down, waiting to be fought again with a build you pick '
+          + 'by hand, card by card, at the wave you choose. Won or lost, you are back at your build, and nothing in '
+          + 'it is recorded.'],
+    ['fix', 'Closing THE UNWRITTEN always brings the dev\'s question again, even with THE AMALGAM already beaten, '
+          + 'and his rematch offer waits until a library\'s door is gone instead of cutting in ahead of it.']
+  ] },
   { id: 21, v: '2.4', date: '9 DEC 2026', lines: [
     ['new', 'In the 2.0 beta, COVENS: ten new enemies that afflict you, sent in groups that strike together. '
           + 'A hit of theirs can SILENCE your weapon, give you a DEEP CUT (double damage), MIRE you, JAM your '
@@ -91349,8 +91766,6 @@ const CHANGELOG = [
           + 'no longer opens THE UNWRITTEN, which could be reached from it in the first sector.'],
     ['fix', 'The dev\'s question no longer interrupts a daily, a Boss Rush, a challenge or an event run, and the '
           + 'Bookkeeper no longer opens THE UNWRITTEN or his own fight in a daily or a challenge.'],
-    ['fix', 'Closing THE UNWRITTEN always brings the dev\'s question again, even with THE AMALGAM already beaten, '
-          + 'and his rematch offer waits until a library\'s door is gone instead of cutting in ahead of it.'],
     ['new', 'From the first 2.0 beta reports: elite bosses have far more health and attack faster, and '
           + 'sector bosses hit softer but attack more often, with the same warning before each.'],
     ['new', 'A 2.0 run holds sixteen different cards now, and a fusion welds its two cards into one slot. '
@@ -93895,6 +94310,7 @@ const NM = {
       modes.push(['lan', 'CO-OP', 'two ships, one run · L']);
       if (!Account.off()) modes.push(['pvp', 'PVP', 'pilot against pilot']);
       if (Save.profile.freeplay) modes.push(['free', 'FREEPLAY', 'the sandbox · F']);
+      if (hallAny()) modes.push(['hall', 'BOSS HALL', 'the ones you beat, your build']);   // THE BOSS HALL
     }
     const play = ev
       ? `<button class="play solo" data-a="play" tabindex="-1"><b>PLAY</b><span>THE HAUL · SPACE</span></button>`
@@ -94526,6 +94942,7 @@ const NM = {
         else if (v === 'lan') openLan();
         else if (v === 'pvp') Account.toPvp();
         else if (v === 'free') startFreeplay();
+        else if (v === 'hall') openHall();
         return;
       case 'pilot': {
         const i = +v;
