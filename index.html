@@ -6654,6 +6654,7 @@ let stage = STAGES[0], stageIdx = 0, loopNum = 0;
    all of them — STAGES stops at THE NULLCORE, so the ones past it (curator,
    theother, keeper) are not in the rotation and would rank -1. */
 const UNW_FROM_BOSS = 'nullcore';
+const UNW_CODEX = 0.5;                  // THE UNWRITTEN: the share of the codex the Bookkeeper wants first (Codex.half)
 const BOSS_ORDER = Object.keys(BOSSES);
 const bossRank = id => BOSS_ORDER.indexOf(id);
 let normalIdx = 0, altIdx = -1;
@@ -9117,8 +9118,12 @@ function onBossDefeat(e) {
     bossAlive = false;
     /* His ledger, left on the counter. None of these three are stage bosses,
        so nothing was ever seeding a library for them and their books were
-       content that existed and could not be reached. */
-    placePortal({ kind: 'library', boss: 'shopkeeper' });
+       content that existed and could not be reached. Only where libraries
+       are, though: with THE FRACTURE open (maybeSpawnLibrary's rule), and
+       never in a rush, whose bosses leave none. It used to be left for every
+       player, portals or not (10 Dec, the user: "shopkeeper dropping a
+       library to players who don't even have portals"). */
+    if (RUN.altPath && !rushOn()) placePortal({ kind: 'library', boss: 'shopkeeper' });
     // the shop trip resumes where it was interrupted: gates open, streak
     // counted, any owed level-up paid. You simply do not get to buy anything.
     noteShopExit();
@@ -19353,6 +19358,118 @@ function startTribunal() {
   Audio_.boss(); Audio_.boom();
 }
 
+/* ============================ THE STANDS (10 Dec) ===========================
+   THE FOUNDER, again. The user: "allowing amalgam and founder to be freely
+   refought (founder will need some other way to trigger it because the
+   regular loop won't make sense)". The way to him runs through ROOT's key,
+   THE AMALGAM opened and four visits to the camp, and once THE TRIBUNAL is
+   won that door never comes back. So the room that opens after it (THE HUB)
+   keeps a door of its own, across the floor from THE OUTSIDER, who held the
+   first one: walk in and the stands are full again.
+   No run: nothing is recorded (the boards, the best, CONTINUE) and nothing is
+   paid (no library, no level). The hull is a fresh one, so it comes in at
+   STANDS_HULL times its own health and damage, about what a run brings him;
+   the room is the same room (the crowd's flat blows and the halberd's, his
+   health throttled to a fight of about a minute). Won or lost, back to the hub.
+========================================================================== */
+const STANDS_HULL = 3;
+const STANDS_AT = { x: 150, y: 210 };    // in the hub: across the floor from THE OUTSIDER
+let standsNext = false;                  // the next run is the rematch (resetGame takes it: standsBegin)
+let standsOutT = 0;                      // won or lost: the beat before the hub
+const standsOpen = () => !!(Save.profile && Save.profile.tribunalDone);
+
+// through the door (hubInteract): a fresh run, straight into his room
+function standsGo() {
+  if (!standsOpen()) return;
+  inHub = false; hubTut.on = false;
+  standsNext = true;
+  resetGame(); state = 'play'; uiArm = 0.3;
+  betweenWaves = 1e9; spawnBudget = 0;
+  P.maxHp = P.hp = Math.round(P.maxHp * STANDS_HULL); P.dmg *= STANDS_HULL;
+  P.xpMul = 0;                           // nothing paid: no level-up screen in the middle of it
+  startTribunal();
+  Audio_.select();
+}
+// resetGame: whether this run is the rematch
+function standsBegin() {
+  RUN.stands = standsNext ? 1 : 0;
+  standsNext = false;
+  standsOutT = 0;
+}
+// THE TRIBUNAL won again (tribunalTick): he sits in the empty room, and back to the hub
+function standsWon() {
+  banner('HE IS THE ONLY ONE LEFT', FOUND_COL, 4.0);
+  Audio_.levelup();
+  standsOutT = 4.2;
+}
+// a death in it (gameOverRun): no run, no screen; a beat, and the hub
+function standsLost(quiet) {
+  lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, stands: true };
+  if (quiet) { RUN.stands = 0; return; }   // left from the pause screen: wherever that was going
+  explode(P.x, P.y, 180, 0, COL.player);
+  burst(P.x, P.y, 90, COL.player, 460, 4, 1.1);
+  shake(1); Audio_.over();
+  standsOutT = 2.4;
+}
+// every frame (update): the way back to the hub
+function standsOutTick(dt) {
+  if (!(standsOutT > 0) || (standsOutT -= dt) > 0) return;
+  standsOutT = 0;
+  if (!RUN.stands) return;
+  RUN.stands = 0;
+  if (state === 'play' || state === 'dead') { runSaveClear(); enterHub(); }
+}
+function standsDrawLost() {
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,4,8,0.6)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = "700 22px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.fillStyle = FOUND_COL;
+  ctx.fillText('THE STANDS KEEP HIM', W / 2, H / 2 - 8);
+  ctx.font = "500 12px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = '#78716c';
+  ctx.fillText('Nothing was recorded. The door is still open in the room.', W / 2, H / 2 + 20);
+  ctx.restore();
+}
+// the door, in the hub (drawHubWorld): standing open, light and a full house behind it
+function drawStandsDoor() {
+  if (!standsOpen()) return;
+  const d = hubPos(STANDS_AT), t = uiTime, near = hub.kind === 'stands';
+  const w = 58, h = 96, x = d.x, y = d.y;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y + 40, 6, x, y + 40, 150);
+  g.addColorStop(0, rgba(FOUND_COL, near ? 0.32 : 0.2)); g.addColorStop(1, rgba(FOUND_COL, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(x, y + 44, 150, 56, 0, 0, TAU); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(40,26,6,0.96)'; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = rgba(FOUND_COL, 0.14 + 0.05 * Math.sin(t * 2)); ctx.fillRect(x - w / 2 + 4, y - h / 2 + 4, w - 8, h - 8);
+  ctx.strokeStyle = 'rgba(124,90,29,0.9)'; ctx.lineWidth = 2;   // the benches, rising away
+  for (let i = 0; i < 4; i++) {
+    const yy = y - h / 2 + 20 + i * 18;
+    ctx.beginPath(); ctx.moveTo(x - w / 2 + 7, yy); ctx.lineTo(x + w / 2 - 7, yy); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(231,211,161,0.55)';                     // and who is sitting on them
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
+    ctx.beginPath(); ctx.arc(x - w / 2 + 12 + k * 11 + (i % 2) * 5, y - h / 2 + 15 + i * 18, 2.2, 0, TAU); ctx.fill();
+  }
+  ctx.strokeStyle = rgba(FOUND_COL, near ? 0.95 : 0.6); ctx.lineWidth = near ? 3 : 2;
+  ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = 'rgba(28,20,8,0.96)';                         // the door itself, swung back
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, y - h / 2); ctx.lineTo(x + w / 2 + 22, y - h / 2 + 10);
+  ctx.lineTo(x + w / 2 + 22, y + h / 2 - 4); ctx.lineTo(x + w / 2, y + h / 2); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = rgba(FOUND_COL, 0.4); ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = '0.2em';
+  ctx.fillStyle = rgba(FOUND_COL, near ? 0.9 : 0.55);
+  ctx.fillText('THE STANDS', x, y - h / 2 - 12);
+  ctx.letterSpacing = '0em';
+  ctx.restore();
+}
+
 /* --------------------------- what the room does ----------------------------
    He never throws anything. He gestures and they do it, so every move here is
    something a crowd does rather than something a boss does — a row going along
@@ -20773,6 +20890,7 @@ function tribunalTick(dt) {
     T.over += dt;
     if (T.over > 7.2) {
       tribunal = null; bossAlive = false;
+      if (RUN.stands) { standsWon(); return; }   // THE STANDS: no library, no level; back to the hub
       if (!RUN.tribunalDone) {
         runSet('tribunalDone', true);
         Save.writeLocal(); Save.flush();
@@ -35399,6 +35517,13 @@ const Codex = {
     const h = Codex.have(c);
     return h.e >= h.needE && h.u >= h.needU;
   },
+  /* Half of it: what THE UNWRITTEN's door wants (keeperTalks, UNW_CODEX).
+     The entries a full codex owes, enemies, bosses and cards together. */
+  half(c = Codex) { return Codex.halfLeft(c) <= 0; },
+  halfLeft(c = Codex) {
+    const h = Codex.have(c);
+    return Math.max(0, Math.ceil((h.needE + h.needU) * UNW_CODEX) - h.e - h.u);
+  },
   /* Completion the bookkeeper cares about is enemies + upgrades. This is the
      other kind: every entry in every section, optional ones included, and the
      secret bosses too. Nothing in the game asks for this except him, once. */
@@ -44660,6 +44785,7 @@ function resetGame() {
   aboveBegin();                          // and what may come for it (FROM ABOVE)
   upBegin();                             // and whether it may go up, and nothing up yet (THE WAY UP)
   stRunBegin();                          // and whether it is the run that goes up to free STITCHES
+  standsBegin();                         // and whether it is THE STANDS (THE FOUNDER, again)
   // and whether it is assisted (FIRST FLIGHT): only ever for one pilot on its own
   assist = runAssistNext && !MP.on && !LS.on ? { saved: false } : null;
   runAssistNext = false;
@@ -44765,6 +44891,7 @@ function gameOverRun(quiet) {
   if (opo) { opoLost(quiet); return; }
   /* STITCHES: the fight for it is no run either. Nothing is recorded (won,
      it ends at the menu by its own clock), and lost, a beat and the menu. */
+  if (RUN.stands) { standsLost(quiet); return; }   // THE STANDS: no run either; a beat, and the hub
   if (RUN.stFree) { if (RUN.stDone) { lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, stFree: true, stWon: true }; St.outT = Math.min(St.outT || 0.05, 0.05); } else stLost(quiet); return; }
   if (!quiet) uiArm = DEAD_ARM;          // a press meant for the fight is not "again" (AFTER THE RUN)
   eraMark(true);                         // flown, whatever else this run was
@@ -44996,6 +45123,7 @@ function handleKey(k) {
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.key(k); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;   // and a lost fight is no run to start again: the lock takes it back
   if (state === 'dead' && lastStats && lastStats.stFree) return;   // nor STITCHES' fight: it goes back to the menu by itself
+  if (state === 'dead' && lastStats && lastStats.stands) return;   // nor THE STANDS: back to the hub by itself
   // co-op: this machine's keys are its own pilot's (its cards, its gear)
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), () => handleKey(k)); return; }
   if (fsFilmOn()) { if (k === 'escape' || k === ' ' || k === 'enter') fsFilmClose(); return; }   // THE FIRST SNOW: the film
@@ -45337,6 +45465,7 @@ function handleClick() {
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.click(mouse.x, mouse.y); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;
   if (state === 'dead' && lastStats && lastStats.stFree) return;   // STITCHES' fight: back to the menu by itself
+  if (state === 'dead' && lastStats && lastStats.stands) return;   // THE STANDS: back to the hub by itself
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), handleClick); return; }
   if (state === 'tour') { tourClick(); return; }   // FIRST FLIGHT
   if (choice) {
@@ -45847,6 +45976,7 @@ function update(dt) {
   drawFlashT = Math.max(0, drawFlashT - dt);
   rsCardTick(dt);          // his ending outlives his body, and ends at the menu
   stOutTick(dt);           // STITCHES: its fight, lost or won, ends at the menu
+  standsOutTick(dt);       // THE STANDS: won or lost, back to the hub
   // the link is kept alive on its own clock, whatever the game is doing
   netTick(dt);
   if (MP.lostT > 0) MP.lostT -= dt;
@@ -46052,11 +46182,15 @@ function update(dt) {
      first earned him (the end of the fifth sector). He is a real fight now,
      sized to the run he meets; a question carried over from a loss or a "no"
      used to land on wave one, against a starting hull. */
-  if (RUN.devTalkDue && (!RUN.amalgamDone || P.key > 0) && !devTalkSaidNo &&
-      (!v2On() || wave >= LOOP_WAVES || freeRun) &&
+  /* (10 Dec) Only in an ordinary run (devTalkHere): the question is on the
+     profile, so a daily, a rush or an event run used to be cut into by it at
+     its first clear floor. And once THE AMALGAM is down he offers him again,
+     every run that comes as far (devTalkWhy: 'again'). */
+  const devWhy = devTalkSaidNo ? '' : devTalkWhy();
+  if (devWhy && devTalkHere() &&
       !unwritten && !amalgam && !amalCut && !root && !bossAlive && unwDeadT <= 0) {
     devTalkT -= dt;
-    if (devTalkT <= 0) startDevTalk();
+    if (devTalkT <= 0) startDevTalk(devWhy === 'again');
   }
   // pull the view out for the amalgam, ease back afterwards
   pilotDo(pilotMine(), () => {            // the view is this machine's pilot's
@@ -64122,7 +64256,7 @@ let devLine = 0, devAsk = false, devRage = 0;
 let devType = 0, devOut = 0;
 const DEV_CPS = 46;
 
-function devFullLine() { return DEV_TALK[Math.min(devLine, DEV_TALK.length - 1)]; }
+function devFullLine() { const L = devLines(); return L[Math.min(devLine, L.length - 1)]; }
 function devShown()    { const s = devFullLine();
                          return s.slice(0, Math.min(s.length, Math.floor(devType))); }
 function devTyped()    { return devType >= devFullLine().length; }
@@ -64132,8 +64266,8 @@ function devTypeTick(dt) {
     devOut -= dt * 2.8;
     if (devOut <= 0) {
       devOut = 0; devLine++; devType = 0;
-      if (devLine >= DEV_TALK.length) {
-        devLine = DEV_TALK.length - 1; devType = 1e9; devAsk = true;
+      if (devLine >= devLines().length) {
+        devLine = devLines().length - 1; devType = 1e9; devAsk = true;
       }
     }
     return;
@@ -64172,11 +64306,43 @@ const DEV_RAGE = [
   'Is that ENOUGH?'
 ];
 
+/* THE AMALGAM, again (10 Dec, the user: "allowing amalgam and founder to be
+   freely refought"). Once he is down the question was never asked again
+   without ROOT's key and THE UNWRITTEN closed a second time. Now the dev
+   offers him in every run that comes as far as the run that first met him
+   (wave 25), once; no puts it off for that run. His fight and his ending are
+   the ones he always had. */
+const DEV_AGAIN = [
+  '...You again.',
+  'I kept the pieces where you left them. Didn\'t know what else to do with them.',
+  'It still remembers how to stand up.',
+  'Go on, then. One more?'
+];
+
 /* devTalkT is the beat between the banner and him speaking; devTalkSaidNo is
    per-run, so declining quiets him now without closing the door. */
 let devTalkT = 3.2, devTalkSaidNo = false;
+let devAgain = false;                  // this talk is the rematch's (DEV_AGAIN), not his first question
+const devLines = () => (devAgain ? DEV_AGAIN : DEV_TALK);
 
-function startDevTalk() {
+/* What he has to say this run: his question, earned (devTalkDue: THE
+   UNWRITTEN closed, or a loss to him in 2.0) until THE AMALGAM is down, or
+   with ROOT's key (the way on to THE FOUNDER); or, once he is down, the
+   rematch, from wave 25. '' for nothing. */
+function devTalkWhy() {
+  if (RUN.devTalkDue && (!RUN.amalgamDone || P.key > 0) && (!v2On() || wave >= LOOP_WAVES || freeRun)) return 'first';
+  if (RUN.amalgamDone && wave >= LOOP_WAVES) return 'again';
+  return '';
+}
+// and where he may say it: an ordinary run (or the sandbox), never a mode of its own, a rite, a room up the light, the hub or a scene playing
+function devTalkHere() {
+  return !Chal.on && !rushOn() && !snowOn() && !hlAreaOn() && !PVP && !(amalRite || rootRite || oprRite || vrRite) &&
+         !inHub && !inVigil && !upIn() && !opo && !RUN.stands &&
+         !rootDeath && !rootOut && !intrusion && !turning && !amalOpen && !outro;
+}
+
+function startDevTalk(again) {
+  devAgain = !!again;
   devLine = 0; devAsk = false; devType = 0; devOut = 0;
   enemies.length = 0; ebullets.length = 0;
   state = 'devtalk'; uiArm = 0.4;
@@ -64260,14 +64426,14 @@ function drawDevTalk() {
     ctx.fillText('SPACE', cx, H - 56);
     ctx.font = "500 9px Barlow, 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = '#27272a';
-    ctx.fillText((devLine + 1) + ' / ' + DEV_TALK.length, cx, H - 36);
+    ctx.fillText((devLine + 1) + ' / ' + devLines().length, cx, H - 36);
     ctx.textBaseline = 'alphabetic';
     return;
   }
 
   ctx.font = '800 ' + Math.min(30, W * 0.031) + 'px Barlow, system-ui, sans-serif';
   ctx.fillStyle = '#f87171';
-  ctx.fillText('Do you want something harder?', cx, cy + 66);
+  ctx.fillText(devAgain ? 'Another round with it?' : 'Do you want something harder?', cx, cy + 66);
 
   const b = devButtons();
   const btn = (r, label, sub, col) => {
@@ -65855,6 +66021,7 @@ function render() {
   if (state === 'dead') {
     if (lastStats && lastStats.opo) drawOpoLost();   // ONE POINT OH: a lost fight is no run, and the lock holds
     else if (lastStats && lastStats.stFree) stDrawLost();   // STITCHES: nor is the fight for it
+    else if (lastStats && lastStats.stands) standsDrawLost();   // THE STANDS: nor is a rematch
     else { drawDead(); hlDrawDead(); aboveDrawDead(); }   // ALL HALLOWS: the word after his fight; and what ended the run, if it came from above
   }
   if (!bare) lsDrawHint();   // lockstep: who is choosing, who paused
@@ -77201,6 +77368,10 @@ function hubNear(P) {
   if (len(P.x - out.x, P.y - out.y) < 78 + P.r) { hub.near = 'out'; hub.kind = 'out'; }
   const him = hubPos({ x: -150, y: 210 });
   if (!hub.near && len(P.x - him.x, P.y - him.y) < 78 + P.r) { hub.near = 'him'; hub.kind = 'him'; }
+  if (!hub.near && standsOpen()) {
+    const sd = hubPos(STANDS_AT);
+    if (len(P.x - sd.x, P.y - sd.y) < 70 + P.r) { hub.near = 'stands'; hub.kind = 'stands'; }
+  }
   if (!hub.near) for (const o of HUB_PLINTHS) {
     const q = hubPos(o);
     if (len(P.x - q.x, P.y - q.y) < HUB_R + P.r + 18) { hub.near = o.id; hub.kind = 'plinth'; break; }
@@ -77289,6 +77460,8 @@ function drawHubWorld(P) {
 
   // ---- the plinths
   for (const o of HUB_PLINTHS) drawPlinth(o, P);
+
+  drawStandsDoor();          // THE STANDS: THE FOUNDER again, once THE TRIBUNAL is won
 
   // ---- him. Off to one side, not in the middle: this is not his room either.
   const him = hubPos({ x: -150, y: 210 });
@@ -77546,6 +77719,7 @@ function drawHubHUD() {
   let label = '', sub = '', col = COLD_COL;
   if (hub.kind === 'out') { label = 'LEAVE'; sub = 'BACK TO THE MENU'; }
   else if (hub.kind === 'him') { label = 'SPEAK'; sub = ''; }
+  else if (hub.kind === 'stands') { label = 'ENTER  \u00b7  THE STANDS'; sub = 'THE FOUNDER, AGAIN  \u00b7  NOTHING RECORDED'; col = FOUND_COL; }
   else {
     const st = hubPlinthState(hub.near);
     col = hubPlinthCol(hub.near);
@@ -77695,6 +77869,7 @@ function hubInteract(P) {
     return;
   }
   if (hub.kind === 'out') { exitHub(); return; }
+  if (hub.kind === 'stands') { standsGo(); return; }   // THE STANDS
   /* The plinths. hubCommit() and exitHub() are bridges written for the game —
      the room this was lifted from had no run to commit and no menu to go back
      to — and nothing ever called either of them, so every statue in here was
@@ -85329,13 +85504,15 @@ const KEEPER_COL = '#fcd34d';
    and the talk needs trulyFull() — so the record could never be finished and
    THE UNWRITTEN could never be reached. He only steps aside for the talk. */
 function keeperWants() {
-  return state === 'library' && !malwareOffer && Codex.complete(RUN.codex) &&
+  return state === 'library' && !malwareOffer && !Chal.on && Codex.complete(RUN.codex) &&   // (never on a shared rule sheet: a daily, a challenge)
          !(P.book && P.book.id === 'keeper') &&   // already carrying his copy this run
          !keeperTalks();
 }
 
 function keeperLine() {
   const h = Codex.have(RUN.codex);
+  // a daily, a challenge: his business is with your own runs
+  if (Chal.on) return 'Not on a run kept by somebody else\'s rules. Bring me one of your own.';
   // the talk no longer waits on a finished record, so he only claims to have
   // read one when there is one
   if (keeperTalks())
@@ -85348,6 +85525,10 @@ function keeperLine() {
     return Save.profile.keeperDone
       ? 'Again? Hand it here. I will read it again.'
       : 'That is all of it. Every entry. Hand it here.';
+  // the door is behind this desk, and the record is not half written yet
+  if (libraryBook && unwDoorLib(libraryBook.id))
+    return 'There is one more entry, and it is not for a thin record. Fill half of it first: ' +
+           Codex.halfLeft(RUN.codex) + ' to go.';
   if (h.e < h.needE && h.u < h.needU)
     return 'Still gaps in both halves. ' + (h.needE - h.e) + ' unseen, ' +
            (h.needU - h.u) + ' unwritten.';
@@ -85621,14 +85802,25 @@ const KEEPER_TALK = [
 
 let talkLine = 0, talkT = 0, talkAsk = false;
 
-/* Opens on the boss the library came from, nothing else. It used to want a
-   truly-full codex, keeperDone, and an unclosed record — and that last term
-   is why the door could vanish for good: trueEnd means THE UNWRITTEN has
-   already been closed, so finishing it once (or unlocking everything on a
-   dev build, which sets the same flag) locked the room out permanently. */
+/* THE UNWRITTEN's door: a library late enough, and half the record. It once
+   wanted a truly-full codex, keeperDone and an unclosed record — the last is
+   why the door could vanish for good (trueEnd means it has been closed), and
+   the first was beyond nearly everyone. Then it wanted only the boss the
+   library came from, which let it be opened far too early: THE SHOPKEEPER
+   ranks past NULL and can be called out of any shop, so his library opened
+   it in the first sector. Now (10 Dec, the user: "make it 50% of the codex
+   unlocked instead of full"): a sector boss's library from NULL on, ROOT's
+   or THE FOUNDER's, never THE SHOPKEEPER's, with half the codex filled
+   (Codex.half: the entries a full codex owes, enemies and cards together). */
 function keeperTalks() {
   if (state !== 'library' || malwareOffer || !libraryBook) return false;
-  const r = bossRank(libraryBook.id);
+  if (Chal.on) return false;             // nor on a shared rule sheet: a daily's or a challenge's board would carry a finale
+  return unwDoorLib(libraryBook.id) && Codex.half(RUN.codex);
+}
+// whether a library (by the boss it came from) is late enough to hold the door
+function unwDoorLib(id) {
+  if (id === 'shopkeeper') return false;
+  const r = bossRank(id);
   return r >= 0 && r >= bossRank(UNW_FROM_BOSS);
 }
 
@@ -90276,7 +90468,7 @@ Object.assign(QOL, {
 function runSaveable() {
   if (PVP || BETA || freeRun || MP.on || LS.on || netLive() || PILOTS.length > 1) return false;
   if (state !== 'play' && state !== 'pause') return false;
-  if (P.outside || inHub || inVigil || (Chal.on && (Chal.on.hl || Chal.on.snow || Chal.on.haul))) return false;
+  if (P.outside || inHub || inVigil || RUN.stands || (Chal.on && (Chal.on.hl || Chal.on.snow || Chal.on.haul))) return false;   // (THE STANDS: a rematch is no run to keep)
   if (intrusion || amalOpen || choice || campVisit || turning || con.open || arrival) return false;
   if (opo || opoRevert) return false;    // ONE POINT OH: the fight and the way in are never kept
   if (upIn() || upLiftT >= 0) return false;   // THE WAY UP: its rooms (and those apart) are never kept
@@ -91144,6 +91336,13 @@ const CHANGELOG = [
     ['new', 'From the fourth sector, casters curse you for as long as they stand: SHROUD, EXPOSED, TETHER and '
           + 'MARKED. Kill one and its curse lifts. Two afflictions at once set off a combo: EXECUTION, PINNED, '
           + 'ROT, FLAYED, HUNTED, DRAGGED or BLACKOUT.'],
+    ['new', 'Rematches. Once THE AMALGAM is down, the dev offers him again in any run that reaches wave 25. Once '
+          + 'THE TRIBUNAL is won, the hub keeps a door back into THE STANDS for THE FOUNDER (nothing recorded).'],
+    ['new', 'THE UNWRITTEN asks for half the codex now, not all of it, from NULL\'s library or later.'],
+    ['fix', 'THE SHOPKEEPER leaves his library only once THE FRACTURE is open, and never in a rush. His library '
+          + 'no longer opens THE UNWRITTEN, which could be reached from it in the first sector.'],
+    ['fix', 'The dev\'s question no longer interrupts a daily, a Boss Rush, a challenge or an event run, and the '
+          + 'Bookkeeper no longer opens THE UNWRITTEN or his own fight in a daily or a challenge.'],
     ['new', 'From the first 2.0 beta reports: elite bosses have far more health and attack faster, and '
           + 'sector bosses hit softer but attack more often, with the same warning before each.'],
     ['new', 'A 2.0 run holds sixteen different cards now, and a fusion welds its two cards into one slot. '

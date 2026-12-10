@@ -1182,6 +1182,39 @@ the build a run brings here, usually in two or three attempts and not
 always the first. `npm test` plays it from IT CLOSES for determinism
 (`unwritten`).
 
+## The endgame's doors (10 Dec 2026)
+
+Long-standing gaps in the way to the last fights, closed (`npm run test:endgame`):
+
+- **THE SHOPKEEPER's library** is left only where libraries are: with THE
+  FRACTURE open (`RUN.altPath`, as `maybeSpawnLibrary` asks), and never in a
+  rush. It used to be left for every player, portals or not.
+- **THE UNWRITTEN's door** (the Bookkeeper's talk, `keeperTalks`) wants a
+  library from NULL on (or ROOT's, or THE FOUNDER's), never THE SHOPKEEPER's,
+  and half the codex (`Codex.half`, `UNW_CODEX`: the entries a full codex owes,
+  enemies, bosses and cards together). It had been reachable from THE
+  SHOPKEEPER's library in the first sector, and before that wanted a truly
+  full codex. Short of half, the Bookkeeper says how many entries to go.
+- **THE AMALGAM, again.** Once he is down, the dev offers him in every run
+  that reaches wave 25 (`devTalkWhy`, `DEV_AGAIN`); no puts it off for that
+  run. It used to take ROOT's key and THE UNWRITTEN closed a second time.
+- **THE STANDS: THE FOUNDER, again.** Once THE TRIBUNAL is won, the hub keeps a
+  door across the floor from THE OUTSIDER (`drawStandsDoor`, `standsGo`).
+  Through it is his room, straight away, flown by the pilot selected at three
+  times its starting health and damage (`STANDS_HULL`). Nothing is recorded
+  or paid (`RUN.stands`: no boards, no CONTINUE, no library, no experience);
+  won or lost, back to the hub. The way to him (ROOT's key, THE AMALGAM opened,
+  four visits to the camp) does not come round again, so this is the way back.
+- **The dev's question** is asked only in an ordinary run (`devTalkHere`). It
+  is owed on the profile, so a daily, a rush, a challenge or an event run used
+  to be cut into by it at its first clear floor.
+- **The Bookkeeper keeps to your own runs.** A daily or a challenge can drop a
+  library (for a save with THE FRACTURE open), and his door to THE UNWRITTEN
+  and his own fight could be opened in one, a finale's score on a shared
+  board. Neither opens there now (`keeperTalks`, `keeperWants`: `!Chal.on`).
+
+The new lines (the dev's rematch, THE STANDS' card) are not voiced yet.
+
 ## Memory under fire
 
 Very high fire rate used to crash the tab: every shot and hit started its own
