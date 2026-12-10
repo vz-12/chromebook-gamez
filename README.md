@@ -1182,6 +1182,42 @@ the build a run brings here, usually in two or three attempts and not
 always the first. `npm test` plays it from IT CLOSES for determinism
 (`unwritten`).
 
+## THROWBACK (a one-day prank, until 11 Dec 2026 17:00 UTC)
+
+For one day, `/` is 1.6.4 again (14 Oct, `485315e`: the last build with the
+first UNWRITTEN), with a prank on top. Every boss has five times its health,
+twice its damage, and turns into that UNWRITTEN: a twin across the arena,
+one 11 million pool behind the 95% cut, tears that kill, your cards copied,
+and a death that rewinds the fight. Each keeps its own look and name. Every
+ordinary enemy walks like THE AMALGAM and fires all nine of his pieces'
+volleys (enemy shots in the air are capped at 1,500).
+
+- **How it is served.** A small script at the top of `index.html` sends `/`
+  to `throwback.html` until `UNTIL`. The throwback puts `/` back in the
+  address bar. Past `UNTIL` the gate does nothing, and `throwback.html`
+  sends anyone still on it back to `/`, so it **ends by itself** with no
+  deploy. `?noprank` skips it, and the tests (webdriver) never see it.
+- **Nothing is kept or sent.** Its seal (`scripts/throwback/seal.js`) runs
+  before 1.6.4: storage and cookies read through to the player's own but
+  every write stays in the page's memory, there is no IndexedDB (1.6.4's
+  Fireproof save), and nothing goes to any `/api/` path or to esm.sh. 1.6.4's
+  merge would strip every field added since October from a save, so this is
+  what keeps saves, accounts, boards and credits exactly as they were. The
+  game plays offline: no boards, account or co-op for the day.
+- **The files.** `npm run build:throwback` (`scripts/throwback-build.mjs`)
+  writes `throwback.html`, `onepointoh/first-throwback.html` (ONE POINT OH's
+  copy, sealed the same way), `hl-art-throwback.js` and
+  `music/manifest-throwback.json` from `485315e`, the seal and
+  `scripts/throwback/prank.js`. Today's engine is untouched: its build id is
+  the same, so PvP's recordings still play.
+- **Ending it early,** or tidying up after: delete the gate in `index.html`
+  and those four files. The end time is `UNTIL` in the gate and in
+  `scripts/throwback-build.mjs`; the build's `--check` fails if they differ.
+
+```sh
+npm run test:throwback                     # about a minute: a browser, every boss, the seal
+```
+
 ## The endgame's doors (10 Dec 2026)
 
 Long-standing gaps in the way to the last fights, closed (`npm run test:endgame`):
