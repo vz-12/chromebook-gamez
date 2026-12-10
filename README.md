@@ -1182,6 +1182,39 @@ the build a run brings here, usually in two or three attempts and not
 always the first. `npm test` plays it from IT CLOSES for determinism
 (`unwritten`).
 
+## The endgame's doors (10 Dec 2026)
+
+Long-standing gaps in the way to the last fights, closed (`npm run test:endgame`):
+
+- **THE SHOPKEEPER's library** is left only where libraries are: with THE
+  FRACTURE open (`RUN.altPath`, as `maybeSpawnLibrary` asks), and never in a
+  rush. It used to be left for every player, portals or not.
+- **THE UNWRITTEN's door** (the Bookkeeper's talk, `keeperTalks`) wants a
+  library from NULL on (or ROOT's, or THE FOUNDER's), never THE SHOPKEEPER's,
+  and half the codex (`Codex.half`, `UNW_CODEX`: the entries a full codex owes,
+  enemies, bosses and cards together). It had been reachable from THE
+  SHOPKEEPER's library in the first sector, and before that wanted a truly
+  full codex. Short of half, the Bookkeeper says how many entries to go.
+- **THE AMALGAM, again.** Once he is down, the dev offers him in every run
+  that reaches wave 25 (`devTalkWhy`, `DEV_AGAIN`); no puts it off for that
+  run. It used to take ROOT's key and THE UNWRITTEN closed a second time.
+- **THE STANDS: THE FOUNDER, again.** Once THE TRIBUNAL is won, the hub keeps a
+  door across the floor from THE OUTSIDER (`drawStandsDoor`, `standsGo`).
+  Through it is his room, straight away, flown by the pilot selected at three
+  times its starting health and damage (`STANDS_HULL`). Nothing is recorded
+  or paid (`RUN.stands`: no boards, no CONTINUE, no library, no experience);
+  won or lost, back to the hub. The way to him (ROOT's key, THE AMALGAM opened,
+  four visits to the camp) does not come round again, so this is the way back.
+- **The dev's question** is asked only in an ordinary run (`devTalkHere`). It
+  is owed on the profile, so a daily, a rush, a challenge or an event run used
+  to be cut into by it at its first clear floor.
+- **The Bookkeeper keeps to your own runs.** A daily or a challenge can drop a
+  library (for a save with THE FRACTURE open), and his door to THE UNWRITTEN
+  and his own fight could be opened in one, a finale's score on a shared
+  board. Neither opens there now (`keeperTalks`, `keeperWants`: `!Chal.on`).
+
+The new lines (the dev's rematch, THE STANDS' card) are not voiced yet.
+
 ## Memory under fire
 
 Very high fire rate used to crash the tab: every shot and hit started its own
@@ -1247,14 +1280,46 @@ chooses it:
   THE ARCHIVIST; healers never mend each other.
 - **Builds** (BUILDS in `index.html`). A round that kills stops there; every
   extra barrel (Split Barrel, Twin Link, Backdraft) costs range, steeply when
-  stacked; a run holds twelve different cards (`V2_SLOTS`), then deals only
+  stacked; a run holds sixteen different cards (`V2_SLOTS`), then deals only
   what it holds, then SPARES; one DOCTRINE a run from level 8 (MARKSMAN,
   BUCKSHOT, PENETRATOR, HIVE MIND, IRONCLAD, CONDUIT), each striking the cards
   that fight it; and SPECIALIST, MASTERY and CHOKE. None of these cards is in
   `UPGRADES`, so the codex is unchanged.
 - **Elite bosses** (ELITE BOSSES). From the second sector a sector boss may come
-  elite (`ELITE_CHANCE`, climbing with depth): 45% more health and an affix
-  (ENRAGED, WARDED, UNDYING, HAILSTORM, HERALD). Double credits and a level.
+  elite (`ELITE_CHANCE`, climbing with depth): 2.2 times the health
+  (`V2.eliteHp`), quicker attacks, and an affix (ENRAGED, WARDED, UNDYING,
+  HAILSTORM, HERALD). Double credits and a level.
+- **After the first beta reports** (bug report #4, 9 Dec): a sector boss hits 30%
+  softer and attacks 30% more often (`V2.bossHit`, `V2.bossPace`); a full hand's
+  shop sells spares; a fusion welds its two cards into one slot; the curve past
+  wave 25 climbs steeper. Then (the user): sixteen slots instead of twelve, and
+  a counter priced against the purse it was opened with (`v2ShopPrice`): the
+  whole of it costs the purse ÷ `V2.shopWealth` (1.5), so what a pilot carries
+  buys about a shop and a half; never below the list prices, discounts kept.
+- **Afflictions and covens** (AFFLICTIONS, 10 Dec). Ten enemies, sent only in
+  COVENS of two to four from a 2.0 run's third wave (`covenOn`; never a boss
+  wave, a room apart, the sandbox or an assisted first sector). A coven keeps
+  one beat (`covenBeat`, 4.4 s quickening to 2.6 s): its members light up
+  together for `COV_TELE` (0.9 s, a white thread between them, a ring closing
+  on each) and strike at once. Six put their affliction on you when a hit of
+  theirs lands (`AFF_DUR`: longer each sector deeper): HUSH SILENCE (the weapon
+  stops: 0.8 s, +0.2 s a sector, at most 3 s), FLAYER DEEP CUT (double damage),
+  BOG MIRE (half speed), CLAMP JAM (no dash), BLIGHT WITHER (nothing heals),
+  HEXER HEX (hits 40% softer). Four casters, from the fourth sector, curse you
+  the moment they arrive and for as long as they stand: VEIL SHROUD (you see
+  250 round the hull; the VEIL shows through), BREACH EXPOSED (shields, the
+  shell and armour do nothing), ANCHOR TETHER (chained, and hauled on its
+  beat), SEER MARKED (every enemy round bends toward you). Two at once
+  (`COMBOS`): EXECUTION (SILENCE + DEEP CUT: a mark that sets and falls, a
+  sixth of your health and doubled), PINNED (MIRE + JAM: rooted a second), ROT
+  (WITHER + HEX: 2.5% a second), FLAYED (DEEP CUT + EXPOSED: triple), HUNTED
+  (SHROUD + MARKED: their rounds faster), DRAGGED (TETHER + MIRE: reeled in),
+  BLACKOUT (SILENCE + SHROUD: drones and sentries stop too). Each coven is built
+  to land one combo (`COVENS`). A shield, the shell, a dodge or a parry turns an
+  affliction aside with its hit; a death cheated clears them; a coven killed
+  whole pays. The state is on the pilot (`P.aff`, counted in `P.affN`) and every
+  reader checks the count, so where none is sent nothing changes. No codex
+  entry yet. `--set covens=false` turns them off in the simulator.
 
 To make 2.0 everyone's game, `v2In()` returns true for every save (and the
 card and the chip go).

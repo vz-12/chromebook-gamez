@@ -370,6 +370,37 @@ HIVE MIND, IRONCLAD, CONDUIT); SPECIALIST, MASTERY and CHOKE; and ELITE BOSSES
 (ENRAGED, WARDED, UNDYING, HAILSTORM, HERALD) from the second sector. README,
 VOIDRUNNER 2.0, has the figures.
 
+### The first beta reports (9 Dec)
+
+Bug report #4, an EMBER run at wave 43 (level 57, 23 minutes, never died):
+"only getting shops that had nothing to give ... with fusion it doesn't work
+since you can only get 12 cards ... bosses giving more of a warning before
+hitting but they do it more and faster ... the elite bosses are still super ez
+to kill bc they have no hp, and attack to slow ... but the elites rock". So:
+elites at 2.2 times the health and quicker; sector bosses softer and more
+often (THE OTHER keeps its pace); spares at a full hand's shop; a fusion frees
+a slot; then, from the user, sixteen slots (was twelve) and shops priced
+against the purse (1.5 shops ≈ what you carry, v2ShopPrice); the curve past 25 at 1.15 a wave (bosses 1.12,
+damage 1.075). The same player's black screen (#5, and #1-#3 before it) is
+LOST FOR GOOD in index.html: a main canvas the browser never gives back now
+pauses and saves the run and offers a reload into CONTINUE.
+
+### Afflictions and covens (10 Dec)
+
+The user: "adding enemies that debuff the player on spawn or successful hit
+(the later game ones on spawn) things like silence (stopping shooting for a set
+number of time depending on run depth) and deep cut (doubling damage taken) and
+then we can have them sync together so that they attack together and combo
+their status effects, make about 10 enemies with their unique effects". So ten
+afflicters (six on a hit: SILENCE, DEEP CUT, MIRE, JAM, WITHER, HEX; four
+casters from the fourth sector, on arrival and while they stand: SHROUD,
+EXPOSED, TETHER, MARKED), sent in covens that keep one beat and strike
+together, each coven built to land one of seven combos. README, VOIDRUNNER
+2.0, has the figures; AFFLICTIONS in `index.html` has the reasons. In the
+simulator (god mode, 30 minutes), the runner bot's waves take longer with
+covens than without (`--set covens=false`); the bot never chases, so the
+casters were pulled in to sit inside a stacked gun's range (`AFX_WANT`).
+
 ### What 2.0 never touches (the audit, 9 Dec)
 
 Checked pilot by pilot and mode by mode; `npm run test:v2` holds each one.
@@ -413,6 +444,12 @@ Checked pilot by pilot and mode by mode; `npm run test:v2` holds each one.
 6. Beat any final boss: ∞ INFINITE appears on the menu, with its own picture.
 7. Say no on the card (or switch the chip off): the old game, wave 26's loop,
    the immortal AMALGAM.
+8. Covens: from wave 3 a pair arrives named (THE QUIET, THE SNARE...) with
+   its combo under the name. Watch the thread between them go white: that is
+   the strike coming. Get hit by a HUSH and your gun stops (the chip by the
+   health bar counts it down); by a HUSH and a FLAYER, and EXECUTION marks you:
+   move once it sets. From wave 16 the casters: a VEIL darkens the room until
+   it dies, an ANCHOR chains you to it.
 
 `npm run test:v2` checks all of this headless, both sides of the gate.
 

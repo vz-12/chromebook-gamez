@@ -511,6 +511,47 @@ function gfxWatch(c, name) {
 function gfxNote(what) {
   if (gfxNotes++ < 6 && typeof Bug !== 'undefined') Bug.err('gfx', what);
 }
+/* LOST FOR GOOD (9 Dec 2026). The bug reports (four of the first six) show the
+   page's own canvas going too ('main canvas lost'), and a lost main canvas is
+   not made again by a resize: only the browser gives it back, and on a
+   Chromebook under load it sometimes never does. The game then ran on, unseen,
+   behind a black screen, while the menus over it still worked. So if the main
+   canvas stays lost for two seconds the run is paused and saved (CONTINUE), and
+   a card made of the page, not the canvas, offers a reload: the run comes back
+   from where it stopped. If the browser gives the canvas back first, the card
+   goes again on its own. Drawing only: nothing here reaches the simulation. */
+let gfxLostAt = 0, gfxLostCard = null;
+function gfxLostTick() {
+  if (!gfxIsLost(cv)) {
+    gfxLostAt = 0;
+    if (gfxLostCard) { try { gfxLostCard.remove(); } catch (e) {} gfxLostCard = null; gfxHealWant = true; }
+    return;
+  }
+  const now = performance.now();
+  if (!gfxLostAt) { gfxLostAt = now; return; }
+  if (gfxLostCard || now - gfxLostAt < 2000 || typeof document === 'undefined') return;
+  let saved = false;
+  try {
+    if (state === 'play' && !(typeof LS !== 'undefined' && LS.on)) state = 'pause';   // a run nobody can see is not played on (alone; a shared one is the other pilot's too)
+    saved = runSave();
+  } catch (e) { saved = false; }
+  gfxNote('main canvas stayed lost: reload offered' + (saved ? ', run saved' : ''));
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;' +
+    'background:rgba(3,5,10,0.94);font:15px/1.5 Barlow,system-ui,sans-serif;color:#e2e8f0;text-align:center';
+  wrap.innerHTML = '<div style="max-width:440px;padding:26px 28px;border:1px solid rgba(148,163,184,.4);border-radius:12px;background:#0b1020">' +
+    '<div style="font:700 22px \'Chakra Petch\',Barlow,sans-serif;letter-spacing:.06em;margin-bottom:8px">THE SCREEN WAS LOST</div>' +
+    '<div style="color:#94a3b8;margin-bottom:18px">The browser dropped the game\'s picture and has not given it back. ' +
+    (saved ? 'Your run is saved: reload and CONTINUE picks it up where it stopped.' : 'Reload to get it back.') + '</div>' +
+    '<button type="button" style="font:700 14px Barlow,sans-serif;letter-spacing:.14em;padding:10px 26px;border-radius:8px;' +
+    'border:1px solid #67e8f9;background:#0e2a33;color:#e0f2fe;cursor:pointer">RELOAD  [ENTER]</button></div>';
+  const go = () => { try { runSaveNow(); } catch (e) {} location.reload(); };
+  wrap.querySelector('button').onclick = go;
+  wrap.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  addEventListener('keydown', function k(e) { if (!gfxLostCard) { removeEventListener('keydown', k, true); return; } if (e.key === 'Enter') { e.preventDefault(); go(); } }, true);
+  document.body.appendChild(wrap);
+  gfxLostCard = wrap;
+}
 // the post pass's buffers: is any of them gone?
 const fxDown = () => gfxIsLost(cScene) || gfxIsLost(cChan) || bloomTaps.some(t => gfxIsLost(t.ctx));
 // everything made again: the main canvas's backing, the buffers, the tiles and the glow sprites (render(), at its top)
@@ -3217,7 +3258,9 @@ function newPlayer() {
     brakeT: 0, brakeUsed: 0, dashHits: 0, waveClock: 0,
     rootCmd: 0, rootCmdT: 0, key: 0,
     salvageUsed: false, lastTarget: null,
-    svc: {}                      // VOIDRUNNER 2.0: the shop's boosts bought this run (svcN)
+    svc: {},                     // VOIDRUNNER 2.0: the shop's boosts bought this run (svcN)
+    // VOIDRUNNER 2.0: what is on it (AFFLICTIONS): by id, how many, the combos running, WITHER's ceiling, PINNED, EXECUTION's mark, ROT's clock
+    aff: {}, affN: 0, affCo: {}, affCap: -1, affPin: 0, affExec: null, affRotT: 0
   };
   if (p.outside) outsideCall(C.id, 'init', p);   // and its own state, on p.ox
   return p;
@@ -4004,7 +4047,7 @@ function applyFusion(u) {
                    steeply stacked, 1 / (1 + 0.1E + 0.015E²) for E extra
                    (v2RangeMul, V2.barrelA and barrelB). The lance's reach pays the same. CHOKE buys
                    some back.
-     THE SLOTS     twelve different cards a run (V2_SLOTS). Full, a level
+     THE SLOTS     sixteen different cards a run (V2_SLOTS; twelve at first). Full, a level
                    deals only what you already hold; when that is all maxed,
                    SPARES. So a run is twelve choices, not the whole list.
      DOCTRINES     one a run, offered from level 8 every fourth level: a style
@@ -4016,7 +4059,7 @@ function applyFusion(u) {
                    card maxed: two reasons to go narrow and deep.
    None of them is in UPGRADES, which the codex counts (as with FUSIONS); what a
    pilot holds of them is P.v2c, and the doctrine P.doctrine. */
-const V2_SLOTS = 12;
+const V2_SLOTS = 16;   // (12 at first; the user, 9 Dec: "why don't we expand card slots and instead make shops cost far more")
 const DOC_COL = '#fb7185';
 RARITY.doctrine = DOC_COL;
 RARITY.spare = '#94a3b8';
@@ -4067,13 +4110,17 @@ const upOf = id => (UP_MAP || (UP_MAP = new Map(UPGRADES.map(u => [u.id, u])))).
 const v2Have = (p, id) => (p.v2c && p.v2c[id]) | 0;
 const v2Holds = (p, ids) => ids.some(id => (p.up[id] || 0) > 0);
 const cardHave = u => u.v2card || u.spare || u.doctrine ? v2Have(P, u.id) : (P.up[u.id] || 0);
-// the different cards a pilot holds (a slot each): ordinary ones and 2.0's own
+// the different cards a pilot holds (a slot each): ordinary ones and 2.0's own.
+// A FUSION welds its two cards into one slot (feedback, 9 Dec: fusions and twelve slots fought each other)
 function slotsUsed(p) {
   let n = 0;
   for (const id in p.up) if (p.up[id] > 0 && upOf(id)) n++;
   for (const u of V2_CARDS) if (v2Have(p, u.id) > 0) n++;
-  return n;
+  if (p.fused) n -= Object.keys(p.fused).length;
+  return Math.max(0, n);
 }
+// how many slots this pilot has (one constant for now; a function, so a later rule can move it per pilot)
+const slotCap = p => V2_SLOTS;
 function maxedCount(p) {
   let n = 0;
   for (const id in p.up) { const u = upOf(id); if (u && p.up[id] >= u.max) n++; }
@@ -4093,7 +4140,7 @@ function v2BuildMul() {
   if (!v2On()) return 1;
   let m = 1;
   const f = v2Have(P, 'v2_focus');
-  if (f) m *= 1 + 0.05 * f * Math.max(0, V2_SLOTS - slotsUsed(P));
+  if (f) m *= 1 + 0.05 * f * Math.max(0, slotCap(P) - slotsUsed(P));
   const ma = v2Have(P, 'v2_mastery');
   if (ma) m *= 1 + 0.05 * ma * maxedCount(P);
   return m;
@@ -4111,7 +4158,7 @@ function v2PoolOf(base) {
   const doc = DOC_BY[P.doctrine], ban = (doc && doc.ban) || [];
   let pool = base.filter(u => !ban.includes(u.id));
   pool = pool.concat(V2_CARDS.filter(u => v2Have(P, u.id) < u.max && (!u.ok || u.ok(P))));
-  if (slotsUsed(P) >= V2_SLOTS) pool = pool.filter(u => cardHave(u) > 0);
+  if (slotsUsed(P) >= slotCap(P)) pool = pool.filter(u => cardHave(u) > 0);
   return pool;
 }
 function v2Spares() { return V2_SPARES.filter(u => v2Have(P, u.id) < u.max); }
@@ -4119,8 +4166,40 @@ function v2Spares() { return V2_SPARES.filter(u => v2Have(P, u.id) < u.max); }
 function v2SlotsBlock(u) {
   if (!u || !v2On() || P.weapon === 'body' || P.weapon === 'blade') return false;
   if (u.spare || u.fusion || u.doctrine || cardHave(u) > 0) return false;
-  return slotsUsed(P) >= V2_SLOTS;
+  return slotsUsed(P) >= slotCap(P);
 }
+/* What the counter sells once the slots fill (feedback, 9 Dec: "only getting
+   shops that had nothing to give"): spares where the cards would be. */
+function v2ShopFill(items, nUp) {
+  if (!v2On() || P.weapon === 'body' || P.weapon === 'blade') return;
+  const price = c => Math.round(c * (1 + stageAbs * 0.15) * hardPrice() * insiderMul() * zShopMul());
+  let ups = items.filter(it => it.kind === 'up').length;
+  for (const u of v2Spares()) {
+    if (ups >= nUp) break;
+    items.push({ kind: 'up', up: u, name: upName(u), desc: upDesc(u), rar: u.rar, cost: price(40) });
+    ups++;
+  }
+}
+/* THE COUNTER KNOWS WHAT YOU CARRY (the user, 9 Dec: "make shops cost far
+   more, 1.5 shops should always ≈ whatever the player has money wise"). A
+   2.0 counter is priced against the purse you walked in with (shopBank, set as
+   the shop opens): the whole of it, cards and services, comes to that purse ÷
+   V2.shopWealth, so what you carry buys about a shop and a half. Never below
+   the listed prices, so a thin purse pays what it always did; a hoard pays for
+   being a hoard. A reroll is priced the same way, and a rerolled counter keeps
+   the purse it was opened with. Returns the multiplier (1 off 2.0). */
+let shopBank = 0, shopMul = 1;
+function v2ShopPrice(items) {
+  shopMul = 1;
+  if (!v2On()) return 1;
+  const total = items.reduce((t, it) => t + (it.cost || 0), 0);
+  if (total <= 0) return 1;
+  // a discount (TAURUS, Insider Trading) still comes off what the purse sets: the target carries it too
+  shopMul = Math.max(1, shopBank / V2.shopWealth * zShopMul() * insiderMul() / total);
+  if (shopMul > 1) for (const it of items) if (it.cost) it.cost = Math.round(it.cost * shopMul);
+  return shopMul;
+}
+const rerollPrice = () => Math.round((30 + shopRerolls * 25) * (P.insider ? 2 : 1) * (v2On() ? shopMul : 1));
 // a doctrine to deal this level, if one is due: from level 8, every fourth level, until one is taken
 function doctrineDue() {
   if (!v2On() || PVP || P.doctrine || P.weapon === 'body' || P.weapon === 'blade') return null;
@@ -4194,6 +4273,17 @@ const ETYPE = {
   longwatch:{r: 24, hp: 300, spd: 96,  dmg: 22, col: '#f0abfc', xp: 60, score: 500, sides: 3 },
   legion:  { r: 28, hp: 380, spd: 44,  dmg: 14, col: '#bef264', xp: 60, score: 500, sides: 7 },
   cell:    { r: 10, hp: 8,   spd: 150, dmg: 8,  col: '#d9f99d', xp: 1,  score: 6,  sides: 4 },
+  // --- VOIDRUNNER 2.0: the afflicters, sent only in covens (AFFLICTIONS); never in a sector's pool ---
+  hush:    { r: 14, hp: 30,  spd: 84,  dmg: 7,  col: '#e2e8f0', xp: 4,  score: 45,  sides: 5 },
+  flayer:  { r: 15, hp: 36,  spd: 104, dmg: 11, col: '#f43f5e', xp: 4,  score: 48,  sides: 3 },
+  bog:     { r: 18, hp: 46,  spd: 58,  dmg: 9,  col: '#a3e635', xp: 4,  score: 44,  sides: 7 },
+  jammer:  { r: 14, hp: 32,  spd: 92,  dmg: 8,  col: '#38bdf8', xp: 4,  score: 44,  sides: 4 },
+  blight:  { r: 15, hp: 34,  spd: 74,  dmg: 6,  col: '#f59e0b', xp: 4,  score: 44,  sides: 6 },
+  hexer:   { r: 15, hp: 40,  spd: 70,  dmg: 8,  col: '#c084fc', xp: 5,  score: 50,  sides: 5 },
+  veil:    { r: 20, hp: 150, spd: 60,  dmg: 10, col: '#818cf8', xp: 14, score: 160, sides: 8 },
+  breach:  { r: 23, hp: 190, spd: 46,  dmg: 14, col: '#fb923c', xp: 14, score: 160, sides: 6 },
+  anchor:  { r: 25, hp: 230, spd: 36,  dmg: 12, col: '#cbd5e1', xp: 14, score: 160, sides: 4 },
+  seer:    { r: 17, hp: 130, spd: 72,  dmg: 10, col: '#facc15', xp: 14, score: 160, sides: 3 },
   // --- THE FIRST SNOW: THE FROST LEGION's horde. `mauler` is the film's brute (`brute` is the HULK). See THE FIRST SNOW ---
   puff:    { r: 10, hp: 8,   spd: 150, dmg: 5,  col: '#bae6fd', xp: 1, score: 8,  sides: 8 },
   leaper:  { r: 14, hp: 26,  spd: 96,  dmg: 12, col: '#7dd3fc', xp: 3, score: 30, sides: 4 },
@@ -6339,9 +6429,13 @@ function altPool() {
 const v2On = () => !!RUN.v2 && !PVP && !Chal.on && !rushOn() && !snowOn() && !hlAreaOn()   // (THE TWELVE DAYS and an event's areas are not always a Chal)
                 && !(amalRite || rootRite || oprRite || vrRite);
 const V2 = {
-  ramp: 1.13, bossRamp: 1.11, dmgRamp: 1.06,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve)
+  ramp: 1.15, bossRamp: 1.12, dmgRamp: 1.075,   // the curve a wave past 25 (hpCurve, bossHpCurve, dmgCurve; steeper after the 9 Dec feedback: wave 43 was "boring")
   bossEase: 0.72,          // a boss's health at wave 1, eased up to whole by wave 25 (bossHpCurve)
   killStops: true,         // BUILDS, THE KILL: a round that kills stops there
+  shopWealth: 1.5,         // a counter costs what you walked in with ÷ this: 1.5 shops ≈ your purse (v2ShopPrice)
+  bossHit: 0.7, bossPace: 1.3,   // a sector boss hits softer and attacks more often (feedback, 9 Dec: "more warning ... more and faster")
+  covens: true,            // AFFLICTIONS: whether 2.0 sends its covens at all (the simulator turns them off, to compare)
+  eliteHp: 2.2, elitePace: 1.25, eliteSpd: 1.1,   // ELITE BOSSES (feedback, 9 Dec: "no hp, and attack too slow")
   barrelA: 0.10, barrelB: 0.015,   // BUILDS, THE BARRELS: range ÷ (1 + aE + bE²) for E extra rounds
   armorStep: 3.0, drStep: 0.012,   // boss armour and DR a wave past the gate (the normal game's: 5.5 and 0.016)
   waveClear: 600,          // a wave cleared, × how deep
@@ -6560,6 +6654,7 @@ let stage = STAGES[0], stageIdx = 0, loopNum = 0;
    all of them — STAGES stops at THE NULLCORE, so the ones past it (curator,
    theother, keeper) are not in the rotation and would rank -1. */
 const UNW_FROM_BOSS = 'nullcore';
+const UNW_CODEX = 0.5;                  // THE UNWRITTEN: the share of the codex the Bookkeeper wants first (Codex.half)
 const BOSS_ORDER = Object.keys(BOSSES);
 const bossRank = id => BOSS_ORDER.indexOf(id);
 let normalIdx = 0, altIdx = -1;
@@ -6608,6 +6703,7 @@ function spawnEnemy(type, x, y, opts = {}) {
   if (type === 'risen' || type === 'gravedigger') hlYardSpawned(e, opts);   // and THE YARD: a risen's gun and grave, the errand's digger
   enemies.push(e);
   if (SPEC[type]) specInit(e);           // LONG RUNS: a specialist sets itself up
+  if (AFX[type]) afxInit(e);             // VOIDRUNNER 2.0: an afflicter (AFFLICTIONS)
   if (hackBy) hackKin(e);                // called up by one of yours: kin
   tale('spawn', e);                      // FORGOTTEN TALES: a fight's clock starts, read only
   return e;
@@ -7796,6 +7892,7 @@ function damageEnemy(e, dmg, crit, srcX, srcY, opts = {}) {
      read by nothing — it took your upgrades back and you hit as hard as ever.
      Yours only: a stolen body hits at its own weight, and a kill is a kill. */
   if (P.dmgMulT > 0 && !opts.enemy && !opts.hacked && !opts.kill) dmg *= P.dmgMulV || 1;
+  if (P.affN > 0 && P.aff.hex && !opts.enemy && !opts.hacked) dmg *= HEX_MUL;   // VOIDRUNNER 2.0: HEX (AFFLICTIONS)
   // boss armour: no single hit may exceed the cap, however it was delivered.
   // Applied after vuln so baiting the stun still pays, just not unboundedly.
   if (e.dmgCap !== undefined && dmg > e.dmgCap) {
@@ -7993,6 +8090,7 @@ function killBody(e, ang) {
   tale('kill', e);                       // FORGOTTEN TALES: read, never written back
   outsideEv('kill', e);                  // an outside pilot's kit hears every death (OUTSIDE PILOTS)
   stLearn(e);                            // STITCHES: whatever dies is a shape it knows (to whoever landed it)
+  if (e.cov) covenFell(e);               // VOIDRUNNER 2.0: one of a coven, put down (AFFLICTIONS)
   if (upIn()) upCall('ev', 'kill', e);   // and in the rooms up the light (or apart), their module (THE WAY UP)
   hlOnKill(e);                           // ALL HALLOWS: the cold gourds are pieces
   fsOnKill(e);                           // THE FIRST SNOW: the pear tree's present, a dove's mate
@@ -8215,7 +8313,7 @@ function hurtPlayer(dmg, opts) {
   if (opts && opts.pure) {
     P.hp -= Math.max(0.5, dmg);
     waveHit = true;                      // VOIDRUNNER 2.0: this wave is no longer untouched
-    P.hitBy = '';                        // the floor, or the pilot's own build: nobody to name
+    P.hitBy = (opts && opts.name) || '';   // the floor, or the pilot's own build: nobody to name (or a 2.0 combo, by its name: AFFLICTIONS)
     P.hurtFlash = Math.max(P.hurtFlash, 0.5);
     if (P.hp <= 0) { if (P.roninVow) vowUndead(); else reviveOrDie(); }   // RONIN's V: the dead do not die twice
     return;
@@ -8231,7 +8329,7 @@ function hurtPlayer(dmg, opts) {
   }
   // CANCER's shadow, THE MOLT: outside your shell, movement is what gets you hurt, and nothing blocks
   if (P.molt && len(P.vx, P.vy) > 60) dmg *= 2.5;
-  if (P.shield > 0 && !P.molt) {
+  if (P.shield > 0 && !P.molt && !affExposed()) {   // VOIDRUNNER 2.0: EXPOSED, nothing blocks (AFFLICTIONS)
     P.shield--; P.shieldT = 0; P.iframe = 0.7;
     zShieldBlock(dmg, opts);             // CANCER: the shell bursts, and at II throws it back
     ringFx(P.x, P.y, P.r, 74, COL.shield, 0.4, 4);
@@ -8241,7 +8339,7 @@ function hurtPlayer(dmg, opts) {
     return;
   }
   // Shell is not a shield: it is a grace window that regrows on its own
-  if (P.shell && P.shellUp && !P.molt) {
+  if (P.shell && P.shellUp && !P.molt && !affExposed()) {
     P.shellUp = false; P.shellT = 0; P.iframe = 0.5;
     floatText(P.x, P.y - 30, 'SHELL', COL.shield, 15);
     ringFx(P.x, P.y, P.r, 60, COL.shield, 0.3, 3);
@@ -8254,13 +8352,14 @@ function hurtPlayer(dmg, opts) {
   // at least 1 lands, or a hidden pilot's duel floor (duel.js), so its own scale still counts for its smallest blows
   const least = opts && opts.pvp && opts.pvp.floor > 0 ? opts.pvp.floor : 1;
   let d = Math.max(least, dmg * P.frailty * zHurtMul(opts) * nightMul * brokenMul * assistMul
-                        - (P.molt ? 0 : P.armor + zArmorAdd()) * (opts && opts.pvp ? opts.pvp.armor : 1));
+                        - (P.molt || affExposed() ? 0 : P.armor + zArmorAdd()) * (opts && opts.pvp ? opts.pvp.armor : 1));
+  if (P.affN > 0) d *= affHurtMul();     // VOIDRUNNER 2.0: DEEP CUT, and FLAYED (AFFLICTIONS)
   if (opts && opts.pvp) d = Math.min(d, opts.pvp.cap);   // PvP mode: the duel's caps hold, whatever the build (duel.js)
   // what the blow takes, returned: a Second Wind or a brake after it is the pilot's own health, not the blow given back (PvP counts it, duel.js)
   const took = Math.min(d, Math.max(0, P.hp));
   P.hp -= d;
   zCarapace();                           // CANCER III: under a quarter, the shell shuts
-  P.hitBy = hitName(opts && opts.src);   // what the report names, if this one is the last (AFTER THE RUN)
+  P.hitBy = (opts && opts.name) || hitName(opts && opts.src);   // what the report names, if this one is the last (AFTER THE RUN)
   // most of it can still be won back, but the parry chain is gone
   if (isBlade()) { bladeRallyAdd(d); bladeChainBreak('hit'); }
   P.iframe = opts && opts.pvp ? opts.pvp.mercy : 0.62; P.hurtFlash = 1;
@@ -8270,11 +8369,13 @@ function hurtPlayer(dmg, opts) {
   drawFlashT = 0.09; shake(0.42); Audio_.hurt();
   burst(P.x, P.y, 16, '#ef4444', 220, 3, 0.5);
   floatText(P.x, P.y - 26, '-' + Math.round(d), '#fca5a5', 16);
+  if (afxAny && opts && opts.src) affHit(opts.src);   // VOIDRUNNER 2.0: what a HUSH or a FLAYER carries is on you now (AFFLICTIONS)
   if (P.hp <= 0) { if (P.roninVow) vowUndead(); else reviveOrDie(); }   // RONIN's V: the dead do not die twice
   return took;
 }
 
 function reviveOrDie() {
+    affClear();                          // VOIDRUNNER 2.0: a death, cheated or not, takes what was on you with it (AFFLICTIONS)
     /* THE AMALGAM: you are not allowed to die, you are only allowed to become
        a smaller number. Each lethal hit shifts the decimal one place — 1, then
        0.1, then 0.01 — so the bar keeps reading something and never empties.
@@ -8872,12 +8973,12 @@ function startWave() {
      wave that could never resolve. A bossless sector runs an ordinary wave. */
   const bd = BOSSES[stage.boss];
   // THE WAY UP: a room apart may take a sector's boss wave (its module's sector hook); then that boss never comes
-  if (wave % 5 === 0 && bd && !stage.up && upSector()) { longWaveStart(true); spawnT = 0; waveTimer = 0; return; }
+  if (wave % 5 === 0 && bd && !stage.up && upSector()) { longWaveStart(true); covenWaveStart(true); spawnT = 0; waveTimer = 0; return; }
   if (wave % 5 === 0 && bd) {
     bossAlive = true;
     banner(bd.name + '   INBOUND', bd.col);
     Audio_.boss();
-    eliteRoll(spawnRing('boss'));        // VOIDRUNNER 2.0: it may come ELITE
+    { const b = spawnRing('boss'); v2BossTune(b); eliteRoll(b); }   // VOIDRUNNER 2.0: its pace, and it may come ELITE
     bossBornAt = elapsed;                // VOIDRUNNER 2.0: its par runs from here
     spawnBudget = Math.round((5 + Math.floor(wave * 0.7)) * chalBudget() * hardBudget());
     upWave(true);                        // a sector's light goes out as its boss comes (THE WAY UP)
@@ -8893,6 +8994,7 @@ function startWave() {
   waveTimer = 0;
   waveHit = false;                       // VOIDRUNNER 2.0: an untouched wave pays more
   longWaveStart(bossAlive);              // LONG RUNS: its pace, and its specialists
+  covenWaveStart(bossAlive);             // VOIDRUNNER 2.0: its covens (AFFLICTIONS)
 }
 
 function updateWaves(dt) {
@@ -8922,6 +9024,7 @@ function updateWaves(dt) {
     spawnT = hlB ? hlBossTrickle() : Math.max(0.24, 1.5 - wave * 0.05) / longPace();   // LONG RUNS: a big wave sends faster
   }
   longSpecTick();                            // LONG RUNS: a specialist, once its share of the wave is out
+  covenWaveTick();                           // VOIDRUNNER 2.0: a coven, once its share is out (AFFLICTIONS)
   if (stage.deep && !nodesDone) return;      // the door is still held shut
   if (spawnBudget <= 0 && hlWaveThreats() === 0 && !bossAlive) {
     // the room is clear, so anyone on the floor gets back on their feet —
@@ -9015,8 +9118,12 @@ function onBossDefeat(e) {
     bossAlive = false;
     /* His ledger, left on the counter. None of these three are stage bosses,
        so nothing was ever seeding a library for them and their books were
-       content that existed and could not be reached. */
-    placePortal({ kind: 'library', boss: 'shopkeeper' });
+       content that existed and could not be reached. Only where libraries
+       are, though: with THE FRACTURE open (maybeSpawnLibrary's rule), and
+       never in a rush, whose bosses leave none. It used to be left for every
+       player, portals or not (10 Dec, the user: "shopkeeper dropping a
+       library to players who don't even have portals"). */
+    if (RUN.altPath && !rushOn()) placePortal({ kind: 'library', boss: 'shopkeeper' });
     // the shop trip resumes where it was interrupted: gates open, streak
     // counted, any owed level-up paid. You simply do not get to buy anything.
     noteShopExit();
@@ -9329,6 +9436,7 @@ function makeShopStock() {
     }
   }
   if (chip) items.push(recordChipItem());
+  v2ShopFill(items, nUp);                // VOIDRUNNER 2.0: spares, and a slot, when the cards run out (BUILDS)
   const svc = shopServices();
   // the six places on the counter: THE GOLDEN CALF's legendary takes one a service would
   for (let i = 0; i < (zm('taurus') >= 2 ? 1 : 2) && svc.length; i++) {
@@ -9339,10 +9447,12 @@ function makeShopStock() {
   for (let i = items.length - 1; i > 0; i--) {
     const j = simRndi(i + 1); const t = items[i]; items[i] = items[j]; items[j] = t;
   }
+  v2ShopPrice(items);                    // VOIDRUNNER 2.0: priced against the purse (THE COUNTER KNOWS WHAT YOU CARRY)
   return items;
 }
 
 function openShop() {
+  shopBank = credits;                    // VOIDRUNNER 2.0: what this counter is priced against, rerolls included
   shopPending = false;
   // rolled once, here — makeShopStock only reads it, so rerolls neither
   // create the chip nor destroy it
@@ -9371,7 +9481,7 @@ function buyShop(i) {
   const it = shopItems[i];
   if (!it || it.sold) return;
   if (it.kind === 'up' && v2SlotsBlock(it.up)) {   // VOIDRUNNER 2.0: twelve cards a run (BUILDS)
-    shopMsg = 'YOUR ' + V2_SLOTS + ' CARD SLOTS ARE FULL'; shopMsgT = 1.6;
+    shopMsg = 'YOUR ' + slotCap(P) + ' CARD SLOTS ARE FULL'; shopMsgT = 1.6;
     Audio_.tone(150, 0.18, 'square', 0.1, 80);
     return;
   }
@@ -9393,7 +9503,7 @@ function buyShop(i) {
 
 function rerollShop() {
   // Salvage Rights pays for the first one; Insider Trading doubles the rest
-  let cost = (30 + shopRerolls * 25) * (P.insider ? 2 : 1);
+  let cost = rerollPrice();
   if (P.salvage && !P.salvageUsed) cost = 0;
   if (credits < cost) {
     shopMsg = 'NOT ENOUGH CREDITS'; shopMsgT = 1.3;
@@ -19248,6 +19358,118 @@ function startTribunal() {
   Audio_.boss(); Audio_.boom();
 }
 
+/* ============================ THE STANDS (10 Dec) ===========================
+   THE FOUNDER, again. The user: "allowing amalgam and founder to be freely
+   refought (founder will need some other way to trigger it because the
+   regular loop won't make sense)". The way to him runs through ROOT's key,
+   THE AMALGAM opened and four visits to the camp, and once THE TRIBUNAL is
+   won that door never comes back. So the room that opens after it (THE HUB)
+   keeps a door of its own, across the floor from THE OUTSIDER, who held the
+   first one: walk in and the stands are full again.
+   No run: nothing is recorded (the boards, the best, CONTINUE) and nothing is
+   paid (no library, no level). The hull is a fresh one, so it comes in at
+   STANDS_HULL times its own health and damage, about what a run brings him;
+   the room is the same room (the crowd's flat blows and the halberd's, his
+   health throttled to a fight of about a minute). Won or lost, back to the hub.
+========================================================================== */
+const STANDS_HULL = 3;
+const STANDS_AT = { x: 150, y: 210 };    // in the hub: across the floor from THE OUTSIDER
+let standsNext = false;                  // the next run is the rematch (resetGame takes it: standsBegin)
+let standsOutT = 0;                      // won or lost: the beat before the hub
+const standsOpen = () => !!(Save.profile && Save.profile.tribunalDone);
+
+// through the door (hubInteract): a fresh run, straight into his room
+function standsGo() {
+  if (!standsOpen()) return;
+  inHub = false; hubTut.on = false;
+  standsNext = true;
+  resetGame(); state = 'play'; uiArm = 0.3;
+  betweenWaves = 1e9; spawnBudget = 0;
+  P.maxHp = P.hp = Math.round(P.maxHp * STANDS_HULL); P.dmg *= STANDS_HULL;
+  P.xpMul = 0;                           // nothing paid: no level-up screen in the middle of it
+  startTribunal();
+  Audio_.select();
+}
+// resetGame: whether this run is the rematch
+function standsBegin() {
+  RUN.stands = standsNext ? 1 : 0;
+  standsNext = false;
+  standsOutT = 0;
+}
+// THE TRIBUNAL won again (tribunalTick): he sits in the empty room, and back to the hub
+function standsWon() {
+  banner('HE IS THE ONLY ONE LEFT', FOUND_COL, 4.0);
+  Audio_.levelup();
+  standsOutT = 4.2;
+}
+// a death in it (gameOverRun): no run, no screen; a beat, and the hub
+function standsLost(quiet) {
+  lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, stands: true };
+  if (quiet) { RUN.stands = 0; return; }   // left from the pause screen: wherever that was going
+  explode(P.x, P.y, 180, 0, COL.player);
+  burst(P.x, P.y, 90, COL.player, 460, 4, 1.1);
+  shake(1); Audio_.over();
+  standsOutT = 2.4;
+}
+// every frame (update): the way back to the hub
+function standsOutTick(dt) {
+  if (!(standsOutT > 0) || (standsOutT -= dt) > 0) return;
+  standsOutT = 0;
+  if (!RUN.stands) return;
+  RUN.stands = 0;
+  if (state === 'play' || state === 'dead') { runSaveClear(); enterHub(); }
+}
+function standsDrawLost() {
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,4,8,0.6)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = "700 22px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.fillStyle = FOUND_COL;
+  ctx.fillText('THE STANDS KEEP HIM', W / 2, H / 2 - 8);
+  ctx.font = "500 12px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.fillStyle = '#78716c';
+  ctx.fillText('Nothing was recorded. The door is still open in the room.', W / 2, H / 2 + 20);
+  ctx.restore();
+}
+// the door, in the hub (drawHubWorld): standing open, light and a full house behind it
+function drawStandsDoor() {
+  if (!standsOpen()) return;
+  const d = hubPos(STANDS_AT), t = uiTime, near = hub.kind === 'stands';
+  const w = 58, h = 96, x = d.x, y = d.y;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y + 40, 6, x, y + 40, 150);
+  g.addColorStop(0, rgba(FOUND_COL, near ? 0.32 : 0.2)); g.addColorStop(1, rgba(FOUND_COL, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(x, y + 44, 150, 56, 0, 0, TAU); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(40,26,6,0.96)'; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = rgba(FOUND_COL, 0.14 + 0.05 * Math.sin(t * 2)); ctx.fillRect(x - w / 2 + 4, y - h / 2 + 4, w - 8, h - 8);
+  ctx.strokeStyle = 'rgba(124,90,29,0.9)'; ctx.lineWidth = 2;   // the benches, rising away
+  for (let i = 0; i < 4; i++) {
+    const yy = y - h / 2 + 20 + i * 18;
+    ctx.beginPath(); ctx.moveTo(x - w / 2 + 7, yy); ctx.lineTo(x + w / 2 - 7, yy); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(231,211,161,0.55)';                     // and who is sitting on them
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
+    ctx.beginPath(); ctx.arc(x - w / 2 + 12 + k * 11 + (i % 2) * 5, y - h / 2 + 15 + i * 18, 2.2, 0, TAU); ctx.fill();
+  }
+  ctx.strokeStyle = rgba(FOUND_COL, near ? 0.95 : 0.6); ctx.lineWidth = near ? 3 : 2;
+  ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = 'rgba(28,20,8,0.96)';                         // the door itself, swung back
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, y - h / 2); ctx.lineTo(x + w / 2 + 22, y - h / 2 + 10);
+  ctx.lineTo(x + w / 2 + 22, y + h / 2 - 4); ctx.lineTo(x + w / 2, y + h / 2); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = rgba(FOUND_COL, 0.4); ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = '0.2em';
+  ctx.fillStyle = rgba(FOUND_COL, near ? 0.9 : 0.55);
+  ctx.fillText('THE STANDS', x, y - h / 2 - 12);
+  ctx.letterSpacing = '0em';
+  ctx.restore();
+}
+
 /* --------------------------- what the room does ----------------------------
    He never throws anything. He gestures and they do it, so every move here is
    something a crowd does rather than something a boss does — a row going along
@@ -20668,6 +20890,7 @@ function tribunalTick(dt) {
     T.over += dt;
     if (T.over > 7.2) {
       tribunal = null; bossAlive = false;
+      if (RUN.stands) { standsWon(); return; }   // THE STANDS: no library, no level; back to the hub
       if (!RUN.tribunalDone) {
         runSet('tribunalDone', true);
         Save.writeLocal(); Save.flush();
@@ -35294,6 +35517,13 @@ const Codex = {
     const h = Codex.have(c);
     return h.e >= h.needE && h.u >= h.needU;
   },
+  /* Half of it: what THE UNWRITTEN's door wants (keeperTalks, UNW_CODEX).
+     The entries a full codex owes, enemies, bosses and cards together. */
+  half(c = Codex) { return Codex.halfLeft(c) <= 0; },
+  halfLeft(c = Codex) {
+    const h = Codex.have(c);
+    return Math.max(0, Math.ceil((h.needE + h.needU) * UNW_CODEX) - h.e - h.u);
+  },
   /* Completion the bookkeeper cares about is enemies + upgrades. This is the
      other kind: every entry in every section, optional ones included, and the
      secret bosses too. Nothing in the game asks for this except him, once. */
@@ -44555,6 +44785,7 @@ function resetGame() {
   aboveBegin();                          // and what may come for it (FROM ABOVE)
   upBegin();                             // and whether it may go up, and nothing up yet (THE WAY UP)
   stRunBegin();                          // and whether it is the run that goes up to free STITCHES
+  standsBegin();                         // and whether it is THE STANDS (THE FOUNDER, again)
   // and whether it is assisted (FIRST FLIGHT): only ever for one pilot on its own
   assist = runAssistNext && !MP.on && !LS.on ? { saved: false } : null;
   runAssistNext = false;
@@ -44573,6 +44804,7 @@ function resetGame() {
   gearNear = null; gearOfferDrop = null;
   bladeWaves.length = 0; bladeEchoes.length = 0;   // nothing of the last run in flight
   waveBudget0 = 0; specDue.length = 0; specLast = ''; bannerSub = '';   // LONG RUNS
+  afxReset();                            // VOIDRUNNER 2.0: AFFLICTIONS
   unwritten = null; unwTears = []; unwDeadT = 0; unwSnap = null;
   amalgam = null; amalCut = null; amalDec = 0; amalSaid = {};
   devLine = 0; devAsk = false; devType = 0; devOut = 0;
@@ -44659,6 +44891,7 @@ function gameOverRun(quiet) {
   if (opo) { opoLost(quiet); return; }
   /* STITCHES: the fight for it is no run either. Nothing is recorded (won,
      it ends at the menu by its own clock), and lost, a beat and the menu. */
+  if (RUN.stands) { standsLost(quiet); return; }   // THE STANDS: no run either; a beat, and the hub
   if (RUN.stFree) { if (RUN.stDone) { lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, stFree: true, stWon: true }; St.outT = Math.min(St.outT || 0.05, 0.05); } else stLost(quiet); return; }
   if (!quiet) uiArm = DEAD_ARM;          // a press meant for the fight is not "again" (AFTER THE RUN)
   eraMark(true);                         // flown, whatever else this run was
@@ -44890,6 +45123,7 @@ function handleKey(k) {
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.key(k); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;   // and a lost fight is no run to start again: the lock takes it back
   if (state === 'dead' && lastStats && lastStats.stFree) return;   // nor STITCHES' fight: it goes back to the menu by itself
+  if (state === 'dead' && lastStats && lastStats.stands) return;   // nor THE STANDS: back to the hub by itself
   // co-op: this machine's keys are its own pilot's (its cards, its gear)
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), () => handleKey(k)); return; }
   if (fsFilmOn()) { if (k === 'escape' || k === ' ' || k === 'enter') fsFilmClose(); return; }   // THE FIRST SNOW: the film
@@ -45231,6 +45465,7 @@ function handleClick() {
   if (state === 'opobench') { if (window.OPO_BENCH) window.OPO_BENCH.click(mouse.x, mouse.y); return; }
   if (state === 'dead' && lastStats && lastStats.opo) return;
   if (state === 'dead' && lastStats && lastStats.stFree) return;   // STITCHES' fight: back to the menu by itself
+  if (state === 'dead' && lastStats && lastStats.stands) return;   // THE STANDS: back to the hub by itself
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), handleClick); return; }
   if (state === 'tour') { tourClick(); return; }   // FIRST FLIGHT
   if (choice) {
@@ -45741,6 +45976,7 @@ function update(dt) {
   drawFlashT = Math.max(0, drawFlashT - dt);
   rsCardTick(dt);          // his ending outlives his body, and ends at the menu
   stOutTick(dt);           // STITCHES: its fight, lost or won, ends at the menu
+  standsOutTick(dt);       // THE STANDS: won or lost, back to the hub
   // the link is kept alive on its own clock, whatever the game is doing
   netTick(dt);
   if (MP.lostT > 0) MP.lostT -= dt;
@@ -45893,8 +46129,8 @@ function update(dt) {
   updateWaves(dt);
   pilotsEach(() => {         // each pilot, as itself
     updatePlayer(dt);
-    if (!P.down) updateDrones(dt);   // your escort does not fight over your wreck
-    updateSentries(dt);
+    if (!P.down && !affBlack()) updateDrones(dt);   // your escort does not fight over your wreck, nor through a BLACKOUT (AFFLICTIONS)
+    if (!affBlack()) updateSentries(dt);
     if (P.outside) outsideCall(P.charId, 'step', dt);   // an outside pilot's kit: see OUTSIDE PILOTS
     if (PVP && P.outside) imGrazeDuelShots();          // and its shots passing close, a graze to the other pilot (IMAGO IN A DUEL)
   });
@@ -45946,11 +46182,15 @@ function update(dt) {
      first earned him (the end of the fifth sector). He is a real fight now,
      sized to the run he meets; a question carried over from a loss or a "no"
      used to land on wave one, against a starting hull. */
-  if (RUN.devTalkDue && (!RUN.amalgamDone || P.key > 0) && !devTalkSaidNo &&
-      (!v2On() || wave >= LOOP_WAVES || freeRun) &&
+  /* (10 Dec) Only in an ordinary run (devTalkHere): the question is on the
+     profile, so a daily, a rush or an event run used to be cut into by it at
+     its first clear floor. And once THE AMALGAM is down he offers him again,
+     every run that comes as far (devTalkWhy: 'again'). */
+  const devWhy = devTalkSaidNo ? '' : devTalkWhy();
+  if (devWhy && devTalkHere() &&
       !unwritten && !amalgam && !amalCut && !root && !bossAlive && unwDeadT <= 0) {
     devTalkT -= dt;
-    if (devTalkT <= 0) startDevTalk();
+    if (devTalkT <= 0) startDevTalk(devWhy === 'again');
   }
   // pull the view out for the amalgam, ease back afterwards
   pilotDo(pilotMine(), () => {            // the view is this machine's pilot's
@@ -45971,6 +46211,7 @@ function update(dt) {
   replay.push({ x: P.x, y: P.y, ang: P.ang });
   if (replay.length > 260) replay.shift();
   if (unwritten) unwUpdate(wdt);         // THE UNWRITTEN steers its halves, then the room moves them
+  covenTick(wdt);                        // VOIDRUNNER 2.0: the covens' beat, before the bodies move (AFFLICTIONS)
   updateEnemies(wdt);
   stAfter(wdt);                          // STITCHES: a shape that charged took its hull along, and is put back on it
   if (PVP) PVP.as(null);                 // the world is no pilot's again (PvP mode)
@@ -46036,6 +46277,7 @@ function updatePlayer(dt) {
      shoot, dash, regenerate or run a single one of its upgrades — it drifts
      to a stop and smokes until the wave is cleared. */
   if (P.down) {
+    if (P.affN || P.affPin || P.affExec) affClear();   // VOIDRUNNER 2.0: nothing of theirs stays on a wreck (AFFLICTIONS)
     P.vx *= Math.pow(0.02, dt); P.vy *= Math.pow(0.02, dt);
     P.x = clamp(P.x + P.vx * dt, arena.x0 + P.r, arena.x1 - P.r);
     P.y = clamp(P.y + P.vy * dt, arena.y0 + P.r, arena.y1 - P.r);
@@ -46058,6 +46300,7 @@ function updatePlayer(dt) {
   const il = len(ix, iy);
   if (il > 1) { ix /= il; iy /= il; }
 
+  affTick(dt);                           // VOIDRUNNER 2.0: what is on the pilot (AFFLICTIONS)
   // aim
   let firing = inp.trig || inp.auto || chalAuto();
   if (haltFrozen()) firing = false;     // THE HALT: you may move or act, not both
@@ -46082,13 +46325,14 @@ function updatePlayer(dt) {
   if (vrDuelLock()) P.ang = vrDuelAim();  // and holds the guard on him
   if (oprAimLock()) P.ang = oprAim();     // VOIDRUNNER'S RITE: ONE SHIP holds the hull on his copy until it wakes
   if (suCutIn() || imCutIn() || imArmOpen() || imEvoMolting()) firing = false;   // SUPERUSER's cut-in has the screen, or IMAGO's; or IMAGO's armory is open, or it molts
+  if (P.affN > 0 && P.aff.silence) firing = false;   // VOIDRUNNER 2.0: SILENCE (AFFLICTIONS)
 
   // dash
   if (P.dashCh < P.dashMax) {
     P.dashRe += dt * (HL.eq.sheet ? SHEET_RECHARGE : 1);   // ALL HALLOWS: SHEET comes back slower
     if (P.dashRe >= P.dashCd) { P.dashRe = 0; P.dashCh++; }
   }
-  const wantDash = inp.dash && !opoNoDash() && !P.rooted && !P.odScorch && !P.odStrike && !P.roninDash && !P.roninStill && !P.roninExec && !P.roninSkyClear && !roninCutIn() && !suCutIn() && !imCutIn() && !imArmOpen() && !vrDuelLock();
+  const wantDash = inp.dash && !opoNoDash() && !P.rooted && !P.odScorch && !P.odStrike && !P.roninDash && !P.roninStill && !P.roninExec && !P.roninSkyClear && !roninCutIn() && !suCutIn() && !imCutIn() && !imArmOpen() && !vrDuelLock() && !affNoDash();
 
   /* Malware overwrites the dash: same charge economy, entirely different verb.
      It never falls through to the blink or to the dash-triggered upgrades. */
@@ -46162,7 +46406,7 @@ function updatePlayer(dt) {
                  * (P.burrowT > 0 ? 1.8 : 1)
                  * (P.after && firing ? 1 + 0.4 * P.after : 1)
                  * (imFlutOn() ? FL_SPD : 1)        // IMAGO's X: FLUTTER, twice as fast
-                 * awakeSpd() * gearStat('spd') * zSpdMul();
+                 * awakeSpd() * gearStat('spd') * zSpdMul() * affSpdMul();   // VOIDRUNNER 2.0: MIRE, PINNED
     const tvx = ix * P.speed * spdMul, tvy = iy * P.speed * spdMul;
     const k = 1 - Math.exp(-16 * dt);
     P.vx = lerp(P.vx, tvx, k);
@@ -46175,6 +46419,7 @@ function updatePlayer(dt) {
   if (!P.fly) collideMirrors(P, P.r);    // EMBER flies over the furniture
   P.x = clamp(P.x, arena.x0 + P.r, arena.x1 - P.r);
   P.y = clamp(P.y, arena.y0 + P.r, arena.y1 - P.r);
+  if (P.affN > 0 || P.affPin > 0) affMove(dt);   // VOIDRUNNER 2.0: the ANCHOR's chain, DRAGGED, PINNED (AFFLICTIONS)
 
   // engine trail
   if (len(P.vx, P.vy) > 40 && rnd() < 0.6) {
@@ -46929,6 +47174,10 @@ function updateEnemies(dt) {
       // LONG RUNS: the specialists, and LEGION's cells
       case 'aegis': case 'bastion': case 'longwatch': case 'legion': case 'cell':
         specAI(e, dt, ux, uy, d, sp, TG); break;
+      // VOIDRUNNER 2.0: the afflicters (AFFLICTIONS)
+      case 'hush': case 'flayer': case 'bog': case 'jammer': case 'blight': case 'hexer':
+      case 'veil': case 'breach': case 'anchor': case 'seer':
+        afxAI(e, dt, ux, uy, d, sp, TG); break;
       default: if (UP.foes.has(e.type)) upFoeAI(e, dt, ux, uy, d, sp);
     }
     hackBy = null;
@@ -47015,7 +47264,9 @@ function eshoot(e, ang, spd, dmg, r = 6, ox, oy) {
 /* ============================ ELITE BOSSES (2.0) =============================
    The user, 8 Dec 2026: "people still find it too easy, there are requests
    for elite bosses". From the second sector on, a 2.0 run's sector boss may
-   come ELITE: 45% more health and one affix (ELITE_AFF), named on its bar and
+   come ELITE: 2.2 times the health (V2.eliteHp; it was 1.45, and the first
+   testers called them "super ez ... no hp"), quicker on its feet and with its
+   attacks, and one affix (ELITE_AFF), named on its bar and
    when it arrives, with a gold crown over it. Down, it pays double credits,
    60% more score and a level. The chance climbs with depth (ELITE_CHANCE);
    never in a rush, a challenge, an assisted run, an event or THE WAY UP.
@@ -47039,11 +47290,21 @@ function eliteRoll(e) {
   if (!(simRand() < ch)) return;
   const k = ELITE_KEYS[simRndi(ELITE_KEYS.length)];
   e.eliteBoss = k;
-  e.maxHp *= 1.45; e.hp = e.maxHp;
-  if (k === 'enraged') e.spd *= 1.2;
+  e.maxHp *= V2.eliteHp; e.hp = e.maxHp;
+  e.spd *= V2.eliteSpd * (k === 'enraged' ? 1.15 : 1);
   e.hurtAt = elapsed;
   if (k === 'warded') { e.wardsLeft = 2; eliteWards(e); }
   banner('ELITE  ·  ' + ELITE_AFF[k].n + '   ' + (BOSSES[e.boss] || BOSSES.warden).name, ELITE_COL, 3.6);
+}
+/* A 2.0 sector boss: softer hits, more of them (feedback, 9 Dec: "bosses giving
+   more of a warning before hitting but they do it more and faster ... bosses
+   do a lot of DMG, it feels more focused on that than dodging"). Its tells are
+   the same length; the gap between attacks is shorter (updateBoss). */
+function v2BossTune(e) {
+  // THE OTHER keeps its own pace: its corrupted fight is the one already called too much
+  if (!e || e.type !== 'boss' || !v2On() || !ELITE_OK.includes(e.boss)) return;
+  e.dmg *= V2.bossHit;
+  e.v2pace = true;
 }
 // WARDED: three pylons round it, each a twentieth of its health
 function eliteWards(e) {
@@ -47061,6 +47322,7 @@ function eliteWards(e) {
 function eliteTick(e, dt) {
   const k = e.eliteBoss;
   if (!k) return;
+  e.atkT -= dt * (V2.elitePace - 1);      // every elite attacks more often (feedback, 9 Dec: "attack too slow")
   if (k === 'enraged') e.atkT -= dt * 0.4;
   else if (k === 'warded') {
     let n = 0;
@@ -47128,6 +47390,678 @@ function drawEliteMark(e) {
   ctx.restore();
 }
 
+/* ============================ AFFLICTIONS (2.0) =============================
+   The user, 10 Dec 2026: "adding enemies that debuff the player on spawn or
+   successful hit (the later game ones on spawn) things like silence (stopping
+   shooting for a set number of time depending on run depth) and deep cut
+   (doubling damage taken) and then we can have them sync together so that
+   they attack together and combo their status effects, make about 10 enemies
+   with their unique effects".
+
+   Ten bodies, each carrying one affliction (AFF). The first six put theirs on
+   you when a hit of theirs lands, bolt or body; a shield, the shell, a dash
+   or a parry turns the affliction aside with the hit. It lasts longer the
+   deeper the run (AFF_DUR):
+     HUSH     SILENCE   your weapon stops (0.8 s, and a fifth of a second more each sector)
+     FLAYER   DEEP CUT  you take double damage
+     BOG      MIRE      half speed
+     CLAMP    JAM       no dash
+     BLIGHT   WITHER    nothing heals you
+     HEXER    HEX       you hit 40% softer
+   The four casters come from the fourth sector. Theirs is on you the moment
+   they arrive, and holds for as long as they stand: kill one and its curse
+   lifts.
+     VEIL     SHROUD    you see only a ring round the hull (the VEIL shows through the dark)
+     BREACH   EXPOSED   shields, the shell and armour do nothing
+     ANCHOR   TETHER    chained to it: you cannot get far from it, and on its beat it hauls you in
+     SEER     MARKED    every enemy round bends toward you
+
+   They come in COVENS: two to four sent together (COVENS) that keep one beat.
+   Every few seconds the whole coven lights up at once (the tell: a thread
+   between them goes white and a ring closes on each, COV_TELE) and strikes
+   together, each with its own attack. A coven is built from afflictions that
+   COMBO (COMBOS): two on you at once set off something worse.
+     EXECUTION  SILENCE + DEEP CUT   a blade marks you, sets, and falls: move
+     PINNED     MIRE + JAM           rooted for a second
+     ROT        WITHER + HEX         you rot while both hold
+     FLAYED     DEEP CUT + EXPOSED   triple damage instead of double
+     HUNTED     SHROUD + MARKED      their rounds fly faster
+     DRAGGED    TETHER + MIRE        the chain reels you in
+     BLACKOUT   SILENCE + SHROUD     your drones and sentries stop too
+   SILENCE stops the weapon and nothing else: drones, sentries, abilities and
+   the dash keep working (BLACKOUT stops the drones and sentries too).
+   Killing a whole coven pays (covenBroken).
+
+   Only 2.0 sends them (covenOn): its own waves from the third, never a boss
+   wave, a room apart, an assisted first sector or the sandbox. An affliction
+   is a field on the pilot (P.aff, counted in P.affN), and every reader
+   checks the count first, so where nothing has been sent (the normal game,
+   and every mode 2.0 leaves alone) nothing here changes a thing.
+   No codex entry yet (Codex.see skips anything without one), as the
+   specialists had none at first: an entry is owed for a full codex.
+========================================================================== */
+const AFF = {
+  silence: { n: 'SILENCE',  w: 'SILENCED',  col: '#e2e8f0', d: 'your weapon is silent' },
+  deepcut: { n: 'DEEP CUT', w: 'DEEP CUT',  col: '#f43f5e', d: 'you take double damage' },
+  mire:    { n: 'MIRE',     w: 'MIRED',     col: '#a3e635', d: 'half speed' },
+  jam:     { n: 'JAM',      w: 'JAMMED',    col: '#38bdf8', d: 'no dash' },
+  wither:  { n: 'WITHER',   w: 'WITHERED',  col: '#f59e0b', d: 'nothing heals you' },
+  hex:     { n: 'HEX',      w: 'HEXED',     col: '#c084fc', d: 'you hit 40% softer' },
+  shroud:  { n: 'SHROUD',   w: 'SHROUDED',  col: '#818cf8', d: 'you can only see close by' },
+  expose:  { n: 'EXPOSED',  w: 'EXPOSED',   col: '#fb923c', d: 'shields and armour do nothing' },
+  tether:  { n: 'TETHER',   w: 'TETHERED',  col: '#cbd5e1', d: 'chained to the ANCHOR' },
+  mark:    { n: 'MARKED',   w: 'MARKED',    col: '#facc15', d: 'every round bends toward you' }
+};
+const AFF_KEYS = Object.keys(AFF);
+// how long a hit's affliction lasts: [first sector, more each sector deeper, the most it reaches]
+const AFF_DUR = { silence: [0.8, 0.2, 3], deepcut: [3, 0.25, 5], mire: [2.5, 0.2, 4],
+                  jam: [3, 0.25, 5], wither: [4, 0.4, 7], hex: [3.5, 0.3, 6] };
+const affDur = id => { const q = AFF_DUR[id]; return q ? Math.min(q[2], q[0] + q[1] * (depthNow() - 1)) : 1; };
+// the bodies: what each carries, and whether it is a caster (on you while it stands)
+const AFX = {
+  hush:   { n: 'HUSH',   aff: 'silence' },
+  flayer: { n: 'FLAYER', aff: 'deepcut' },
+  bog:    { n: 'BOG',    aff: 'mire' },
+  jammer: { n: 'CLAMP',  aff: 'jam' },
+  blight: { n: 'BLIGHT', aff: 'wither' },
+  hexer:  { n: 'HEXER',  aff: 'hex' },
+  veil:   { n: 'VEIL',   aff: 'shroud', cast: 1 },
+  breach: { n: 'BREACH', aff: 'expose', cast: 1 },
+  anchor: { n: 'ANCHOR', aff: 'tether', cast: 1 },
+  seer:   { n: 'SEER',   aff: 'mark',   cast: 1 }
+};
+// how far each likes to keep from what it is after
+// (all inside what a gun reaches once 2.0's barrels have taken their range: a coven is fought, not hunted)
+const AFX_WANT = { hush: 260, flayer: 140, bog: 240, jammer: 280, blight: 230, hexer: 280,
+                   veil: 290, breach: 200, anchor: 230, seer: 310 };
+const COMBOS = {
+  execution: { n: 'EXECUTION', a: 'silence', b: 'deepcut', d: 'a blade marks you and falls: move' },
+  pinned:    { n: 'PINNED',    a: 'mire',    b: 'jam',     d: 'rooted for a second' },
+  rot:       { n: 'ROT',       a: 'wither',  b: 'hex',     d: 'you rot while both hold' },
+  flayed:    { n: 'FLAYED',    a: 'deepcut', b: 'expose',  d: 'triple damage while both hold' },
+  hunted:    { n: 'HUNTED',    a: 'shroud',  b: 'mark',    d: 'their rounds fly faster' },
+  dragged:   { n: 'DRAGGED',   a: 'tether',  b: 'mire',    d: 'the chain reels you in' },
+  blackout:  { n: 'BLACKOUT',  a: 'silence', b: 'shroud',  d: 'your drones and sentries stop too' }
+};
+const COMBO_KEYS = Object.keys(COMBOS);
+// the covens: who comes together, from which sector, and the combo they are built to land
+const COVENS = [
+  { k: 'quiet',   n: 'THE QUIET',    from: 1, m: ['hush', 'flayer'],             co: 'execution' },
+  { k: 'snare',   n: 'THE SNARE',    from: 1, m: ['bog', 'jammer'],              co: 'pinned' },
+  { k: 'rot',     n: 'THE ROT',      from: 2, m: ['blight', 'hexer'],            co: 'rot' },
+  { k: 'gallows', n: 'THE GALLOWS',  from: 3, m: ['hush', 'flayer', 'jammer'],   co: 'execution' },
+  { k: 'mire',    n: 'THE MIRE',     from: 3, m: ['bog', 'jammer', 'blight'],    co: 'pinned' },
+  { k: 'butcher', n: 'THE BUTCHER',  from: 4, m: ['breach', 'flayer', 'flayer'], co: 'flayed' },
+  { k: 'hunt',    n: 'THE HUNT',     from: 4, m: ['veil', 'seer', 'hexer'],      co: 'hunted' },
+  { k: 'drown',   n: 'THE DROWNING', from: 4, m: ['anchor', 'bog', 'bog'],       co: 'dragged' },
+  { k: 'dark',    n: 'THE DARK',     from: 5, m: ['veil', 'hush', 'hush'],       co: 'blackout' }
+];
+const COV_TELE = 0.9;                     // the tell before a coven strikes: always this long
+const covenBeat = () => Math.max(2.6, 4.4 - 0.25 * (depthNow() - 1));   // between strikes: quicker the deeper
+const FLAY_LUNGE = 820, FLAY_T = 0.3;     // FLAYER's lunge: its speed, and for how long
+const SHROUD_R = 250;                     // SHROUD: how far you can see
+const TETHER_LEN = 330, TETHER_REEL = 150, HAUL_SPD = 560, HAUL_T = 0.32;   // TETHER: the chain, DRAGGED's reel, the beat's haul
+const MARK_TURN = 1.15, HUNT_SPD = 1.35;  // MARKED: how hard a round bends; HUNTED: how much faster it flies
+const HEX_MUL = 0.6, MIRE_MUL = 0.5, ROT_RATE = 0.025;   // HEX, MIRE; ROT: a share of your health a second
+const EXEC_T = 1.3, EXEC_LOCK = 0.55, EXEC_R = 70, EXEC_HIT = 0.16;   // EXECUTION: the mark's time, the part it follows you, its reach, its blow
+const AFF_PIN_T = 1.0;                      // PINNED
+
+let afxAny = false;          // an afflicter has been made this run: until one is, nothing here looks for one
+let covens = [];             // the covens standing: { id, k, beat, t, tele }; a body keeps its coven's id (e.cov)
+let covenId = 0;
+let covenDue = [];           // this wave's covens still to come: { at: the share of the wave sent, t: or this long into it }
+let covenBudget0 = 0;        // what this wave set out to send
+let covenLast = '';          // the last one sent, so two in a row differ
+let covenSeen = {};          // the covens announced this run: the first of each is, the rest are named where they land
+
+function afxReset() {
+  afxAny = false; covens = []; covenId = 0; covenDue.length = 0; covenBudget0 = 0; covenLast = ''; covenSeen = {};
+}
+
+/* ------------------------------- the pilot ------------------------------- */
+const affHas = id => P.affN > 0 && !!P.aff[id];
+const affExposed = () => P.affN > 0 && !!P.aff.expose;
+const affNoDash = () => P.affPin > 0 || (P.affN > 0 && !!P.aff.jam);
+const affBlack = () => P.affN > 0 && !!P.affCo.blackout;
+// what a blow that lands is worth (hurtPlayer): DEEP CUT doubles it, FLAYED triples it
+const affHurtMul = () => (P.affN > 0 && P.aff.deepcut ? (P.affCo.flayed ? 3 : 2) : 1);
+// the pilot's speed (updatePlayer): MIRE halves it, PINNED holds it
+const affSpdMul = () => (P.affPin > 0 ? 0 : P.affN > 0 && P.aff.mire ? MIRE_MUL : 1);
+
+// one affliction onto the pilot: held, a caster's curse (refreshed while it stands); otherwise for dur seconds
+function affGive(id, dur, src, held) {
+  const A = P.aff;
+  let a = A[id];
+  if (!a) {
+    a = A[id] = { t: 0, max: dur, src: src || 0, held: held ? 1 : 0, k: 0 };
+    P.affN++;
+    if (id === 'wither') P.affCap = P.hp;
+    affNews(id);
+  }
+  if (held) { a.held = 1; a.t = Math.max(a.t, dur); a.max = dur; }
+  else if (dur >= a.t) { a.t = dur; a.max = dur; }
+  if (src) a.src = src;
+}
+// it lands: on the hull, in its colour
+function affNews(id) {
+  floatText(P.x, P.y - 40, AFF[id].w, AFF[id].col, 15, -30);
+  ringFx(P.x, P.y, P.r, P.r + 26, AFF[id].col, 0.3, 2);
+  Audio_.tone(420, 0.16, 'triangle', 0.06, 210);
+}
+// a hit of theirs landed (hurtPlayer): what it carries is on you now
+function affHit(src) {
+  const x = src && AFX[src.type];
+  if (!x || x.cast || src.hacked || src.stitch) return;
+  affGive(x.aff, affDur(x.aff), src.id, false);
+}
+// all of it gone: a death cheated (reviveOrDie), a pilot down (co-op), a run's end
+function affClear() {
+  if (!P.affN && !P.affPin && !P.affExec) return;
+  P.aff = {}; P.affN = 0; P.affCo = {}; P.affCap = -1; P.affPin = 0; P.affExec = null; P.affRotT = 0;
+}
+/* Each step of a pilot (updatePlayer, before it aims): the casters' curses
+   held while they stand, the rest running down, WITHER's ceiling, the combos. */
+function affTick(dt) {
+  if (!afxAny && !P.affN) return;
+  if (afxAny) for (const e of enemies) {
+    if (!e.afxCast || e.dead || e.hacked || e.stitch) continue;
+    affGive(e.afx, 0.25, e.id, true);
+  }
+  const A = P.aff;
+  for (const k in A) {
+    const a = A[k];
+    a.t -= dt;
+    a.k = Math.min(1, a.k + dt * 2.5);    // how far in it has come: SHROUD's dark closes in rather than snapping shut
+    if (a.t <= 0) { delete A[k]; P.affN--; if (k === 'wither') P.affCap = -1; }
+  }
+  // WITHER: whatever health it found you with is as high as it goes until it lifts
+  if (A.wither) { if (P.hp > P.affCap) P.hp = P.affCap; else P.affCap = P.hp; }
+  affCombos(dt);
+  if (P.affPin > 0) P.affPin = Math.max(0, P.affPin - dt);
+  if (P.affExec) affExecTick(dt);
+}
+// two on you at once (affTick): the combo starts when the second lands, and holds while both do
+function affCombos(dt) {
+  const A = P.aff, C = P.affCo;
+  for (const k of COMBO_KEYS) {
+    const c = COMBOS[k], on = !!(A[c.a] && A[c.b]);
+    if (on && !C[k]) { C[k] = 1; affComboStart(k); }
+    else if (!on && C[k]) delete C[k];
+  }
+  if (C.rot) {
+    P.affRotT += dt;
+    if (P.affRotT >= 0.5) {
+      P.affRotT -= 0.5;
+      hurtPlayer(P.maxHp * ROT_RATE * 0.5, { pure: true, name: 'ROT' });
+      if (rnd() < 0.7) spawnPart(P.x + rnd(10, -10), P.y + rnd(10, -10), 0, -30, 3, AFF.wither.col, 0.5, 0.95);
+    }
+  } else P.affRotT = 0;
+}
+function affComboStart(k) {
+  const c = COMBOS[k], ca = AFF[c.a].col, cb = AFF[c.b].col;
+  floatText(P.x, P.y - 64, c.n, ca, 24, -22);
+  floatText(P.x, P.y - 44, c.d.toUpperCase(), cb, 11, -22);
+  ringFx(P.x, P.y, 10, 150, ca, 0.5, 4);
+  ringFx(P.x, P.y, 10, 110, cb, 0.4, 3);
+  Audio_.tone(196, 0.45, 'sawtooth', 0.08, 98); Audio_.tone(294, 0.4, 'triangle', 0.07, 147);
+  shake(0.3);
+  if (k === 'execution') P.affExec = { t: EXEC_T, x: P.x, y: P.y, set: 0 };
+  if (k === 'pinned') P.affPin = AFF_PIN_T;
+}
+// EXECUTION: the mark follows you, sets, and falls where it set
+function affExecTick(dt) {
+  const x = P.affExec;
+  x.t -= dt;
+  if (x.t > EXEC_T - EXEC_LOCK) { x.x = P.x; x.y = P.y; }
+  else if (!x.set) { x.set = 1; Audio_.tone(760, 0.1, 'square', 0.06, 980); }
+  if (x.t > 0) return;
+  P.affExec = null;
+  ringFx(x.x, x.y, 6, EXEC_R * 1.5, AFF.deepcut.col, 0.45, 5);
+  burst(x.x, x.y, 24, '#fecdd3', 300, 3.2, 0.45);
+  shake(0.45); Audio_.boom();
+  if (len(P.x - x.x, P.y - x.y) < EXEC_R + P.r) hurtPlayer(P.maxHp * EXEC_HIT, { name: 'EXECUTION' });
+}
+/* After the pilot has moved (updatePlayer): the ANCHOR's chain, its haul on
+   the beat, DRAGGED's reel, and PINNED holding it where it stands. */
+function affMove(dt) {
+  if (P.affPin > 0) { P.vx *= 0.5; P.vy *= 0.5; }
+  if (!P.aff.tether) return;
+  for (const e of enemies) {
+    if (e.type !== 'anchor' || e.dead || e.hacked || e.stitch) continue;
+    const dx = e.x - P.x, dy = e.y - P.y, d = len(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    let pull = 0;
+    if (d > TETHER_LEN) pull += (d - TETHER_LEN) * Math.min(1, dt * 12);           // the chain: no further than this
+    if (P.affCo.dragged && d > 110) pull += TETHER_REEL * dt;                       // DRAGGED: reeled in
+    if (e.haulT > 0 && d > 120) pull += HAUL_SPD * dt;                             // the beat's haul
+    if (pull > 0) {
+      P.x = clamp(P.x + ux * pull, arena.x0 + P.r, arena.x1 - P.r);
+      P.y = clamp(P.y + uy * pull, arena.y0 + P.r, arena.y1 - P.r);
+    }
+  }
+}
+
+/* -------------------------------- the covens ------------------------------- */
+// whether this wave may send covens: 2.0's own waves from the third, never in the sandbox, a room apart or an assisted first sector
+function covenOn() {
+  return v2On() && V2.covens && !freeRun && !stage.up && !upIn() && wave >= 3 && !(assist && depthNow() < 2);
+}
+const covenCount = () => { const dep = depthNow(); return dep <= 3 ? 1 : dep <= 5 ? (wave % 5 === 4 ? 2 : 1) : dep >= 9 ? 3 : 2; };
+// at a wave's start (startWave): how many come, and when
+function covenWaveStart(boss) {
+  covenDue.length = 0;
+  covenBudget0 = boss ? 0 : spawnBudget;
+  if (boss || !covenOn()) return;
+  const n = covenCount();
+  for (let i = 0; i < n; i++) covenDue.push({ at: 0.2 + 0.55 * (i + 0.5) / n, t: 9 + 11 * i });
+}
+// every frame of a wave (updateWaves): one comes once its share of the wave is out, or its time has come
+function covenWaveTick() {
+  if (!covenDue.length || bossAlive) return;
+  const sent = covenBudget0 > 0 ? 1 - Math.max(0, spawnBudget) / covenBudget0 : 1;
+  const c = covenDue[0];
+  if (sent < c.at && waveTimer < c.t) return;
+  covenDue.shift();
+  covenSpawn();
+}
+function covenPick() {
+  const dep = depthNow(), all = COVENS.filter(c => c.from <= dep);
+  // past the fourth sector, the casters' covens come as often as the rest put together
+  const casters = all.filter(c => c.m.some(k => AFX[k].cast)), rest = all.filter(c => !c.m.some(k => AFX[k].cast));
+  let pool = casters.length && dep >= 4 && simRand() < 0.5 ? casters : rest.length ? rest : all;
+  const fresh = pool.filter(c => c.k !== covenLast);
+  if (fresh.length) pool = fresh;
+  return pool[simRndi(pool.length)];
+}
+function covenSpawn(rec) {
+  rec = rec || covenPick();
+  covenLast = rec.k;
+  const dep = depthNow(), m = rec.m.slice(), hit = m.filter(k => !AFX[k].cast);
+  let extra = (dep >= 3 && m.length < 3 ? 1 : 0) + (dep >= 6 ? 1 : 0) + (dep >= 9 ? 1 : 0);
+  while (extra-- > 0 && hit.length) m.push(hit[simRndi(hit.length)]);
+  const c = { id: ++covenId, k: rec.k, beat: covenBeat(), t: 3.4, tele: 0, fell: 0 };   // the first strike once they are in
+  const lead = spawnRing(m[0], { elite: false });
+  lead.cov = c.id;
+  for (let i = 1; i < m.length; i++) {
+    const a = simRnd(TAU), r = simRnd(90, 45);
+    const e = spawnEnemy(m[i], clamp(lead.x + Math.cos(a) * r, arena.x0 + 40, arena.x1 - 40),
+                               clamp(lead.y + Math.sin(a) * r, arena.y0 + 40, arena.y1 - 40), { elite: false });
+    e.cov = c.id;
+    ringFx(e.x, e.y, 4, 46, e.col, 0.4, 2);
+  }
+  covens.push(c);
+  const co = COMBOS[rec.co];
+  if (!covenSeen[rec.k]) {
+    covenSeen[rec.k] = 1;
+    banner(rec.n, AFF[co.a].col, 3.4, AFF[co.a].n + ' + ' + AFF[co.b].n + ' = ' + co.n + '   ·   THEY STRIKE TOGETHER');
+  } else floatText(lead.x, lead.y - lead.r - 24, rec.n, AFF[co.a].col, 15);
+  Audio_.tone(330, 0.32, 'triangle', 0.07, 220);
+  return c;
+}
+/* The covens' one beat, every frame before the bodies move (update): the
+   tell together, then the strike together. A body taken (THE HACKER, a
+   STITCHES shape) keeps no beat with them any more. */
+function covenTick(dt) {
+  if (!covens.length) return;
+  for (let i = covens.length - 1; i >= 0; i--) {
+    const c = covens[i];
+    let n = 0;
+    for (const e of enemies) {
+      if (e.cov !== c.id || e.dead) continue;
+      if (e.hacked || e.stitch) { e.cov = 0; e.tele = 0; continue; }
+      n++;
+    }
+    if (!n) { if (c.fell) covenBroken(c); covens.splice(i, 1); continue; }   // put down, it pays; cleared away (a room emptied), it does not
+    c.t -= dt;
+    const tele = c.t <= COV_TELE ? clamp(1 - c.t / COV_TELE, 0, 1) : 0;
+    if (tele > 0 && !c.tele) Audio_.tone(520, COV_TELE, 'sine', 0.05, 1040);   // the rising note: they are about to
+    const strike = c.t <= 0;
+    if (strike) c.t = c.beat;
+    c.tele = strike ? 0 : tele;
+    for (const e of enemies) {
+      if (e.cov !== c.id || e.dead) continue;
+      e.tele = c.tele;
+      if (strike) e.strike = 1;
+    }
+    if (strike) Audio_.tone(150, 0.2, 'square', 0.08, 70);
+  }
+}
+// one of a coven killed (killBody): it counts toward the coven being broken
+function covenFell(e) {
+  for (const c of covens) if (c.id === e.cov) { c.fell = (c.fell || 0) + 1; return; }
+}
+// a coven all down: it pays
+function covenBroken(c) {
+  const rec = COVENS.find(r => r.k === c.k), dep = depthNow();
+  const cr = Math.round((8 + 4 * dep) * P.credMul * hardCred());
+  credits += cr;
+  score += Math.round(120 * dep * hardScore());
+  floatText(P.x, P.y - 58, (rec ? rec.n : 'THE COVEN') + ' BROKEN   +◈' + cr, '#e2e8f0', 14);
+  Audio_.tone(880, 0.18, 'triangle', 0.06, 1320);
+}
+
+/* -------------------------------- the bodies -------------------------------- */
+// made (spawnEnemy)
+function afxInit(e) {
+  afxAny = true;
+  e.afx = AFX[e.type].aff;
+  e.afxCast = AFX[e.type].cast ? 1 : 0;
+  e.cov = 0; e.tele = 0; e.strike = 0; e.lungeT = 0; e.lungeA = 0; e.blinkCd = 0; e.haulT = 0;
+  e.cd = simRnd(2.2, 1.2);              // its own clock, for when it keeps no coven's beat
+}
+// between beats and on one (updateEnemies)
+function afxAI(e, dt, ux, uy, d, sp, TG) {
+  if (!e.cov) {                         // no coven's beat (taken, or its coven gone): its own
+    e.cd -= dt;
+    if (e.cd <= 0) { e.cd = e.hacked ? 1.4 : 3.4; e.strike = 1; }
+  }
+  e.ang = Math.atan2(TG.y - e.y, TG.x - e.x);
+  if (e.blinkCd > 0) e.blinkCd -= dt;
+  if (e.haulT > 0) e.haulT -= dt;
+  if (e.lungeT > 0) {                   // FLAYER: the lunge, straight through where you were
+    e.lungeT -= dt;
+    const s = e.lungeT > 0 ? FLAY_LUNGE : FLAY_LUNGE * 0.2;
+    e.vx = Math.cos(e.lungeA) * s; e.vy = Math.sin(e.lungeA) * s;
+    if (rnd() < 0.8) spawnPart(e.x, e.y, rnd(30, -30), rnd(30, -30), 3, e.col, 0.3, 0.9);
+    return;
+  }
+  const plant = e.tele > 0 ? 0.3 : 1;   // the tell: it plants itself
+  const want = AFX_WANT[e.type] || 300;
+  const push = d < want - 40 ? -1 : d > want + 40 ? 1 : 0;
+  const side = (e.id % 2 ? 1 : -1) * 0.7;
+  steer(e, (ux * push - uy * side) * sp * plant, (uy * push + ux * side) * sp * plant, 3, dt);
+  // VEIL and SEER will not be cornered: come close and they are gone, though not far, and not often
+  if (e.afxCast && (e.type === 'seer' || e.type === 'veil') && !e.hacked && d < 170 && e.blinkCd <= 0) { afxBlink(e, TG, 300, 400); e.blinkCd = 7; }
+  if (e.strike) { e.strike = 0; afxStrike(e, TG); }
+}
+// its strike, on the beat. One still out of sight holds its fire (the coven keeps the beat)
+function afxStrike(e, TG) {
+  const a = Math.atan2(TG.y - e.y, TG.x - e.x);
+  if (!e.hacked && len(TG.x - e.x, TG.y - e.y) > 760) return;
+  const tag = b => { if (b && !e.hacked) { b.kind = 'afx'; b.aff = e.afx; } return b; };
+  switch (e.type) {
+    case 'hush':   tag(eshoot(e, a, 330, e.dmg, 7)); break;
+    case 'flayer': e.lungeT = FLAY_T; e.lungeA = a; Audio_.tone(260, 0.12, 'sawtooth', 0.06, 520); break;
+    case 'bog': {                       // lobbed where you will be, not where you are
+      const t = len(TG.x - e.x, TG.y - e.y) / 240;
+      tag(eshoot(e, Math.atan2(TG.y + (TG.vy || 0) * t - e.y, TG.x + (TG.vx || 0) * t - e.x), 240, e.dmg * 1.2, 11));
+      break;
+    }
+    case 'jammer': tag(eshoot(e, a, 560, e.dmg, 5)); break;
+    case 'blight': for (let k = -1; k <= 1; k++) tag(eshoot(e, a + k * 0.22, 270, e.dmg, 6)); break;
+    case 'hexer': { const b = tag(eshoot(e, a, 230, e.dmg, 8)); if (b && !e.hacked) { b.homeP = 0.9; b.life = 5; } break; }
+    case 'veil':   for (let k = -1; k <= 1; k++) tag(eshoot(e, a + k * 0.3, 200, e.dmg * 0.8, 8)); break;
+    case 'breach': for (let k = -2; k <= 2; k++) tag(eshoot(e, a + k * 0.17, 290, e.dmg * 0.8, 7)); break;
+    case 'anchor': if (!e.hacked) e.haulT = HAUL_T; Audio_.tone(110, 0.25, 'square', 0.08, 60); break;
+    case 'seer':   tag(eshoot(e, a, 280, e.dmg, 7)); break;
+  }
+  burst(e.x, e.y, 8, e.col, 180, 2.6, 0.3);
+}
+// VEIL and SEER, come too close: gone from here, somewhere round what they are after
+function afxBlink(e, TG, r0, r1) {
+  ringFx(e.x, e.y, e.r, e.r * 3, e.col, 0.35, 2);
+  for (let k = 0; k < 8; k++) {
+    const a = simRnd(TAU), r = simRnd(r1, r0);
+    const x = TG.x + Math.cos(a) * r, y = TG.y + Math.sin(a) * r;
+    if (x < arena.x0 + 60 || x > arena.x1 - 60 || y < arena.y0 + 60 || y > arena.y1 - 60) continue;
+    e.x = x; e.y = y; e.vx = 0; e.vy = 0;
+    break;
+  }
+  ringFx(e.x, e.y, 4, e.r * 3, e.col, 0.4, 2);
+  Audio_.tone(900, 0.1, 'sine', 0.05, 1500);
+}
+/* MARKED, and HUNTED (updateEBullets): whether a SEER stands, and a VEIL
+   with it; each round bends toward the nearest pilot, and HUNTED's go
+   faster. Nothing to do where no afflicter was ever made. */
+function afxRoundCurse() {
+  if (!afxAny) return 0;
+  let seer = false, veil = false;
+  for (const e of enemies) {
+    if (!e.afxCast || e.dead || e.hacked || e.stitch) continue;
+    if (e.type === 'seer') seer = true; else if (e.type === 'veil') veil = true;
+  }
+  return seer ? (veil ? 2 : 1) : 0;
+}
+function afxBend(b, dt, how) {
+  if (b.hlTurn) return;
+  const T = mpAim(b.x, b.y), s = len(b.vx, b.vy) || 1;
+  const a = angLerp(Math.atan2(b.vy, b.vx), Math.atan2(T.y - b.y, T.x - b.x), 1 - Math.exp(-MARK_TURN * dt));
+  b.vx = Math.cos(a) * s; b.vy = Math.sin(a) * s;
+  if (how === 2) { b.x += b.vx * dt * (HUNT_SPD - 1); b.y += b.vy * dt * (HUNT_SPD - 1); }
+}
+
+/* ------------------------------------ art ------------------------------------ */
+// an affliction's mark: drawn, not lettered, so it reads at any size and in any font
+function affIcon(id, x, y, s, col, a = 1) {
+  const r = s / 2;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = rgba(col, a); ctx.fillStyle = rgba(col, a);
+  ctx.lineWidth = Math.max(1.2, s * 0.13); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  switch (id) {
+    case 'silence':                       // a muzzle, barred
+      ctx.arc(0, 0, r * 0.78, 0, TAU);
+      ctx.moveTo(-r * 0.55, r * 0.55); ctx.lineTo(r * 0.55, -r * 0.55);
+      break;
+    case 'deepcut':                       // two cuts
+      ctx.moveTo(-r * 0.85, -r * 0.35); ctx.lineTo(r * 0.35, r * 0.85);
+      ctx.moveTo(-r * 0.35, -r * 0.85); ctx.lineTo(r * 0.85, r * 0.35);
+      break;
+    case 'mire':                          // three ripples
+      for (let i = -1; i <= 1; i++) {
+        const yy = i * r * 0.5;
+        ctx.moveTo(-r * 0.85, yy);
+        ctx.quadraticCurveTo(-r * 0.42, yy - r * 0.32, 0, yy);
+        ctx.quadraticCurveTo(r * 0.42, yy + r * 0.32, r * 0.85, yy);
+      }
+      break;
+    case 'jam':                           // the dash's chevron, run into a wall
+      ctx.moveTo(-r * 0.8, -r * 0.6); ctx.lineTo(-r * 0.1, 0); ctx.lineTo(-r * 0.8, r * 0.6);
+      ctx.moveTo(-r * 0.25, -r * 0.6); ctx.lineTo(r * 0.45, 0); ctx.lineTo(-r * 0.25, r * 0.6);
+      ctx.moveTo(r * 0.8, -r * 0.8); ctx.lineTo(r * 0.8, r * 0.8);
+      break;
+    case 'wither':                        // the cross that heals, struck through
+      ctx.moveTo(0, -r * 0.75); ctx.lineTo(0, r * 0.75); ctx.moveTo(-r * 0.75, 0); ctx.lineTo(r * 0.75, 0);
+      ctx.moveTo(-r * 0.7, r * 0.7); ctx.lineTo(r * 0.7, -r * 0.7);
+      break;
+    case 'hex':                           // a sign, pointing down
+      ctx.moveTo(-r * 0.8, -r * 0.5); ctx.lineTo(r * 0.8, -r * 0.5); ctx.lineTo(0, r * 0.85); ctx.closePath();
+      ctx.moveTo(r * 0.16, -r * 0.05); ctx.arc(0, -r * 0.05, r * 0.16, 0, TAU);
+      break;
+    case 'shroud':                        // an eye, closed
+      ctx.moveTo(-r * 0.85, -r * 0.1); ctx.quadraticCurveTo(0, r * 0.65, r * 0.85, -r * 0.1);
+      for (const q of [-0.45, 0, 0.45]) { ctx.moveTo(q * r, r * 0.3); ctx.lineTo(q * r * 1.25, r * 0.75); }
+      break;
+    case 'expose':                        // a shield, cracked
+      ctx.moveTo(0, -r * 0.85); ctx.lineTo(r * 0.72, -r * 0.5); ctx.lineTo(r * 0.6, r * 0.25);
+      ctx.lineTo(0, r * 0.85); ctx.lineTo(-r * 0.6, r * 0.25); ctx.lineTo(-r * 0.72, -r * 0.5); ctx.closePath();
+      ctx.moveTo(0, -r * 0.6); ctx.lineTo(-r * 0.18, -r * 0.1); ctx.lineTo(r * 0.16, r * 0.15); ctx.lineTo(0, r * 0.6);
+      break;
+    case 'tether':                        // two links of a chain
+      ctx.ellipse(-r * 0.32, 0, r * 0.46, r * 0.26, 0, 0, TAU);
+      ctx.moveTo(r * 0.78, 0); ctx.ellipse(r * 0.32, 0, r * 0.46, r * 0.26, 0, 0, TAU);
+      break;
+    case 'mark':                          // the sights
+      ctx.arc(0, 0, r * 0.55, 0, TAU);
+      ctx.moveTo(0, -r * 0.95); ctx.lineTo(0, -r * 0.35); ctx.moveTo(0, r * 0.35); ctx.lineTo(0, r * 0.95);
+      ctx.moveTo(-r * 0.95, 0); ctx.lineTo(-r * 0.35, 0); ctx.moveTo(r * 0.35, 0); ctx.lineTo(r * 0.95, 0);
+      break;
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+// on the body (drawEnemiesBody): its mark, a caster's ring, and the tell
+function afxDraw(e, ea) {
+  const col = AFF[e.afx] ? AFF[e.afx].col : e.col;
+  ctx.save();
+  affIcon(e.afx, e.x, e.y, e.r * 1.05, e.flash > 0.5 ? '#ffffff' : col, 0.95 * ea);
+  if (e.afxCast) {
+    ctx.strokeStyle = rgba(col, 0.55 * ea); ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]); ctx.lineDashOffset = -uiTime * 18;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 9, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (e.tele > 0) {
+    const k = e.tele;
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(e.x, e.y, e.r * (2.4 + k), col, 0.2 + 0.35 * k);
+    ctx.strokeStyle = rgba(col, 0.35 + 0.6 * k); ctx.lineWidth = 2 + 2 * k;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4 + 40 * (1 - k), 0, TAU); ctx.stroke();
+  }
+  ctx.restore();
+}
+// a round of theirs (drawEBullets): its colour, and the mark of what it carries
+function afxBoltDraw(b, r) {
+  const col = AFF[b.aff] ? AFF[b.aff].col : b.col;
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+  if (r >= 5) affIcon(b.aff, 0, 0, r * 1.5, '#0b1020', 0.85);
+}
+function drawChain(x1, y1, x2, y2, col, a) {
+  const d = len(x2 - x1, y2 - y1), n = Math.max(1, Math.floor(d / 14)), ang = Math.atan2(y2 - y1, x2 - x1);
+  const sag = d < TETHER_LEN - 20 ? Math.min(36, (TETHER_LEN - d) * 0.25) : 0;
+  ctx.strokeStyle = rgba(col, a); ctx.lineWidth = 2;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const x = lerp(x1, x2, t), y = lerp(y1, y2, t) + Math.sin(t * Math.PI) * sag;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.beginPath(); ctx.ellipse(0, 0, 6.5, i % 2 ? 1.6 : 3.6, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+}
+/* In the room, under the bodies (render): the covens' threads, the casters'
+   holds on you (the ANCHOR's a chain), EXECUTION's mark and PINNED. */
+function drawAfxWorld() {
+  if (!afxAny) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const c of covens) {
+    let prev = null;
+    for (const e of enemies) {
+      if (e.cov !== c.id || e.dead) continue;
+      if (prev) {
+        const k = c.tele;
+        ctx.strokeStyle = rgba(k > 0 ? '#f8fafc' : AFF[e.afx].col, 0.12 + 0.6 * k);
+        ctx.lineWidth = 1 + 2 * k;
+        ctx.setLineDash(k > 0 ? [] : [3, 8]);
+        ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(e.x, e.y); ctx.stroke();
+      }
+      prev = e;
+    }
+  }
+  ctx.setLineDash([]);
+  const ps = [P], w = mpPilots();
+  if (w) ps.push(w);
+  for (const e of enemies) {
+    if (!e.afxCast || e.dead || e.hacked || e.stitch) continue;
+    const col = AFF[e.afx].col;
+    for (const p of ps) {
+      if (e.type === 'anchor') drawChain(e.x, e.y, p.x, p.y, col, 0.85);
+      else {
+        ctx.strokeStyle = rgba(col, 0.16 + 0.06 * Math.sin(uiTime * 3 + e.id));
+        ctx.lineWidth = 1.2; ctx.setLineDash([2, 10]); ctx.lineDashOffset = -uiTime * 30;
+        ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+  pilotsDraw(() => {
+    const x = P.affExec;
+    if (x) {
+      const k = clamp(1 - x.t / EXEC_T, 0, 1), col = AFF.deepcut.col;
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(x.x, x.y, EXEC_R * 1.4, col, 0.12 + 0.3 * k);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = rgba(col, x.set ? 0.95 : 0.6); ctx.lineWidth = x.set ? 3 : 2;
+      ctx.beginPath(); ctx.arc(x.x, x.y, EXEC_R, 0, TAU); ctx.stroke();
+      ctx.fillStyle = rgba(col, 0.1 + 0.25 * k);
+      ctx.beginPath(); ctx.moveTo(x.x, x.y); ctx.arc(x.x, x.y, EXEC_R, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 + Math.PI / 4;
+        ctx.beginPath(); ctx.moveTo(x.x + Math.cos(a) * EXEC_R * 0.55, x.y + Math.sin(a) * EXEC_R * 0.55);
+        ctx.lineTo(x.x + Math.cos(a) * EXEC_R * 1.15, x.y + Math.sin(a) * EXEC_R * 1.15); ctx.stroke();
+      }
+    }
+    if (P.affPin > 0) {
+      const col = AFF.mire.col;
+      ctx.strokeStyle = rgba(col, 0.85); ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(P.x, P.y, P.r + 10, 0, TAU); ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = i * TAU / 6 + uiTime * 0.6;
+        ctx.beginPath(); ctx.moveTo(P.x + Math.cos(a) * (P.r + 10), P.y + Math.sin(a) * (P.r + 10));
+        ctx.lineTo(P.x + Math.cos(a) * (P.r + 22), P.y + Math.sin(a) * (P.r + 22)); ctx.stroke();
+      }
+    }
+  });
+  ctx.restore();
+}
+// SHROUD, on the screen (render, with the other darks): a ring of sight round the hull, and the VEIL showing through
+function affDrawScreen() {
+  if (!P.affN || !P.aff.shroud || state === 'menu' || state === 'dead') return;
+  const a = P.aff.shroud, f = clamp(Math.min(a.k, a.t / 0.2), 0, 1);
+  if (f <= 0) return;
+  const z = camZoom, t = uiTime;
+  const sx = (P.x - cam.x) * z + W / 2 + cam.sx, sy = (P.y - cam.y) * z + H / 2 + cam.sy;
+  const r = SHROUD_R * z * (1 + (1 - f) * 2.5);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, H);
+  ctx.moveTo(sx + r, sy); ctx.arc(sx, sy, r, 0, TAU, true);
+  ctx.fillStyle = `rgba(4,3,14,${0.985 * f})`; ctx.fill('evenodd');
+  const g = ctx.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 1.02);
+  g.addColorStop(0, 'rgba(4,3,14,0)'); g.addColorStop(1, `rgba(4,3,14,${0.9 * f})`);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sx, sy, r * 1.02, 0, TAU); ctx.fill();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = rgba(AFF.shroud.col, 0.18 * f); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.stroke();
+  for (const e of enemies) {
+    if (e.type !== 'veil' || e.dead || e.hacked || e.stitch) continue;
+    const ex = (e.x - cam.x) * z + W / 2 + cam.sx, ey = (e.y - cam.y) * z + H / 2 + cam.sy;
+    drawGlow(ex, ey, e.r * z * 3.2, AFF.shroud.col, (0.3 + 0.12 * Math.sin(t * 4)) * f);
+    affIcon('shroud', ex, ey, e.r * z * 1.2, '#e0e7ff', 0.9 * f);
+  }
+  ctx.restore();
+}
+/* On the HUD (render, after drawHUD): what is on you, over the hull with what
+   is left of each, and beside the health bar by name; a combo while it runs. */
+function affDrawHud() {
+  if (!P.affN && !P.affPin) return;
+  const A = P.aff, keys = AFF_KEYS.filter(k => A[k]);
+  const z = camZoom, sx = (P.x - cam.x) * z + W / 2 + cam.sx, sy = (P.y - cam.y) * z + H / 2 + cam.sy;
+  ctx.save();
+  keys.forEach((k, i) => {
+    const a = A[k], x = sx + (i - (keys.length - 1) / 2) * 19, y = sy - 32 * z - 8;
+    ctx.fillStyle = 'rgba(5,8,16,0.8)';
+    ctx.beginPath(); ctx.arc(x, y, 8.5, 0, TAU); ctx.fill();
+    const f = a.held ? 1 : clamp(a.t / (a.max || 1), 0, 1);
+    ctx.strokeStyle = rgba(AFF[k].col, 0.95); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 8.5, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke();
+    affIcon(k, x, y, 10, AFF[k].col, 1);
+  });
+  const pad = 18, bw = Math.min(340, W * 0.4), face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  let x = pad + bw + 12;
+  const y = pad + 8;
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const chip = (label, col, icon, edge) => {
+    ctx.font = '700 10px ' + face;
+    const w = ctx.measureText(label).width + (icon ? 30 : 18);
+    if (x + w > W - 12) return;
+    ctx.fillStyle = 'rgba(8,12,20,0.8)'; roundRect(x, y - 9, w, 18, 6); ctx.fill();
+    ctx.strokeStyle = rgba(edge || col, 0.75); ctx.lineWidth = 1; roundRect(x, y - 9, w, 18, 6); ctx.stroke();
+    if (icon) affIcon(icon, x + 11, y, 11, col, 1);
+    ctx.fillStyle = col; ctx.fillText(label, x + (icon ? 22 : 9), y + 0.5);
+    x += w + 6;
+  };
+  for (const k of COMBO_KEYS) if (P.affCo[k]) chip(COMBOS[k].n, '#ffffff', null, AFF[COMBOS[k].a].col);
+  if (P.affPin > 0 && !P.affCo.pinned) chip('PINNED', '#ffffff', null, AFF.mire.col);
+  for (const k of keys) {
+    const a = A[k];
+    chip(AFF[k].n + (a.held ? '' : '  ' + a.t.toFixed(1) + 's'), AFF[k].col, k);
+  }
+  ctx.restore();
+}
+
 /* --------------------------------- bosses ---------------------------------
    Shared shell: three HP-gated phases, a punctuating nova on each transition,
    then hand off to the stage boss's own attack script. Each script owns its
@@ -47156,6 +48090,7 @@ function updateBoss(e, dt, ux, uy, d) {
     voxBossMove(e, null, ph);
   }
   e.atkT -= dt * (assist ? ASSIST.bossPace : 1);   // FIRST FLIGHT: longer between attacks, and longer tells
+  if (e.v2pace) e.atkT -= dt * (V2.bossPace - 1);   // VOIDRUNNER 2.0: a sector boss attacks more often (v2BossTune)
   if (e.eliteBoss) eliteTick(e, dt);    // VOIDRUNNER 2.0: ELITE BOSSES
   if (e.atk === 6) bossSalvo(e, dt);
   const a0 = e.atk;
@@ -63321,7 +64256,7 @@ let devLine = 0, devAsk = false, devRage = 0;
 let devType = 0, devOut = 0;
 const DEV_CPS = 46;
 
-function devFullLine() { return DEV_TALK[Math.min(devLine, DEV_TALK.length - 1)]; }
+function devFullLine() { const L = devLines(); return L[Math.min(devLine, L.length - 1)]; }
 function devShown()    { const s = devFullLine();
                          return s.slice(0, Math.min(s.length, Math.floor(devType))); }
 function devTyped()    { return devType >= devFullLine().length; }
@@ -63331,8 +64266,8 @@ function devTypeTick(dt) {
     devOut -= dt * 2.8;
     if (devOut <= 0) {
       devOut = 0; devLine++; devType = 0;
-      if (devLine >= DEV_TALK.length) {
-        devLine = DEV_TALK.length - 1; devType = 1e9; devAsk = true;
+      if (devLine >= devLines().length) {
+        devLine = devLines().length - 1; devType = 1e9; devAsk = true;
       }
     }
     return;
@@ -63371,11 +64306,43 @@ const DEV_RAGE = [
   'Is that ENOUGH?'
 ];
 
+/* THE AMALGAM, again (10 Dec, the user: "allowing amalgam and founder to be
+   freely refought"). Once he is down the question was never asked again
+   without ROOT's key and THE UNWRITTEN closed a second time. Now the dev
+   offers him in every run that comes as far as the run that first met him
+   (wave 25), once; no puts it off for that run. His fight and his ending are
+   the ones he always had. */
+const DEV_AGAIN = [
+  '...You again.',
+  'I kept the pieces where you left them. Didn\'t know what else to do with them.',
+  'It still remembers how to stand up.',
+  'Go on, then. One more?'
+];
+
 /* devTalkT is the beat between the banner and him speaking; devTalkSaidNo is
    per-run, so declining quiets him now without closing the door. */
 let devTalkT = 3.2, devTalkSaidNo = false;
+let devAgain = false;                  // this talk is the rematch's (DEV_AGAIN), not his first question
+const devLines = () => (devAgain ? DEV_AGAIN : DEV_TALK);
 
-function startDevTalk() {
+/* What he has to say this run: his question, earned (devTalkDue: THE
+   UNWRITTEN closed, or a loss to him in 2.0) until THE AMALGAM is down, or
+   with ROOT's key (the way on to THE FOUNDER); or, once he is down, the
+   rematch, from wave 25. '' for nothing. */
+function devTalkWhy() {
+  if (RUN.devTalkDue && (!RUN.amalgamDone || P.key > 0) && (!v2On() || wave >= LOOP_WAVES || freeRun)) return 'first';
+  if (RUN.amalgamDone && wave >= LOOP_WAVES) return 'again';
+  return '';
+}
+// and where he may say it: an ordinary run (or the sandbox), never a mode of its own, a rite, a room up the light, the hub or a scene playing
+function devTalkHere() {
+  return !Chal.on && !rushOn() && !snowOn() && !hlAreaOn() && !PVP && !(amalRite || rootRite || oprRite || vrRite) &&
+         !inHub && !inVigil && !upIn() && !opo && !RUN.stands &&
+         !rootDeath && !rootOut && !intrusion && !turning && !amalOpen && !outro;
+}
+
+function startDevTalk(again) {
+  devAgain = !!again;
   devLine = 0; devAsk = false; devType = 0; devOut = 0;
   enemies.length = 0; ebullets.length = 0;
   state = 'devtalk'; uiArm = 0.4;
@@ -63459,14 +64426,14 @@ function drawDevTalk() {
     ctx.fillText('SPACE', cx, H - 56);
     ctx.font = "500 9px Barlow, 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = '#27272a';
-    ctx.fillText((devLine + 1) + ' / ' + DEV_TALK.length, cx, H - 36);
+    ctx.fillText((devLine + 1) + ' / ' + devLines().length, cx, H - 36);
     ctx.textBaseline = 'alphabetic';
     return;
   }
 
   ctx.font = '800 ' + Math.min(30, W * 0.031) + 'px Barlow, system-ui, sans-serif';
   ctx.fillStyle = '#f87171';
-  ctx.fillText('Do you want something harder?', cx, cy + 66);
+  ctx.fillText(devAgain ? 'Another round with it?' : 'Do you want something harder?', cx, cy + 66);
 
   const b = devButtons();
   const btn = (r, label, sub, col) => {
@@ -64484,6 +65451,7 @@ function segCircle(x1, y1, x2, y2, cx, cy, r) {
 
 function updateEBullets(dt) {
   zFieldsBuild();                         // THE PLANETARIUM: the deep water and the corona, this frame
+  const mk = afxRoundCurse();             // VOIDRUNNER 2.0: MARKED, and HUNTED (AFFLICTIONS)
   for (let i = ebullets.length - 1; i >= 0; i--) {
     // hurtPlayer() below can empty this array outright — Second Wind
     // clears the screen — so re-anchor rather than read past the end.
@@ -64510,6 +65478,7 @@ function updateEBullets(dt) {
     // PISCES: a quarter speed in deep water, or turned; LEO: burnt away (zRoundField)
     const zf = zFields.length ? zRoundField(b, dt) : 1;
     if (zf < 0) { ebullets.splice(i, 1); continue; }
+    if (mk) afxBend(b, dt, mk);
     b.x += b.vx * dt * zf; b.y += b.vy * dt * zf;
     // finished by you: it flies at him and his side, and never at you
     if (b.hlTurn) {
@@ -64715,6 +65684,7 @@ function updateParticles(dt) {
 function render() {
   // co-op: drawn as this machine's pilot, its HUD, its camera, its cards; the other pilot in its own passes
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), render); return; }
+  gfxLostTick();                   // LOST FOR GOOD: the page's own canvas, gone and not coming back
   if (gfxHealWant) gfxHeal();      // LOST CANVASES: a lost canvas, or a new run, gets new ones before anything is drawn
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   /* Every frame starts from a plain canvas. A draw that throws between setting
@@ -64848,6 +65818,7 @@ function render() {
   }
   pilotsDraw(drawSuUnderBodies);   // SUPERUSER: shadows under the bodies the mane has lifted
   drawCorpses();
+  drawAfxWorld();             // VOIDRUNNER 2.0: the covens' threads, the chains, EXECUTION's mark (AFFLICTIONS)
   drawEnemies();
   upDrawRoom('over');         // THE WAY UP: a room's, over the bodies
   drawOpoWorld();             // ONE POINT OH: the old door, his panes and paint, him
@@ -64964,11 +65935,13 @@ function render() {
   drawChalFog();      // over the world, under everything you need to read
   zDrawDark();        // LEO's shadow, SUNLESS: the same way; and the dome opening back onto the room
   hlDrawQuiet();      // ALL HALLOWS: THE HOUSE's dark, the same way (THE QUIET)
+  affDrawScreen();    // VOIDRUNNER 2.0: SHROUD's dark, the same way (AFFLICTIONS)
   aboveDrawScreen();  // a spear coming: over the frame, under the HUD (FROM ABOVE)
   upDrawScreen();     // THE WAY UP: a room's screen, and the lift
   const bare = !!(PVP && PVP.bare());   // PvP mode: a replay captured with the HUD off (replay.js)
   if (!bare) {
     drawHUD();
+    affDrawHud();     // VOIDRUNNER 2.0: what is on you (AFFLICTIONS)
     outsideDraw('hud'); upDrawHud();   // an outside pilot's, beside the HUD
     mpDrawHud();
   }
@@ -65048,6 +66021,7 @@ function render() {
   if (state === 'dead') {
     if (lastStats && lastStats.opo) drawOpoLost();   // ONE POINT OH: a lost fight is no run, and the lock holds
     else if (lastStats && lastStats.stFree) stDrawLost();   // STITCHES: nor is the fight for it
+    else if (lastStats && lastStats.stands) standsDrawLost();   // THE STANDS: nor is a rematch
     else { drawDead(); hlDrawDead(); aboveDrawDead(); }   // ALL HALLOWS: the word after his fight; and what ended the run, if it came from above
   }
   if (!bare) lsDrawHint();   // lockstep: who is choosing, who paused
@@ -76394,6 +77368,10 @@ function hubNear(P) {
   if (len(P.x - out.x, P.y - out.y) < 78 + P.r) { hub.near = 'out'; hub.kind = 'out'; }
   const him = hubPos({ x: -150, y: 210 });
   if (!hub.near && len(P.x - him.x, P.y - him.y) < 78 + P.r) { hub.near = 'him'; hub.kind = 'him'; }
+  if (!hub.near && standsOpen()) {
+    const sd = hubPos(STANDS_AT);
+    if (len(P.x - sd.x, P.y - sd.y) < 70 + P.r) { hub.near = 'stands'; hub.kind = 'stands'; }
+  }
   if (!hub.near) for (const o of HUB_PLINTHS) {
     const q = hubPos(o);
     if (len(P.x - q.x, P.y - q.y) < HUB_R + P.r + 18) { hub.near = o.id; hub.kind = 'plinth'; break; }
@@ -76482,6 +77460,8 @@ function drawHubWorld(P) {
 
   // ---- the plinths
   for (const o of HUB_PLINTHS) drawPlinth(o, P);
+
+  drawStandsDoor();          // THE STANDS: THE FOUNDER again, once THE TRIBUNAL is won
 
   // ---- him. Off to one side, not in the middle: this is not his room either.
   const him = hubPos({ x: -150, y: 210 });
@@ -76739,6 +77719,7 @@ function drawHubHUD() {
   let label = '', sub = '', col = COLD_COL;
   if (hub.kind === 'out') { label = 'LEAVE'; sub = 'BACK TO THE MENU'; }
   else if (hub.kind === 'him') { label = 'SPEAK'; sub = ''; }
+  else if (hub.kind === 'stands') { label = 'ENTER  \u00b7  THE STANDS'; sub = 'THE FOUNDER, AGAIN  \u00b7  NOTHING RECORDED'; col = FOUND_COL; }
   else {
     const st = hubPlinthState(hub.near);
     col = hubPlinthCol(hub.near);
@@ -76888,6 +77869,7 @@ function hubInteract(P) {
     return;
   }
   if (hub.kind === 'out') { exitHub(); return; }
+  if (hub.kind === 'stands') { standsGo(); return; }   // THE STANDS
   /* The plinths. hubCommit() and exitHub() are bridges written for the game —
      the room this was lifted from had no run to commit and no menu to go back
      to — and nothing ever called either of them, so every statue in here was
@@ -79612,6 +80594,7 @@ function drawEnemiesBody() {
     // and then what the lance has taken out of it
     if (e.eaten > 0.01) drawBurnWear(e, ea);
     if (e.spec) specDraw(e, ea);           // LONG RUNS: a specialist's face, plates, scope or ring
+    if (e.afx) afxDraw(e, ea);             // VOIDRUNNER 2.0: an afflicter's mark, and its tell (AFFLICTIONS)
 
     /* THE SHOPKEEPER. His health bar IS the till, so the till is drawn: the
        hoard he took off you stacked in coin columns beside him, dropping
@@ -80936,6 +81919,7 @@ function drawEBullets() {
         ctx.stroke();
         break;
       }
+      case 'afx': afxBoltDraw(b, r); break;   // VOIDRUNNER 2.0: an afflicter's round (AFFLICTIONS)
       default: {                          // grunts and anything untagged
         ctx.fillStyle = b.col;
         ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
@@ -83045,7 +84029,7 @@ function drawLevelUp() {
   ctx.save();
   ctx.letterSpacing = '0.18em';
   // VOIDRUNNER 2.0: how many of the twelve card slots are taken (BUILDS)
-  const lvl = 'LEVEL ' + P.level + (v2On() && !PVP && P.weapon !== 'body' ? '   ·   CARDS ' + slotsUsed(P) + ' / ' + V2_SLOTS : '');
+  const lvl = 'LEVEL ' + P.level + (v2On() && !PVP && P.weapon !== 'body' ? '   ·   CARDS ' + slotsUsed(P) + ' / ' + slotCap(P) : '');
   fitFont(lvl, W - 56, '700', 13,
           "Barlow, 'Segoe UI', system-ui, sans-serif", 9);
   ctx.fillStyle = COL.player;
@@ -83109,7 +84093,7 @@ function drawLevelUp() {
     ctx.restore();
     // VOIDRUNNER 2.0: a fusion names the two cards it was made of (FUSIONS); a doctrine, a new card or a spare says what it is (BUILDS)
     const slotted = v2On() && !PVP && P.weapon !== 'body' && !u.fusion && !u.doctrine && !u.spare && !(cardHave(u) > 0);
-    const last = slotted && slotsUsed(P) === V2_SLOTS - 1;
+    const last = slotted && slotsUsed(P) === slotCap(P) - 1;
     const sub = u.doctrine ? 'ONE A RUN · IT SHAPES THE REST'
               : u.spare ? 'EVERY CARD YOU HOLD IS MAXED'
               : u.v2card && slotted ? 'NEW IN 2.0 · ' + (last ? 'TAKES YOUR LAST SLOT' : 'TAKES A SLOT')
@@ -83121,7 +84105,7 @@ function drawLevelUp() {
     }
     if (u.fusion) {
       const ua = UPGRADES.find(z => z.id === u.a), ub = UPGRADES.find(z => z.id === u.b);
-      const pair = (ua ? upName(ua) : u.a) + '  +  ' + (ub ? upName(ub) : u.b);
+      const pair = (ua ? upName(ua) : u.a) + '  +  ' + (ub ? upName(ub) : u.b) + (v2On() ? '  ·  TWO SLOTS BECOME ONE' : '');
       fitFont(pair, r.w - 24, '600', 10, "Barlow, 'Segoe UI', system-ui, sans-serif", 8);
       ctx.fillStyle = rgba('#fbbf24', 0.85);
       ctx.fillText(pair, cxp, y + 49 * k);
@@ -83349,6 +84333,14 @@ function drawShop() {
   ctx.font = "800 20px 'JetBrains Mono', ui-monospace, monospace";
   ctx.fillStyle = '#fbbf24';
   ctx.fillText('◈ ' + Math.floor(credits), W / 2, rs[0].y - 18 - hdr);
+  // VOIDRUNNER 2.0: the mark-up, said where the purse is (THE COUNTER KNOWS WHAT YOU CARRY)
+  if (v2On() && shopMul > 1.05) {
+    ctx.font = "700 10px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.fillStyle = '#f59e0b';
+    ctx.textAlign = 'left';
+    ctx.fillText('  PRICES ×' + shopMul.toFixed(1) + ' · THEY KNOW WHAT YOU CARRY', W / 2 + ctx.measureText('◈ ' + Math.floor(credits)).width * 1.1 + 18, rs[0].y - 22 - hdr);
+    ctx.textAlign = 'center';
+  }
 
   for (let i = 0; i < shopItems.length; i++) {
     const it = shopItems[i], r = rs[i];
@@ -83614,7 +84606,7 @@ function drawShop() {
   }
 
   const b = shopButtons();
-  const rcost = 30 + shopRerolls * 25;
+  const rcost = rerollPrice();
   drawButton(b.reroll, 'REROLL  ◈' + rcost, credits >= rcost, '#38bdf8');
   drawButton(b.leave, 'CONTINUE  ▸', true, COL.hp);
 
@@ -84512,13 +85504,15 @@ const KEEPER_COL = '#fcd34d';
    and the talk needs trulyFull() — so the record could never be finished and
    THE UNWRITTEN could never be reached. He only steps aside for the talk. */
 function keeperWants() {
-  return state === 'library' && !malwareOffer && Codex.complete(RUN.codex) &&
+  return state === 'library' && !malwareOffer && !Chal.on && Codex.complete(RUN.codex) &&   // (never on a shared rule sheet: a daily, a challenge)
          !(P.book && P.book.id === 'keeper') &&   // already carrying his copy this run
          !keeperTalks();
 }
 
 function keeperLine() {
   const h = Codex.have(RUN.codex);
+  // a daily, a challenge: his business is with your own runs
+  if (Chal.on) return 'Not on a run kept by somebody else\'s rules. Bring me one of your own.';
   // the talk no longer waits on a finished record, so he only claims to have
   // read one when there is one
   if (keeperTalks())
@@ -84531,6 +85525,10 @@ function keeperLine() {
     return Save.profile.keeperDone
       ? 'Again? Hand it here. I will read it again.'
       : 'That is all of it. Every entry. Hand it here.';
+  // the door is behind this desk, and the record is not half written yet
+  if (libraryBook && unwDoorLib(libraryBook.id))
+    return 'There is one more entry, and it is not for a thin record. Fill half of it first: ' +
+           Codex.halfLeft(RUN.codex) + ' to go.';
   if (h.e < h.needE && h.u < h.needU)
     return 'Still gaps in both halves. ' + (h.needE - h.e) + ' unseen, ' +
            (h.needU - h.u) + ' unwritten.';
@@ -84609,7 +85607,7 @@ const FREE_ROWS = [
                  { boss: k });
       bossAlive = true; banner(BOSSES[k].name, BOSSES[k].col, 2.0); } },
   { n: 'SPAWN A CROWD',  f: () => {
-      const pool = Object.keys(ETYPE).filter(k => k !== 'boss' && k !== 'egg' && !HL_ETYPES[k] && !FS_ETYPES[k]);
+      const pool = Object.keys(ETYPE).filter(k => k !== 'boss' && k !== 'egg' && !HL_ETYPES[k] && !FS_ETYPES[k] && (!AFX[k] || v2On()));   // 2.0's afflicters only where 2.0 is
       for (let i = 0; i < 8; i++) {
         const a = simRnd(TAU), r = simRnd(420, 240);
         spawnEnemy(simPick(pool), clamp(P.x + Math.cos(a) * r, arena.x0 + 50, arena.x1 - 50),
@@ -84804,14 +85802,25 @@ const KEEPER_TALK = [
 
 let talkLine = 0, talkT = 0, talkAsk = false;
 
-/* Opens on the boss the library came from, nothing else. It used to want a
-   truly-full codex, keeperDone, and an unclosed record — and that last term
-   is why the door could vanish for good: trueEnd means THE UNWRITTEN has
-   already been closed, so finishing it once (or unlocking everything on a
-   dev build, which sets the same flag) locked the room out permanently. */
+/* THE UNWRITTEN's door: a library late enough, and half the record. It once
+   wanted a truly-full codex, keeperDone and an unclosed record — the last is
+   why the door could vanish for good (trueEnd means it has been closed), and
+   the first was beyond nearly everyone. Then it wanted only the boss the
+   library came from, which let it be opened far too early: THE SHOPKEEPER
+   ranks past NULL and can be called out of any shop, so his library opened
+   it in the first sector. Now (10 Dec, the user: "make it 50% of the codex
+   unlocked instead of full"): a sector boss's library from NULL on, ROOT's
+   or THE FOUNDER's, never THE SHOPKEEPER's, with half the codex filled
+   (Codex.half: the entries a full codex owes, enemies and cards together). */
 function keeperTalks() {
   if (state !== 'library' || malwareOffer || !libraryBook) return false;
-  const r = bossRank(libraryBook.id);
+  if (Chal.on) return false;             // nor on a shared rule sheet: a daily's or a challenge's board would carry a finale
+  return unwDoorLib(libraryBook.id) && Codex.half(RUN.codex);
+}
+// whether a library (by the boss it came from) is late enough to hold the door
+function unwDoorLib(id) {
+  if (id === 'shopkeeper') return false;
+  const r = bossRank(id);
   return r >= 0 && r >= bossRank(UNW_FROM_BOSS);
 }
 
@@ -89153,6 +90162,7 @@ const DEAD_ARM = 0.8;
    build). hurtPlayer keeps it on the pilot, so the last one is what put it
    down. */
 function hitName(o) {
+  if (o && AFX[o.type] && !o.hacked) return AFX[o.type].n;   // VOIDRUNNER 2.0: the afflicters have no codex entry yet (AFFLICTIONS)
   const k = talesWho(o);
   if (!k) return '';
   if (o.type === 'boss' || k === 'amalgam' || k === 'founder') return BOSSES[k] ? BOSSES[k].name : '';
@@ -89458,7 +90468,7 @@ Object.assign(QOL, {
 function runSaveable() {
   if (PVP || BETA || freeRun || MP.on || LS.on || netLive() || PILOTS.length > 1) return false;
   if (state !== 'play' && state !== 'pause') return false;
-  if (P.outside || inHub || inVigil || (Chal.on && (Chal.on.hl || Chal.on.snow || Chal.on.haul))) return false;
+  if (P.outside || inHub || inVigil || RUN.stands || (Chal.on && (Chal.on.hl || Chal.on.snow || Chal.on.haul))) return false;   // (THE STANDS: a rematch is no run to keep)
   if (intrusion || amalOpen || choice || campVisit || turning || con.open || arrival) return false;
   if (opo || opoRevert) return false;    // ONE POINT OH: the fight and the way in are never kept
   if (upIn() || upLiftT >= 0) return false;   // THE WAY UP: its rooms (and those apart) are never kept
@@ -90319,6 +91329,29 @@ function drawPauseAssist() {
    notes that nobody is ever shown.
    ========================================================================= */
 const CHANGELOG = [
+  { id: 21, v: '2.4', date: '9 DEC 2026', lines: [
+    ['new', 'In the 2.0 beta, COVENS: ten new enemies that afflict you, sent in groups that strike together. '
+          + 'A hit of theirs can SILENCE your weapon, give you a DEEP CUT (double damage), MIRE you, JAM your '
+          + 'dash, WITHER you (nothing heals) or HEX you (weaker hits).'],
+    ['new', 'From the fourth sector, casters curse you for as long as they stand: SHROUD, EXPOSED, TETHER and '
+          + 'MARKED. Kill one and its curse lifts. Two afflictions at once set off a combo: EXECUTION, PINNED, '
+          + 'ROT, FLAYED, HUNTED, DRAGGED or BLACKOUT.'],
+    ['new', 'Rematches. Once THE AMALGAM is down, the dev offers him again in any run that reaches wave 25. Once '
+          + 'THE TRIBUNAL is won, the hub keeps a door back into THE STANDS for THE FOUNDER (nothing recorded).'],
+    ['new', 'THE UNWRITTEN asks for half the codex now, not all of it, from NULL\'s library or later.'],
+    ['fix', 'THE SHOPKEEPER leaves his library only once THE FRACTURE is open, and never in a rush. His library '
+          + 'no longer opens THE UNWRITTEN, which could be reached from it in the first sector.'],
+    ['fix', 'The dev\'s question no longer interrupts a daily, a Boss Rush, a challenge or an event run, and the '
+          + 'Bookkeeper no longer opens THE UNWRITTEN or his own fight in a daily or a challenge.'],
+    ['new', 'From the first 2.0 beta reports: elite bosses have far more health and attack faster, and '
+          + 'sector bosses hit softer but attack more often, with the same warning before each.'],
+    ['new', 'A 2.0 run holds sixteen different cards now, and a fusion welds its two cards into one slot. '
+          + 'A full hand\'s shop sells spares instead of nothing.'],
+    ['new', 'The black market knows what you carry: in 2.0 a counter is priced against your purse, so what '
+          + 'you have buys about a shop and a half. A thin purse still pays the old prices.'],
+    ['fix', 'When the browser drops the game\'s picture for good (the black screen), the run is paused and '
+          + 'saved, and a card offers a reload that picks it back up.']
+  ] },
   { id: 20, v: '2.3', date: '8 DEC 2026', lines: [
     ['new', 'In the 2.0 beta, ELITE BOSSES: from the second sector a boss may arrive crowned in gold, '
           + 'with more health and one of five affixes: ENRAGED, WARDED, UNDYING, HAILSTORM or HERALD. '
@@ -98952,8 +99985,8 @@ function drawMenuRush() {
 const SKIN_SLOTS = [
   { k: 'player', n: 'YOUR HULL',  kind: 'player' },
   { k: 'bullet', n: 'YOUR SHOTS', kind: 'bullet' }
-// (not the specialists or LEGION's cells: their look is their tell — LONG RUNS)
-].concat(Object.keys(ETYPE).filter(k => k !== 'boss' && !HL_ETYPES[k] && !FS_ETYPES[k] && !SPEC[k] && k !== 'cell').map(k => ({
+// (not the specialists or LEGION's cells, nor 2.0's afflicters: their look is their tell — LONG RUNS, AFFLICTIONS)
+].concat(Object.keys(ETYPE).filter(k => k !== 'boss' && !HL_ETYPES[k] && !FS_ETYPES[k] && !SPEC[k] && k !== 'cell' && !AFX[k]).map(k => ({
   k, kind: 'enemy', n: (CODEX_E[k] && CODEX_E[k].n) || k.toUpperCase()
 })));
 
@@ -112005,6 +113038,21 @@ const ST_KIT = {
   } },
   // LEGION's cell: small, quick, many
   cell: { body: 1, fire(s, K, A) { stLunge(A.ang, 780, 0.12, 1.1, 0.6); return 0.32; } },
+  // VOIDRUNNER 2.0's afflicters (AFFLICTIONS): what each threw at you, at the aim. Nothing of theirs sticks to a body
+  hush:   { body: 1, fire(s, K, A) { eshoot(s, A.ang, 420, s.dmg + 4, 6); return 0.5; } },
+  flayer: { body: 1, fire(s, K, A) { stLunge(A.ang, 760, 0.18, 1.5, 0.9); return 0.5; } },
+  bog:    { body: 1, fire(s, K, A) { eshoot(s, A.ang, 300, s.dmg * 1.2 + 5, 10); return 0.6; } },
+  jammer: { body: 1, fire(s, K, A) { eshoot(s, A.ang, 620, s.dmg + 4, 5); return 0.4; } },
+  blight: { body: 1, fire(s, K, A) { for (const o of [-0.2, 0, 0.2]) eshoot(s, A.ang + o, 330, s.dmg * 0.8 + 3, 5); return 0.55; } },
+  hexer:  { body: 1, fire(s, K, A) { eshoot(s, A.ang, 360, s.dmg + 4, 7); return 0.5; } },
+  veil:   { body: 1, fire(s, K, A) { stLunge(A.ang, 640, 0.14, 1.2, 0.8); return 0.5; } },
+  breach: { body: 1, fire(s, K, A) { for (const o of [-0.34, -0.17, 0, 0.17, 0.34]) eshoot(s, A.ang + o, 360, s.dmg * 0.7 + 3, 6); return 0.7; } },
+  anchor: { body: 1, fire(s, K, A) {
+    stLunge(A.ang, 520, 0.22, 1.6, 1.4);
+    K.later.push({ k: 'thud', t: 0.22, r: 90, m: 0.8, kb: 260 });
+    return 0.95;
+  } },
+  seer:   { body: 1, fire(s, K, A) { eshoot(s, A.ang, 460, s.dmg + 4, 6); return 0.45; } },
   // THE FIRST SNOW: THE FROST LEGION's horde.
   // PUFF: a hop at the aim; every third, a clutch of them let out
   puff: { body: 1, fire(s, K, A) {
