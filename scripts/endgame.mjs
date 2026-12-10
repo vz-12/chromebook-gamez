@@ -21,11 +21,13 @@
                    is won; a fight that records nothing and ends in the hub
      THE BOSS HALL every boss put down, fought again with a build picked by
                    hand: who is in it, the picker, the fight in its own sector,
-                   won and lost back to the build, nothing recorded
+                   won and lost back to the build, nothing recorded; and the
+                   hall itself a room of statues with candles, walked as THE
+                   HOLE's is
    ========================================================================= */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadGame } from './lib/game-vm.mjs';
+import { loadGame, canvasCalls } from './lib/game-vm.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const IDX = path.join(here, '..', 'index.html');
@@ -220,10 +222,33 @@ ok(!J(`hallBeaten('shopkeeper')`), 'but not THE SHOPKEEPER: getting past wave 10
 g.run(`Tales.n['k:curator'] = 1; Save.profile.amalgamDone = true; Save.profile.tribunalDone = true;`);
 ok(J(`hallBeaten('curator') && hallBeaten('amalgam') && hallBeaten('founder')`) && !J(`hallBeaten('root')`), 'felled once (FORGOTTEN TALES\' count), or its ending won: in it');
 ok(!J(`HALL.some(h => h.k === 'onepointoh')`), 'never ONE POINT OH: his fight takes the whole game back');
-g.run(`openHall(); uiArm = 0; Hall.sel = HALL.findIndex(h => h.k === 'broodmother'); hallKey('enter');`);
-ok(J(`state`) === 'hall' && /RUN FIRST/.test(J(`Hall.msg`)), 'one not yet beaten will not open');
-g.run(`openHallKit(HALL.findIndex(h => h.k === 'warden')); uiArm = 0; Hall.kits[CHAR().id] = {};`);
-ok(J(`state`) === 'hallkit' && J(`Hall.wave`) === 5, 'one beaten opens its build, at the wave a run meets it');
+// THE BOSS HALL, AS A HALL (the user, 10 Dec: "make it into a hall of statues with candles instead, like 'the hole'")
+const stand = k => g.run(`(() => { const q = hallPos(HALL.findIndex(h => h.k === '${k}')); P.x = q.x; P.y = q.y + 100; P.vx = P.vy = 0; })();
+  for (let i = 0; i < 90; i++) update(1 / 60);`);
+g.run(`Tales.n['k:warden'] = 14; openHall(); for (let i = 0; i < 130; i++) update(1 / 60);`);
+ok(J(`state === 'play' && inHub && hubHall && wave === 0 && !enemies.length && !RUN.hall`), 'BOSS HALL is a room, walked as THE HOLE\'s is: no wave, nothing in it');
+ok(J(`HALL.every((h, i) => (hallRoom.rise[i] > 0.99) === hallBeaten(h.k) && (hallBeaten(h.k) || hallRoom.rise[i] === 0))`),
+   'the ones put down stand up on their plinths; the rest stay down in the floor', J(`hallRoom.rise`));
+ok(J(`[hallCandleN('curator'), hallCandleN('warden'), hallCandleN('founder')].join()`) === '1,9,1', 'a candle for every time it was put down, nine at most (one, for one put down by its ending)');
+const drew = canvasCalls(); g.run(`render();`);
+ok(canvasCalls() - drew > 2000, 'the room draws: floor, candles, plinths, and each statue as the game draws it', canvasCalls() - drew);
+ok(J(`codexLiveBare`) === false, 'and the fight\'s glow is back on for the fight');
+stand('broodmother');
+ok(J(`hallRoom.kind === 'statue' && HALL[hallRoom.near].k === 'broodmother'`), 'standing at one: the prompt is for it');
+ok(J(`hallRoom.rise[HALL.findIndex(h => h.k === 'broodmother')]`) > 0.3 && J(`hallRoom.rise[HALL.findIndex(h => h.k === 'broodmother')]`) < 0.45,
+   'not put down: it strains halfway up and no further, as the hole\'s sealed ones do');
+g.run(`handleKey('e');`);
+ok(J(`state === 'play' && hubHall`) && /RUN FIRST/.test(J(`Hall.msg`)), 'E at it: it will not open, and says why');
+stand('warden');
+ok(J(`hallRoom.open[HALL.findIndex(h => h.k === 'warden')]`) > 0.9 && J(`hallRoom.flare[HALL.findIndex(h => h.k === 'warden')]`) > 0.9,
+   'one put down: its candles flare and the door in its base opens while you stand at it');
+g.run(`handleKey('e'); uiArm = 0; Hall.kits[CHAR().id] = {};`);
+ok(J(`state`) === 'hallkit' && J(`Hall.wave`) === 5 && !J(`inHub || hubHall`), 'E at it: its build, at the wave a run meets it (out of the room, to the page)');
+g.run(`hallKitKey('escape'); for (let i = 0; i < 40; i++) update(1 / 60);`);
+ok(J(`state === 'play' && inHub && hubHall && hallRoom.near >= 0 && HALL[hallRoom.near].k === 'warden'`), 'ESC from the build: back in the hall, standing at it');
+ok(J(`hallRoom.rise[0]`) === 1, 'with the statues already up');
+g.run(`handleKey('e'); uiArm = 0; Hall.kits[CHAR().id] = {};`);
+ok(J(`state`) === 'hallkit' && J(`Hall.k`) === 'warden', 'and E again is its build');
 const u0 = J(`(() => { const u = hallPool(CHAR().id).find(x => (x.max || 1) >= 3); return { id: u.id, max: u.max }; })()`);
 g.run(`(() => { const u = UPGRADES.find(x => x.id === '${u0.id}'); for (let i = 0; i < ${u0.max}; i++) hallCard(u, 1); })()`);
 ok(J(`hallKit()['${u0.id}'] | 0`) === u0.max, 'a card, clicked up to its cap');
@@ -264,6 +289,16 @@ g.run(`Save.profile.amalgamDone = true; openHallKit(HALL.findIndex(h => h.k === 
 g.run(`for (let i = 0; i < 6; i++) update(1 / 60);`);
 ok(!J(`!!outro`) && J(`RUN.hall && RUN.hall.done`) && J(`Save.profile.amalgamDone`) === true, 'THE AMALGAM put down in it: no ending, the page stays up');
 g.run(`hallBack(); state = 'menu';`);
+g.run(`openHallKit(HALL.findIndex(h => h.k === 'founder')); uiArm = 0; hallGo(); for (let i = 0; i < 30; i++) update(1 / 60); state = 'pause'; quitToMenu(); uiArm = 0; hallKitKey('escape');
+       for (let i = 0; i < 40; i++) update(1 / 60);`);
+ok(J(`state === 'play' && hubHall && HALL[hallRoom.near].k === 'founder' && !tribunal && !RUN.hall`), 'a fight left, then ESC from its build: back in the hall, at THE FOUNDER\'s dais');
+g.run(`P.x = HUB_ORIGIN.x + HALL_DOOR.x; P.y = HUB_ORIGIN.y + HALL_DOOR.y - 30; update(1 / 60); handleKey('e');`);
+ok(J(`state === 'menu' && !inHub && !hubHall`), 'the arch you came in by: back to the menu');
+g.run(`openHall(); update(1 / 60); state = 'pause'; quitToMenu();`);
+ok(J(`state === 'menu' && !inHub && !hubHall`), 'quit from the pause screen in the hall: out of it');
+g.run(`openHall(); update(1 / 60); enterHub(); for (let i = 0; i < 30; i++) update(1 / 60);`);
+ok(J(`inHub && !hubHall && hub.near !== undefined`), 'and THE HOLE\'s room after it is THE HOLE\'s again');
+g.run(`exitHub();`);
 
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

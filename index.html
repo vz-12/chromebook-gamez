@@ -44851,7 +44851,7 @@ function resetGame() {
   /* `hub` is the art's state bag and is a const object — it is never nulled.
      Whether we are standing in the room is inHub, and that is what clears. */
   inVigil = false; hlArea = null; hlHeld.length = 0; hlBarks.length = 0; hlPile = 0; hlRide = null;   // ALL HALLOWS
-  amalRite = false; inHub = false; rootRite = false; rrClear(); vrRite = false; vrite = null; oprRite = false; orite = null; suZones.length = 0; suPieces.length = 0; suHead.on = false; ash.length = 0; od = null; odPools.length = 0; odScars.length = 0; odPyros.length = 0; odRing = null; odStars.length = 0; roninCleaves.length = 0; roninSplits.length = 0; IM_ST.fx.length = 0;
+  amalRite = false; inHub = false; hubHall = false; rootRite = false; rrClear(); vrRite = false; vrite = null; oprRite = false; orite = null; suZones.length = 0; suPieces.length = 0; suHead.on = false; ash.length = 0; od = null; odPools.length = 0; odScars.length = 0; odPyros.length = 0; odRing = null; odStars.length = 0; roninCleaves.length = 0; roninSplits.length = 0; IM_ST.fx.length = 0;
   stage = STAGES[0]; stageIdx = 0; loopNum = 0; slowmo = 1; playerChill = 0;
   COL.bg = stage.bg; COL.grid = stage.grid; COL.wall = stage.wall;
   shopItems = []; shopMsg = ''; shopMsgT = 0; shopRerolls = 0; shopTouched = false;
@@ -45173,8 +45173,7 @@ function handleKey(k) {
   if (state === 'changelog') { logKey(k); return; }
   if (state === 'daily') { dailyKey(k); return; }
   if (state === 'rush') { rushKey(k); return; }
-  if (state === 'hall') { hallKey(k); return; }         // THE BOSS HALL
-  if (state === 'hallkit') { hallKitKey(k); return; }
+  if (state === 'hallkit') { hallKitKey(k); return; }   // THE BOSS HALL's build (the hall itself is a room: hubInteract)
   if (state === 'skin') { skinKey(k); return; }
   if (state === 'ost') { ostKey(k); return; }
   if (state === 'ach') { achKey(k); return; }        // ACHIEVEMENTS
@@ -45456,6 +45455,7 @@ function quitToMenu() {
   rsCard = null;
   inVigil = false;
   inHub = false; hubTut.on = false;      // THE HUB, quit from its pause screen: out of the room
+  hubHall = false;                       // (and THE BOSS HALL's)
   hlPartsClear();
   if (state !== 'dead' && wave > 0 && score > 0) gameOver(true);
   runSaveClear();                       // and one with nothing in it yet (CONTINUE)
@@ -45498,8 +45498,7 @@ function handleClick() {
   if (state === 'changelog') { logClick(); return; }
   if (state === 'daily') { dailyClick(); return; }
   if (state === 'rush') { rushClick(); return; }
-  if (state === 'hall') { hallClick(); return; }        // THE BOSS HALL
-  if (state === 'hallkit') { hallKitClick(); return; }
+  if (state === 'hallkit') { hallKitClick(); return; }  // THE BOSS HALL's build
   if (state === 'skin') { skinClick(); return; }
   if (state === 'ost') { ostClick(); return; }
   if (state === 'ach') { achClick(); return; }       // ACHIEVEMENTS
@@ -46022,7 +46021,7 @@ function update(dt) {
   if (state === 'ost') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }     // THE SOUNDTRACK, over the menu
   if (state === 'ach') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }     // ACHIEVEMENTS, over the menu
   if (state === 'survey') { updateMenu(dt); if (uiArm > 0) uiArm -= dt; return; }  // SURVEYS, over the menu
-  if (state === 'daily' || state === 'rush' || state === 'hall' || state === 'hallkit') {   // (THE BOSS HALL)
+  if (state === 'daily' || state === 'rush' || state === 'hallkit') {   // (THE BOSS HALL's build)
     updateMenu(dt);
     if (uiArm > 0) uiArm -= dt;
     return;
@@ -65741,7 +65740,7 @@ function render() {
       state === 'lan' || state === 'chal' ||
       (state === 'settings' && setFrom === 'menu') ||
       (state === 'changelog' && logOverMenu()) || state === 'daily' || state === 'rush' ||
-      state === 'hall' || state === 'hallkit' ||
+      state === 'hallkit' ||
       (state === 'skin' && skinOverMenu()) || state === 'ost' || state === 'ach' || state === 'survey') {
     if (state === 'chal') { drawChal(); drawScreenBack(); }
     else {
@@ -65755,8 +65754,7 @@ function render() {
       if (state === 'changelog') drawChangelog();
       if (state === 'daily') drawDaily();
       if (state === 'rush') drawRush();
-      if (state === 'hall') drawHall();         // THE BOSS HALL
-      if (state === 'hallkit') drawHallKit();   // and a build for it
+      if (state === 'hallkit') drawHallKit();   // THE BOSS HALL: a build for one of its statues
       if (state === 'skin') drawSkins();
     }
     // these pages return before the pass at the foot of render(), and they are
@@ -68388,7 +68386,7 @@ const HLW = { me: null, P: null, prev: null, t: 0, hover: null };
    same list render() draws the menu for. */
 function hlWrMenuish() {
   return state === 'menu' || state === 'name' || state === 'lan' ||
-    state === 'chal' || state === 'daily' || state === 'rush' || state === 'hall' || state === 'hallkit' ||
+    state === 'chal' || state === 'daily' || state === 'rush' || state === 'hallkit' ||
     (state === 'settings' && setFrom === 'menu') || (state === 'changelog' && logOverMenu()) ||
     (state === 'skin' && skinOverMenu()) || state === 'ost' || state === 'ach' || state === 'survey';
 }
@@ -77403,6 +77401,7 @@ function hubNear(P) {
 }
 
 function drawHubWorld(P) {
+  if (hubHall) { drawHallRoom(P); return; }    // THE BOSS HALL, AS A HALL
   const t = uiTime;
   const c = hubPos({ x: 0, y: -40 });
 
@@ -77739,6 +77738,7 @@ function drawPlinthPortal(x, baseY, w, h, col, open, st) {
 
 /* ---- the prompt, in screen space ---------------------------------------- */
 function drawHubHUD() {
+  if (hubHall) { drawHallRoomHUD(); return; }  // THE BOSS HALL, AS A HALL
   if (!hub.near) return;
   let label = '', sub = '', col = COLD_COL;
   if (hub.kind === 'out') { label = 'LEAVE'; sub = 'BACK TO THE MENU'; }
@@ -77878,6 +77878,7 @@ function hubTutSkipLine() {
 /* ART HOOK: hubInteract()'s him branch. He gets subtitles, not a banner —
    a banner is the game shouting and he never shouts. */
 function hubInteract(P) {
+  if (hubHall) { hallRoomInteract(P); return; }   // THE BOSS HALL, AS A HALL
   /* While he is still talking a press hurries him along — except on the last
      step, where the press is the gate. There it ends the lesson and carries
      straight on into whatever you are standing at, which is what he just spent
@@ -78148,6 +78149,7 @@ function hubCommit(id) {
    underneath it, the sockets rise and fall, and he watches for the gates his
    tutorial is waiting on. */
 function hubTick(dt, moved) {
+  if (hubHall) { hallRoomTick(dt); return; }   // THE BOSS HALL, AS A HALL
   hub.t += dt;
   hubSyncOrigin();
   hubSyncState();
@@ -80458,7 +80460,7 @@ function drawEnemiesBody() {
 
     // glow
     ctx.globalCompositeOperation = 'lighter';
-    drawGlow(e.x, e.y, e.r * (e.type === 'boss' ? 3.4 : 2.3), e.col,
+    if (!codexLiveBare) drawGlow(e.x, e.y, e.r * (e.type === 'boss' ? 3.4 : 2.3), e.col,
              (0.34 + e.flash * 0.3) * ea * (1 - (e.eaten || 0) * 0.55));
     if (e.hacked && !e.stitch) drawGlow(e.x, e.y, e.r * 3.2, e.stKin ? ST.SEAM : HACK_COL, 0.26);
     if (e.elite) drawGlow(e.x, e.y, e.r * 3, COL.elite, 0.22 * ea);
@@ -85770,14 +85772,8 @@ function hallPool(id) {
 const hallKit = () => (Hall.kits[CHAR().id] = Hall.kits[CHAR().id] || {});
 const hallLevel = () => { let n = 0; const K = hallKit(); for (const u of hallPool(CHAR().id)) n += Math.min(K[u.id] | 0, u.max || 1); return n; };
 
-function openHall() {
-  if (Chal.on) Chal.on = null;
-  state = 'hall'; uiArm = 0.25; Hall.msg = '';
-  const i = HALL.findIndex(h => hallBeaten(h.k));
-  if (!hallBeaten((HALL[Hall.sel] || HALL[0]).k)) Hall.sel = Math.max(0, i);
-  Audio_.select();
-}
-function closeHall() { state = 'menu'; uiArm = 0.25; Audio_.select(); }
+// PLAY's BOSS HALL: into the room, at the door (enterHall, THE BOSS HALL, AS A HALL)
+function openHall() { Hall.msg = ''; enterHall(''); }
 function openHallKit(i) {
   const h = HALL[i];
   if (!h || !hallBeaten(h.k)) { Hall.msg = 'PUT IT DOWN IN A RUN FIRST'; Hall.msgT = 2.2; Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
@@ -85878,7 +85874,8 @@ function hallLost(quiet) {
 function hallBack() {
   RUN.hall = null; freeRun = false; hallOutT = 0;
   runSaveClear();
-  state = HALL.some(h => h.k === Hall.k) ? 'hallkit' : 'hall';
+  if (!HALL.some(h => h.k === Hall.k)) { enterHall(''); return; }
+  state = 'hallkit';
   uiArm = 0.4;
 }
 // every frame (update)
@@ -85889,24 +85886,11 @@ function hallOutTick(dt) {
 }
 
 /* --------------------------------- screens --------------------------------- */
-function hallRects() {
-  const cols = W >= 900 ? 4 : 3, gap = 12;
-  const cw = Math.min(250, (W - 64 - (cols - 1) * gap) / cols), ch = 80;
-  const gw = cols * cw + (cols - 1) * gap, x0 = (W - gw) / 2;
-  const rows = Math.ceil(HALL.length / cols);
-  const y0 = Math.max(104, Math.min(H * 0.2, H - 120 - rows * (ch + gap)));
-  const cards = HALL.map((h, i) => ({ i, x: x0 + (i % cols) * (cw + gap), y: y0 + Math.floor(i / cols) * (ch + gap), w: cw, h: ch }));
-  const by = Math.min(H - 56, y0 + rows * (ch + gap) + 14);
-  return { cols, cards, back: { x: W / 2 - 90, y: by, w: 180, h: 38 } };
-}
+// a boss's mark: put down, as the game draws it (hallBossArt: its real art, THE FOUNDER's too); before that, its outline
 function hallGlyph(k, x, y, s, lit) {
+  if (lit) { hallBossArt(k, x, y, s, 0.28); return; }
   const b = BOSSES[k];
   ctx.save();
-  if (lit) {
-    ctx.globalCompositeOperation = 'lighter';
-    drawGlow(x, y, s * 2.2, b.col, 0.28);
-    ctx.globalCompositeOperation = 'source-over';
-  }
   ctx.lineWidth = 2;
   ctx.fillStyle = rgba(lit ? b.col : '#334155', lit ? 0.22 : 0.3);
   ctx.strokeStyle = lit ? b.col : '#475569';
@@ -85914,70 +85898,6 @@ function hallGlyph(k, x, y, s, lit) {
   ctx.fill(); ctx.stroke();
   ctx.restore();
 }
-function drawHall() {
-  const g = hallRects(), face = "Barlow, 'Segoe UI', system-ui, sans-serif";
-  ctx.save();
-  ctx.fillStyle = 'rgba(3,4,9,0.86)'; ctx.fillRect(0, 0, W, H);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.save(); ctx.letterSpacing = '0.08em';
-  fitFont('BOSS HALL', W - 80, '700', 30, "'Chakra Petch', Barlow, system-ui, sans-serif", 18);
-  ctx.fillStyle = '#f8fafc'; ctx.fillText('BOSS HALL', W / 2, 58);
-  ctx.letterSpacing = '0.22em'; ctx.font = '700 9px ' + face; ctx.fillStyle = HALL_COL;
-  ctx.fillText('EVERY ONE YOU HAVE PUT DOWN   ·   YOUR BUILD, BY HAND   ·   NOTHING RECORDED', W / 2, 80);
-  ctx.restore();
-  for (const c of g.cards) {
-    const h = HALL[c.i], b = BOSSES[h.k], lit = hallBeaten(h.k);
-    const on = c.i === Hall.sel, hot = inRect(mouse.x, mouse.y, c);
-    ctx.fillStyle = lit ? 'rgba(14,16,26,0.96)' : 'rgba(9,10,15,0.9)';
-    roundRect(c.x, c.y, c.w, c.h, 10); ctx.fill();
-    ctx.strokeStyle = on || hot ? rgba(lit ? b.col : '#64748b', 0.95) : rgba(lit ? b.col : '#334155', lit ? 0.35 : 0.5);
-    ctx.lineWidth = on ? 2.4 : 1.2;
-    roundRect(c.x, c.y, c.w, c.h, 10); ctx.stroke();
-    hallGlyph(h.k, c.x + 38, c.y + c.h / 2, 20, lit);
-    ctx.textAlign = 'left';
-    const name = lit ? b.name : '? ? ?';
-    fitFont(name, c.w - 86, '700', 14, "'Chakra Petch', Barlow, system-ui, sans-serif", 9);
-    ctx.fillStyle = lit ? '#f1f5f9' : '#475569';
-    ctx.fillText(name, c.x + 70, c.y + 34);
-    ctx.font = '600 9.5px ' + face;
-    const n = (Tales.n && Tales.n['k:' + h.k]) | 0, best = Tales.n && Tales.n['t:' + h.k];
-    const sub = !lit ? 'NOT YET PUT DOWN'
-              : (n ? 'FELLED ×' + n : 'FELLED') + (best ? '   ·   BEST ' + fmtTime(best) : '') + '   ·   WAVE ' + (Hall.waves[h.k] || h.home);
-    ctx.fillStyle = lit ? '#94a3b8' : '#334155';
-    fitFont(sub, c.w - 86, '600', 9.5, face, 7);
-    ctx.fillText(sub, c.x + 70, c.y + 54);
-    if (Hall.last && Hall.last.k === h.k) {
-      ctx.fillStyle = Hall.last.won ? '#86efac' : '#fca5a5';
-      ctx.font = '700 8.5px ' + face;
-      ctx.fillText(Hall.last.won ? 'LAST: DOWN IN ' + fmtTime(Hall.last.secs) : 'LAST: FELL', c.x + 70, c.y + 68);
-    }
-  }
-  ctx.textAlign = 'center';
-  if (Hall.msgT > 0) { Hall.msgT -= lastDT; ctx.font = '700 11px ' + face; ctx.fillStyle = '#fca5a5'; ctx.fillText(Hall.msg, W / 2, g.back.y - 12); }
-  fsButton(g.back, 'BACK  [ESC]', '#94a3b8', true, inRect(mouse.x, mouse.y, g.back));
-  ctx.font = '500 10px ' + face; ctx.fillStyle = '#475569';
-  ctx.fillText('ARROWS · CHOOSE      ENTER · YOUR BUILD', W / 2, Math.min(H - 8, g.back.y + g.back.h + 18));
-  ctx.restore();
-}
-function hallKey(k) {
-  if (uiArm > 0) return;
-  const g = hallRects(), n = HALL.length;
-  if (k === 'escape' || k === 'backspace' || k === 'q') { closeHall(); return; }
-  if (k === 'arrowleft' || k === 'a') Hall.sel = (Hall.sel - 1 + n) % n;
-  else if (k === 'arrowright' || k === 'd') Hall.sel = (Hall.sel + 1) % n;
-  else if (k === 'arrowup' || k === 'w') Hall.sel = Math.max(0, Hall.sel - g.cols);
-  else if (k === 'arrowdown' || k === 's') Hall.sel = Math.min(n - 1, Hall.sel + g.cols);
-  else if (k === 'enter' || k === ' ') { openHallKit(Hall.sel); return; }
-  else return;
-  Audio_.tone(600, 0.03, 'sine', 0.02, 700);
-}
-function hallClick() {
-  if (uiArm > 0) return;
-  const g = hallRects();
-  if (inRect(mouse.x, mouse.y, g.back)) { closeHall(); return; }
-  for (const c of g.cards) if (inRect(mouse.x, mouse.y, c)) { Hall.sel = c.i; openHallKit(c.i); return; }
-}
-
 function hallKitRects() {
   const pool = hallPool(CHAR().id);
   const cols = W >= 1120 ? 6 : W >= 900 ? 5 : W >= 680 ? 4 : 3;
@@ -86050,7 +85970,7 @@ function drawHallKit() {
 function hallKitKey(k) {
   if (uiArm > 0) return;
   const g = hallKitRects(), n = g.tiles.length;
-  if (k === 'escape') { state = 'hall'; uiArm = 0.2; Audio_.select(); return; }
+  if (k === 'escape') { hallKitBack(); return; }
   if (k === 'enter') { hallGo(); return; }
   if (k === 'q') { hallWaveBy(-1); return; }
   if (k === 'e') { hallWaveBy(1); return; }
@@ -86070,7 +85990,7 @@ function hallKitClick() {
   if (uiArm > 0) return;
   const g = hallKitRects(), hit = r => inRect(mouse.x, mouse.y, r);
   if (hit(g.fight)) { hallGo(); return; }
-  if (hit(g.back)) { state = 'hall'; uiArm = 0.2; Audio_.select(); return; }
+  if (hit(g.back)) { hallKitBack(); return; }
   if (hit(g.clear)) { Hall.kits[CHAR().id] = {}; Audio_.select(); return; }
   if (hit(g.all)) { const K = hallKit(); for (const t of g.tiles) K[t.u.id] = t.u.max || 1; Audio_.levelup(); return; }
   if (hit(g.waveL)) { hallWaveBy(keys.shift ? -5 : -1); return; }
@@ -86093,6 +86013,450 @@ function hallDrawLost() {
   ctx.fillText('Nothing was recorded. Back to your build.', W / 2, H / 2 + 20);
   ctx.restore();
 }
+
+/* ====================== THE BOSS HALL, AS A HALL (10 Dec) ======================
+   The user: "make it into a hall of statues with candles instead, like 'the
+   hole'", then "make sure the founder and special art bosses like him get
+   their actual art, also the boss shapes look squished".
+
+   BOSS HALL is no longer a page of cards: it is a room you walk, built the
+   way THE HOLE's room is (inHub, the plinths in the floor, the door in the
+   base, the prompt at the foot of the screen, E). hubHall says the room inHub
+   is standing in is this one, so the hole's hooks hand over to the hall's at
+   their tops (drawHubWorld, drawHubHUD, hubInteract, hubTick) and everything
+   that already keeps quiet in the hole (no wave clock, no run to save, no
+   voice, no ads, the touch USE button) keeps quiet in here too.
+
+   Each boss you have put down stands on its plinth as the game draws it:
+   drawCodexIcon, which is CODEX_ART's own drawing for THE FOUNDER, ROOT, THE
+   UNWRITTEN, THE AMALGAM, THE BOOKKEEPER, THE SHOPKEEPER and THE OTHER, and
+   the fight's own body (codexLiveDraw) for the sectors' five and THE CURATOR,
+   at its own proportions, its foot on the cap. Round its socket, one candle
+   for every time it has been put down (FORGOTTEN TALES' count, up to nine).
+   One not put down yet is the hole's veiled plinth: sunk in the floor, it
+   strains halfway up when you come near and says PUT IT DOWN IN A RUN FIRST,
+   its candles cold. Stand at one that is up and its candles flare and the
+   door in its base opens: E is its build (hallkit, as before), FIGHT from
+   there, and won or lost the build again; ESC from the build is back here,
+   standing at it.
+
+   The room: a nave the run's order walks up. Four plinths a row, two each side
+   of the aisle, three rows (the sectors' five and THE CURATOR, THE OTHER and
+   THE SHOPKEEPER, then the endgame's), and THE FOUNDER at the head on a dais.
+   The way back is the arch you came in by.
+================================================================================ */
+let hubHall = false;                     // the room inHub stands in is the boss hall's
+const HALL_ROOM = { w: 1340, h: 1660 };
+const HALL_COLS = [-480, -215, 215, 480];
+const HALL_DOOR = { x: 0, y: 760 };
+const HALL_SIZE = 46;                    // a statue's size, as drawCodexIcon reads it (THE FOUNDER's is bigger)
+/* how far below its middle each one's drawing reaches, in its size: what stands
+   it on the cap rather than in it (read off the codex's own drawings, 10 Dec) */
+const HALL_FOOT = { warden: 0.83, forgeheart: 1.18, broodmother: 0.8, archivist: 0.76, nullcore: 0.83, curator: 0.76,
+                    theother: 0.99, shopkeeper: 0.76, keeper: 0.62, unwritten: 0.87, amalgam: 1.11, root: 0.96, founder: 1.08 };
+const hallRoom = { t: 0, near: -1, kind: null, rise: [], open: [], flare: [] };
+
+function hallPos(i) {
+  const o = i >= 12 ? { x: 0, y: -545 } : { x: HALL_COLS[i % 4], y: 400 - Math.floor(i / 4) * 300 };
+  return { x: HUB_ORIGIN.x + o.x, y: HUB_ORIGIN.y + o.y };
+}
+const hallStatueSize = k => (k === 'founder' ? 58 : HALL_SIZE);
+// one candle for every time it has been put down: FORGOTTEN TALES' count, at least one, nine at most
+function hallCandleN(k) { return clamp((Tales.n && Tales.n['k:' + k]) | 0, 1, 9); }
+
+function enterHall(atK) {
+  if (Chal.on) Chal.on = null;
+  resetGame();                           // a hull to walk around with (and inHub, hubHall cleared)
+  inHub = true; hubHall = true;
+  hubTut.on = false;
+  osParts.length = 0;
+  enemies.length = 0; ebullets.length = 0; bullets.length = 0;
+  portals.length = 0; hazards.length = 0; mortars.length = 0;
+  libraryPortal = null; libraryBook = null; malwareOffer = null;
+  awaitingPortal = false; bossAlive = false;
+  betweenWaves = 1e9; spawnBudget = 0;   // the wave clock does not run in here
+  wave = 0; riteRun = null;
+  arenaReset(true);
+  arenaShrinkTo(WORLD.w / 2, WORLD.h / 2, HALL_ROOM.w, HALL_ROOM.h);
+  arena.x0 = arena.tx0; arena.y0 = arena.ty0; arena.x1 = arena.tx1; arena.y1 = arena.ty1;   // a room, not a closing arena
+  hubSyncOrigin();
+  const i = HALL.findIndex(h => h.k === atK);
+  hallRoom.t = i >= 0 ? 10 : 0;          // (back from a build: no walking-in, they are up)
+  hallRoom.near = -1; hallRoom.kind = null;
+  for (let j = 0; j < HALL.length; j++) {
+    // walking in, the ones you have put down come up out of the floor; back from a build, they are already up
+    hallRoom.rise[j] = i >= 0 && hallBeaten(HALL[j].k) ? 1 : 0;
+    hallRoom.open[j] = 0; hallRoom.flare[j] = 0;
+  }
+  if (i >= 0) { const q = hallPos(i); P.x = q.x; P.y = q.y + 104; }
+  else { P.x = HUB_ORIGIN.x; P.y = HUB_ORIGIN.y + HALL_DOOR.y - 120; }
+  P.vx = P.vy = 0;
+  P.ang = -Math.PI / 2;
+  cam.x = P.x; cam.y = P.y;
+  state = 'play'; uiArm = 0.3;
+  Audio_.select();
+}
+function exitHall() {
+  inHub = false; hubHall = false;
+  osParts.length = 0;
+  enemies.length = 0; ebullets.length = 0;
+  bossAlive = false;
+  state = 'menu'; uiArm = 0.3;
+  Audio_.select();
+}
+// the build's way back: into the room, standing at the one you were building for
+function hallKitBack() {
+  if (inHub && hubHall) { state = 'play'; uiArm = 0.2; Audio_.select(); return; }
+  enterHall(Hall.k);
+}
+
+/* ------------------------------- a frame of it ------------------------------- */
+function hallRoomTick(dt) {
+  hallRoom.t += dt;
+  hubSyncOrigin();
+  for (let i = 0; i < HALL.length; i++) {
+    const q = hallPos(i), k = HALL[i].k, up = hallBeaten(k);
+    const near = len(P.x - q.x, P.y - q.y) < HUB_R + 120;
+    // up: it comes up as you walk in, one after another from the door; not put down: it strains, as the hole's do
+    const tgt = up ? (hallRoom.t > 0.25 + (12 - i) * 0.06 ? 1 : 0) : near ? 0.42 : 0;
+    const cur = hallRoom.rise[i] || 0, sp = tgt > cur ? 1.5 : 2.4;
+    const nx = cur + clamp(tgt - cur, -dt * sp, dt * sp);
+    hallRoom.rise[i] = nx;
+    if (Math.abs(nx - cur) > 0.0015 && rnd() < 0.5)
+      osSpawnPart(q.x + rnd(HUB_R, -HUB_R), q.y + 34, rnd(14, -14), rnd(30, 6),
+                  rnd(2.4, 1), up ? BOSSES[k].col : HUB_COL_VEIL, rnd(0.7, 0.3), 0.5);
+    const at = near && hallRoom.near === i;
+    const ocur = hallRoom.open[i] || 0, otgt = up && at && nx > 0.96 ? 1 : 0;
+    hallRoom.open[i] = ocur + clamp(otgt - ocur, -dt * 2.2, dt * 1.4);
+    const fcur = hallRoom.flare[i] || 0;
+    hallRoom.flare[i] = fcur + clamp((at && up ? 1 : 0) - fcur, -dt * 1.6, dt * 2.4);
+    // the cold ones smoke, a thread now and then
+    if (!up && rnd() < dt * 0.9) {
+      const a = (0.1 + rnd() * 0.8) * Math.PI;
+      osSpawnPart(q.x + Math.cos(a) * 82, q.y + 34 + 8 + Math.sin(a) * 28 - 14, rnd(5, -5), -rnd(34, 18),
+                  rnd(1.8, 0.9), '#94a3b8', rnd(1.4, 0.8), 0.3);
+    }
+  }
+  hallRoomNear(P);
+  osPartsTick(dt);
+}
+function hallRoomNear(P) {
+  hallRoom.near = -1; hallRoom.kind = null;
+  const d = { x: HUB_ORIGIN.x + HALL_DOOR.x, y: HUB_ORIGIN.y + HALL_DOOR.y };
+  if (len(P.x - d.x, P.y - d.y) < 92 + P.r) { hallRoom.kind = 'out'; return; }
+  let best = 1e9;
+  for (let i = 0; i < HALL.length; i++) {
+    const q = hallPos(i), dd = len(P.x - q.x, P.y - (q.y + 24));
+    if (dd < HUB_R + P.r + 52 && dd < best) { best = dd; hallRoom.near = i; hallRoom.kind = 'statue'; }
+  }
+}
+function hallRoomInteract(P) {
+  if (hallRoom.kind === 'out') { exitHall(); return; }
+  if (hallRoom.kind !== 'statue') return;
+  const i = hallRoom.near, h = HALL[i];
+  if (!hallBeaten(h.k)) { floatText(P.x, P.y - 46, 'PUT IT DOWN IN A RUN FIRST', '#94a3b8', 13); openHallKit(i); return; }   // (which refuses it, and says so)
+  // its build is a page over the menu, as it was: out of the room to it, and ESC from it walks back in, here (hallKitBack)
+  inHub = false; hubHall = false;
+  openHallKit(i);
+}
+
+/* ------------------------------------ art ------------------------------------ */
+/* A boss as the game draws it (drawCodexIcon: CODEX_ART's drawing, or the
+   fight's own body). The fight's body brings the fight's glow, which the
+   codex's card clips square; out on a floor that square shows, so it is left
+   out (codexLiveBare) and the body gets the soft glow drawCodexIcon gives the
+   ones with drawings of their own. The statues, and the build's header. */
+function hallBossArt(k, x, y, s, glow) {
+  const b = BOSSES[k];
+  if (!CODEX_ART[k] && glow > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(x, y, s * 2.1, b.col, glow);
+    ctx.restore();
+  }
+  codexLiveBare = true;
+  try { drawCodexIcon({ key: k, boss: true, col: b.col, sides: b.sides }, x, y, s, true); }
+  finally { codexLiveBare = false; }
+}
+
+// a candle on the floor: (x, y) where it stands. lit: its flame breathes (hlFlicker), flare: brighter while you stand at it
+function hallCandle(x, y, h, lit, seed, flare) {
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath(); ctx.ellipse(x, y, 4.6, 1.8, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = lit ? HALL_COL : 'rgba(139,131,112,0.55)';
+  roundRect(x - 2.6, y - h, 5.2, h, 1.2); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(x + 0.6, y - h, 2, h);
+  if (!lit) {
+    ctx.strokeStyle = '#0b0d12'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x, y - h - 3); ctx.stroke();
+    return;
+  }
+  const f = hlFlicker(uiTime, seed, 0.8), k = 1 + flare * 0.5;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(x, y - h - 6, (26 + flare * 16) * (0.9 + 0.12 * f), '#f59e0b', (0.2 + flare * 0.12) * f);
+  ctx.restore();
+  const fh = 10 * k * (0.75 + 0.3 * f), fw = 2.6 * k, sway = (hlNoise(uiTime * 1.7 + seed, seed) - 0.5) * 2.2;
+  const top = y - h - fh - 2.4;
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.moveTo(x + sway, top);
+  ctx.bezierCurveTo(x + fw * 1.3, top + fh * 0.4, x + fw * 1.4, y - h - 3, x, y - h - 1.5);
+  ctx.bezierCurveTo(x - fw * 1.4, y - h - 3, x - fw * 1.3, top + fh * 0.4, x + sway, top);
+  ctx.fill();
+  ctx.fillStyle = '#fff7d6';
+  ctx.beginPath(); ctx.ellipse(x + sway * 0.3, y - h - fh * 0.38 - 2, fw * 0.55, fh * 0.3, 0, 0, TAU); ctx.fill();
+}
+// the candles round a socket: behind it (drawn before the plinth) or in front (after)
+function hallCandles(i, sx, sy, n, lit, flare, front) {
+  const ANG = [0.5, 0.36, 0.64, 0.22, 0.78, 0.08, 0.92, -0.06, 1.06], HT = [16, 12, 13, 9, 10, 14, 8, 11, 7];
+  for (let j = 0; j < n; j++) {
+    const a = ANG[j] * Math.PI, y = sy + 8 + Math.sin(a) * 28;
+    if ((y > sy + 8) !== front) continue;
+    hallCandle(sx + Math.cos(a) * 82, y, HT[j], lit, i * 7.3 + j * 1.9, flare);
+  }
+}
+
+function drawHallRoom(P) {
+  const t = uiTime, c = HUB_ORIGIN;
+  const x0 = arena.x0, x1 = arena.x1, y0 = arena.y0, y1 = arena.y1;
+  ctx.save();
+  // ---- the floor: flagstones, laid in courses
+  ctx.fillStyle = '#0b1019';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.strokeStyle = 'rgba(148,163,184,0.06)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let y = y0, r = 0; y < y1; y += 52, r++) {
+    ctx.moveTo(x0, y); ctx.lineTo(x1, y);
+    for (let x = x0 + (r % 2 ? 0 : 43); x < x1; x += 86) { ctx.moveTo(x, y); ctx.lineTo(x, Math.min(y1, y + 52)); }
+  }
+  ctx.stroke();
+  // ---- the aisle, worn, and the cold that comes in by the door
+  ctx.fillStyle = 'rgba(30,40,58,0.42)';
+  ctx.fillRect(c.x - 105, y0, 210, y1 - y0);
+  ctx.strokeStyle = 'rgba(148,163,184,0.1)';
+  ctx.beginPath(); ctx.moveTo(c.x - 105, y0); ctx.lineTo(c.x - 105, y1); ctx.moveTo(c.x + 105, y0); ctx.lineTo(c.x + 105, y1); ctx.stroke();
+  const dx = c.x + HALL_DOOR.x, dy = c.y + HALL_DOOR.y;
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(dx, dy + 30, 300, COLD_COL, 0.12 + Math.sin(t * 1.6) * 0.02);
+  ctx.globalCompositeOperation = 'source-over';
+  // ---- the walls, with pilasters, and a candle on a bracket between each pair
+  ctx.fillStyle = '#05070c';
+  ctx.fillRect(x0 - 400, y0 - 400, 400 + 30, y1 - y0 + 800);
+  ctx.fillRect(x1 - 30, y0 - 400, 430, y1 - y0 + 800);
+  ctx.fillRect(x0 - 400, y0 - 400, x1 - x0 + 800, 400 + 30);
+  ctx.fillRect(x0 - 400, y1, x1 - x0 + 800, 400);
+  ctx.strokeStyle = 'rgba(148,163,184,0.2)'; ctx.lineWidth = 2;
+  ctx.strokeRect(x0 + 30, y0 + 30, x1 - x0 - 60, y1 - y0 - 30);
+  for (let y = y0 + 120; y < y1 - 60; y += 230) {
+    for (const [px, side] of [[x0 + 30, 1], [x1 - 30, -1]]) {
+      ctx.fillStyle = '#0a0e17'; ctx.strokeStyle = 'rgba(148,163,184,0.12)'; ctx.lineWidth = 1;
+      ctx.fillRect(px - (side > 0 ? 36 : 0), y, 36, 96); ctx.strokeRect(px - (side > 0 ? 36 : 0), y, 36, 96);
+      ctx.fillStyle = '#1e2737'; ctx.fillRect(px + (side > 0 ? 0 : -10), y + 150, 10, 3);
+      hallCandle(px + side * 5, y + 150, 11, true, y * 0.01 + side, 0);
+    }
+  }
+  // the candles that line the aisle
+  for (let y = y0 + 110, j = 0; y < dy - 60; y += 96, j++) {
+    hallCandle(c.x - 118, y, 9 + (j % 3) * 2, true, j * 1.3, 0);
+    hallCandle(c.x + 118, y, 9 + ((j + 1) % 3) * 2, true, j * 1.3 + 0.7, 0);
+  }
+  // ---- the dais at the head, for THE FOUNDER
+  const fq = hallPos(12);
+  ctx.fillStyle = '#0f1522';
+  roundRect(fq.x - 190, fq.y - 70, 380, 200, 8); ctx.fill();
+  ctx.strokeStyle = rgba(BOSSES.founder.col, hallBeaten('founder') ? 0.3 : 0.12); ctx.lineWidth = 1.5;
+  roundRect(fq.x - 190, fq.y - 70, 380, 200, 8); ctx.stroke();
+  ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+  ctx.beginPath(); ctx.moveTo(fq.x - 180, fq.y + 118); ctx.lineTo(fq.x + 180, fq.y + 118); ctx.stroke();
+  ctx.restore();
+
+  osDrawParts();
+
+  // ---- the way back: an arch, and the cold through it
+  ctx.save();
+  ctx.fillStyle = '#080c14';
+  ctx.beginPath();
+  ctx.moveTo(dx - 62, dy + 70); ctx.lineTo(dx - 62, dy + 4); ctx.quadraticCurveTo(dx, dy - 52, dx + 62, dy + 4); ctx.lineTo(dx + 62, dy + 70);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = rgba(COLD_COL, hallRoom.kind === 'out' ? 0.8 : 0.5); ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = "700 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = '0.2em';
+  ctx.fillStyle = rgba(COLD_COL, 0.45);
+  ctx.fillText('THE WAY YOU CAME', dx, dy - 66);
+  ctx.letterSpacing = '0em';
+  ctx.restore();
+
+  // ---- the plinths, back to front
+  for (let i = HALL.length - 1; i >= 0; i--) hallDrawPlinth(i);
+}
+
+function hallDrawPlinth(i) {
+  const h = HALL[i], k = h.k, b = BOSSES[k], q = hallPos(i);
+  const up = hallBeaten(k), col = up ? b.col : HUB_COL_VEIL;
+  const rise = hallRoom.rise[i] || 0, open = hallRoom.open[i] || 0, flare = hallRoom.flare[i] || 0;
+  if (q.y + 140 < _vy0 || q.y - 260 > _vy1 || q.x + 180 < _vx0 || q.x - 180 > _vx1) return;   // off the screen
+  const rx = HUB_R * 0.95, ry = 22, sy = q.y + 34;
+  const strain = !up && rise > 0.4 ? Math.sin(uiTime * 22) * 0.7 : 0;
+  const ty = sy - RISE_H * 0.56 * rise + strain;
+  const n = up ? hallCandleN(k) : 5;
+
+  // the warm pool its candles throw on the floor
+  if (up) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(q.x, sy + 14, 150 + flare * 50, '#f59e0b', 0.1 + n * 0.008 + flare * 0.08);
+    ctx.restore();
+  }
+  hallCandles(i, q.x, sy, n, up, flare, false);
+
+  // the socket
+  ctx.save();
+  ctx.fillStyle = 'rgba(2,4,8,0.95)';
+  ctx.beginPath(); ctx.ellipse(q.x, sy, rx + 6, ry + 3, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = rgba(col, 0.25 + rise * 0.2 + flare * 0.2); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(q.x, sy, rx + 6, ry + 3, 0, 0, TAU); ctx.stroke();
+  ctx.restore();
+
+  if (rise > 0.01) {
+    const hh = sy - ty;
+    ctx.save();
+    // the column
+    const g = ctx.createLinearGradient(q.x - rx, 0, q.x + rx, 0);
+    g.addColorStop(0, '#05070c'); g.addColorStop(0.32, '#151c29'); g.addColorStop(0.55, '#0e1420'); g.addColorStop(1, '#04060a');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(q.x - rx, ty); ctx.lineTo(q.x - rx, sy);
+    ctx.ellipse(q.x, sy, rx, ry, 0, Math.PI, 0, true);
+    ctx.lineTo(q.x + rx, ty); ctx.closePath(); ctx.fill();
+    // candlelight up its front
+    if (up) {
+      ctx.globalAlpha = 0.08 + flare * 0.1;
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(q.x - rx, Math.max(ty, sy - 24)); ctx.lineTo(q.x - rx, sy);
+      ctx.ellipse(q.x, sy, rx, ry, 0, Math.PI, 0, true);
+      ctx.lineTo(q.x + rx, Math.max(ty, sy - 24)); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    for (const fx of [-0.52, -0.18, 0.18, 0.52]) {
+      const x = q.x + rx * fx, kk = Math.sqrt(1 - fx * fx);
+      ctx.strokeStyle = rgba(col, 0.1 + open * 0.12); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, ty + ry * kk); ctx.lineTo(x, sy + ry * kk); ctx.stroke();
+    }
+    // the door in its base: sealed until it is put down, open while you stand at it
+    if (!up) {
+      const gw = rx * 0.78, gh = Math.min(hh * 0.55, 30), gy = sy - ry * 0.4 - gh;
+      ctx.fillStyle = 'rgba(8,11,18,0.95)';
+      roundRect(q.x - gw / 2, gy, gw, gh, 4); ctx.fill();
+      ctx.strokeStyle = rgba(HUB_COL_VEIL, 0.5); ctx.lineWidth = 1.4;
+      roundRect(q.x - gw / 2, gy, gw, gh, 4); ctx.stroke();
+    } else if (open > 0.01) {
+      drawPlinthPortal(q.x, sy - ry * 0.35, rx * 0.8, Math.min(hh * 0.62, 46), b.col, open, 'dormant');
+    }
+    ctx.restore();
+
+    // the cap
+    ctx.save();
+    const cg = ctx.createLinearGradient(q.x - rx, ty - ry, q.x + rx, ty + ry);
+    cg.addColorStop(0, '#161d2a'); cg.addColorStop(0.5, '#1e2737'); cg.addColorStop(1, '#0a0f17');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.ellipse(q.x, ty, rx, ry, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = rgba(col, 0.45 + rise * 0.25 + flare * 0.25); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(q.x, ty, rx, ry, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = rgba(col, 0.12);
+    ctx.beginPath(); ctx.ellipse(q.x, ty, rx * 0.62, ry * 0.62, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+
+    // what stands on it: the boss as the game draws it, its foot on the cap; or the sheet over a shape
+    ctx.save();
+    ctx.globalAlpha = clamp(rise * 1.6 - 0.2, 0, 1);
+    if (up) {
+      const s = hallStatueSize(k);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(q.x, ty + 4, rx * 1.1, '#f59e0b', 0.12 + flare * 0.12);   // the candles, lighting its foot
+      ctx.restore();
+      const cy = ty + 4 - (HALL_FOOT[k] || 0.8) * s;
+      hallBossArt(k, q.x, cy, s, 0.24 + flare * 0.12);
+    } else drawVeil(q.x, ty, rise);
+    ctx.restore();
+  }
+  hallCandles(i, q.x, sy, n, up, flare, true);
+
+  // its name, cut into the floor in front of it
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = "700 11px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = '0.16em';
+  ctx.fillStyle = rgba(col, up ? 0.8 + flare * 0.2 : 0.45);
+  ctx.fillText(up ? b.name : '—', q.x, sy + 58);
+  if (up) {
+    const kills = (Tales.n && Tales.n['k:' + k]) | 0;
+    ctx.font = "700 8px Barlow, 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = rgba(col, 0.5);
+    ctx.fillText(kills > 1 ? 'FELLED ×' + kills : 'FELLED', q.x, sy + 72);
+  }
+  ctx.letterSpacing = '0em';
+  ctx.restore();
+}
+
+/* ---- the prompt, in screen space (as the hole's), and the hall's name over it all ---- */
+function drawHallRoomHUD() {
+  const face = "Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = "700 15px 'Chakra Petch', Barlow, system-ui, sans-serif";
+  ctx.letterSpacing = '0.2em';
+  ctx.fillStyle = 'rgba(248,250,252,0.9)';
+  ctx.fillText('BOSS HALL', W / 2, 34);
+  const n = HALL.filter(h => hallBeaten(h.k)).length;
+  ctx.font = '700 9px ' + face; ctx.letterSpacing = '0.22em';
+  ctx.fillStyle = rgba(HALL_COL, 0.8);
+  ctx.fillText(n + ' OF ' + HALL.length + ' PUT DOWN   ·   NOTHING RECORDED', W / 2, 52);
+  if (Hall.msgT > 0) {
+    Hall.msgT -= lastDT;
+    ctx.fillStyle = '#fca5a5'; ctx.fillText(Hall.msg, W / 2, 70);
+  }
+  ctx.restore();
+
+  if (!hallRoom.kind) return;
+  let label, sub, col = COLD_COL;
+  if (hallRoom.kind === 'out') { label = 'LEAVE'; sub = 'BACK TO THE MENU'; }
+  else {
+    const h = HALL[hallRoom.near], b = BOSSES[h.k];
+    if (hallBeaten(h.k)) {
+      col = b.col;
+      label = b.name + '  ·  YOUR BUILD';
+      const kills = (Tales.n && Tales.n['k:' + h.k]) | 0, best = Tales.n && Tales.n['t:' + h.k];
+      sub = (kills > 1 ? 'FELLED ×' + kills : 'FELLED') + (best ? '  ·  BEST ' + fmtTime(best) : '') +
+            '  ·  WAVE ' + (Hall.waves[h.k] || h.home) +
+            (Hall.last && Hall.last.k === h.k ? (Hall.last.won ? '  ·  LAST: DOWN IN ' + fmtTime(Hall.last.secs) : '  ·  LAST: FELL') : '');
+    } else { label = 'SEALED'; sub = 'PUT IT DOWN IN A RUN FIRST'; }
+  }
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = "700 13px Barlow, 'Segoe UI', system-ui, sans-serif";
+  ctx.letterSpacing = '0.18em';
+  const w = ctx.measureText(label + '   [E]').width + 34;
+  ctx.fillStyle = 'rgba(4,6,11,0.72)';
+  roundRect(W / 2 - w / 2, H - 96, w, 30, 3); ctx.fill();
+  ctx.strokeStyle = rgba(col, 0.4); ctx.lineWidth = 1;
+  roundRect(W / 2 - w / 2, H - 96, w, 30, 3); ctx.stroke();
+  ctx.fillStyle = rgba(col, 0.95);
+  ctx.fillText(label + '   [E]', W / 2, H - 76);
+  if (sub) {
+    ctx.font = "600 9px Barlow, 'Segoe UI', system-ui, sans-serif";
+    ctx.letterSpacing = '0.22em';
+    ctx.fillStyle = rgba(COLD_COL, 0.55);
+    ctx.fillText(sub, W / 2, H - 56);
+  }
+  ctx.letterSpacing = '0em';
+  ctx.restore();
+}
+/* ================== end of THE BOSS HALL, AS A HALL (10 Dec) ================== */
 
 // a card taken quietly (no fanfare: these come a hundred at a time)
 function freeCard(u) {
@@ -87324,7 +87688,8 @@ const CODEX_ART = {
    THE WAY UP's module draw, ALL HALLOWS' hlDrawBody, ONE POINT OH's art
    hook, or drawEnemiesBody itself, with the room's list lent to it for the
    one body and given back. Anything that throws is the polygon again. */
-let codexLiveOn = false;                  // a stand-in is being drawn: what draws only in the fight (a nameplate) stays out
+let codexLiveOn = false;
+let codexLiveBare = false;                // a statue in THE BOSS HALL: the body without the fight's glow, clipped square here (hallBossArt)                  // a stand-in is being drawn: what draws only in the fight (a nameplate) stays out
 const codexLiveBad = new Set();           // keys whose drawing threw once: the polygon from then on
 function codexMock(key, boss, col) {
   const t = boss ? ETYPE.boss : ETYPE[key], bd = boss ? BOSSES[key] : null;
@@ -91746,9 +92111,10 @@ function drawPauseAssist() {
    ========================================================================= */
 const CHANGELOG = [
   { id: 22, v: '2.5', date: '10 DEC 2026', lines: [
-    ['new', 'BOSS HALL, under PLAY: every boss you have put down, waiting to be fought again with a build you pick '
-          + 'by hand, card by card, at the wave you choose. Won or lost, you are back at your build, and nothing in '
-          + 'it is recorded.'],
+    ['new', 'BOSS HALL, under PLAY: a hall of statues. Every boss you have put down stands on its plinth, as you '
+          + 'fought it, among its candles: one for every time you beat it. Walk up to one and pick a build by hand, '
+          + 'card by card, at the wave you choose, and fight it again. Won or lost, you are back at your build, and '
+          + 'nothing in it is recorded.'],
     ['fix', 'Closing THE UNWRITTEN always brings the dev\'s question again, even with THE AMALGAM already beaten, '
           + 'and his rematch offer waits until a library\'s door is gone instead of cutting in ahead of it.']
   ] },
