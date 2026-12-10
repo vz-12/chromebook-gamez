@@ -13,7 +13,10 @@
      THE DEV'S QUESTION        only in an ordinary run: never a daily, a
                    rush, a challenge or an event, though the profile owes it
      THE AMALGAM, AGAIN        once he is down, offered in every run from
-                   wave 25 (DEV_AGAIN); no puts it off for that run only
+                   wave 25 (DEV_AGAIN); no puts it off for that run only;
+                   never while a library's door stands (THE UNWRITTEN first)
+     THE UNWRITTEN, THEN THE DEV  closing it always brings his question,
+                   whatever came before in the run
      THE STANDS    THE FOUNDER, again: a door in the hub once THE TRIBUNAL
                    is won; a fight that records nothing and ends in the hub
    ========================================================================= */
@@ -150,6 +153,30 @@ ok(J(`state`) === 'devtalk' && J(`devAgain`), 'the same in a 2.0 run');
 enter({ amalgamDone: false });
 g.run(`wave = 25; devTalkT = 3.2;`); steps(60 * 6);
 ok(J(`state`) === 'play', 'never beaten and never owed: nothing');
+
+section('THE UNWRITTEN, THEN THE DEV (the user, 10 Dec: "i just faught unwritten and the devtalk didn\'t start")');
+// THE AMALGAM beaten, NULL down at wave 25, its library standing
+enter({ amalgamDone: true, altPath: true });
+g.run(`wave = 25; placePortal({ kind: 'library', boss: 'nullcore' }); devTalkT = 3.2;`);
+steps(60 * 6);
+ok(J(`state`) === 'play', 'a library door standing in the room: no offer cuts in ahead of it', J(`state`));
+g.run(`libraryPortal = null; devTalkT = 3.2;`);
+steps(60 * 6);
+ok(J(`state`) === 'devtalk' && J(`devAgain`), 'the door gone: the rematch is offered');
+g.run(`devAsk = true; uiArm = 0; devAnswer(false);`);
+ok(J(`devTalkSaidNo`), 'and turned down');
+g.run(`RUN.codex = __codex(1); state = 'library'; malwareOffer = null; libraryBook = BOOKS.nullcore; startTalk(); talkAsk = true; uiArm = 0; talkAnswer(true);`);
+ok(J(`!!unwritten`), 'then THE UNWRITTEN, through NULL\'s library');
+g.run(`unwWin();`);
+steps(60 * 5);
+ok(J(`state`) === 'devtalk' && !J(`devAgain`), 'closed: the dev speaks, his own question, though THE AMALGAM was beaten and the rematch turned down', [J(`state`), J(`devAgain`)]);
+g.run(`devAsk = true; uiArm = 0; devAnswer(true);`);
+ok(J(`state`) === 'amalcut', 'and yes is THE AMALGAM');
+g.run(`amalCut = null; state = 'play';`);
+enter({ altPath: true });
+g.run(`wave = 25; RUN.codex = __codex(1); state = 'library'; malwareOffer = null; libraryBook = BOOKS.nullcore; startTalk(); talkAsk = true; uiArm = 0; talkAnswer(true); unwWin();`);
+steps(60 * 5);
+ok(J(`state`) === 'devtalk' && !J(`devAgain`), 'the first time through, the same');
 
 section('THE STANDS: THE FOUNDER, AGAIN');
 const toDoor = () => g.run(`(() => { const sd = hubPos(STANDS_AT); P.x = sd.x; P.y = sd.y + 10; hubNear(P); })()`);

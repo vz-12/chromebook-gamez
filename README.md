@@ -1196,8 +1196,13 @@ Long-standing gaps in the way to the last fights, closed (`npm run test:endgame`
   SHOPKEEPER's library in the first sector, and before that wanted a truly
   full codex. Short of half, the Bookkeeper says how many entries to go.
 - **THE AMALGAM, again.** Once he is down, the dev offers him in every run
-  that reaches wave 25 (`devTalkWhy`, `DEV_AGAIN`); no puts it off for that
-  run. It used to take ROOT's key and THE UNWRITTEN closed a second time.
+  that reaches wave 25 (`devTalkWhy`, `DEV_AGAIN`), on a clear floor and never
+  while a door stands in the room (a library, ONE POINT OH's); no puts it off
+  for that run. It used to take ROOT's key and THE UNWRITTEN closed a second
+  time. Closing THE UNWRITTEN always brings his own question (`unwWin`), with
+  THE AMALGAM beaten or not, whatever was said earlier in the run: the first
+  cut of the rematch cut in the moment NULL's room was clear, ahead of the
+  library, and a no to it silenced him after THE UNWRITTEN (reported 10 Dec).
 - **THE STANDS: THE FOUNDER, again.** Once THE TRIBUNAL is won, the hub keeps a
   door across the floor from THE OUTSIDER (`drawStandsDoor`, `standsGo`).
   Through it is his room, straight away, flown by the pilot selected at three

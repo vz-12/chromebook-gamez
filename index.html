@@ -49710,12 +49710,14 @@ function unwWin() {
   Audio_.boss(); Audio_.levelup(); Audio_.boom();
   ringFx(P.x, P.y, 20, 1200, UNW_COL, 1.6, 10);
   // and then somebody else would like a word. Recorded on the profile rather
-  // than fired on a timer, so quitting here does not lose him.
-  if (!RUN.amalgamDone || P.key > 0) {
-    runSet('devTalkDue', true);
-    Save.writeLocal(); Save.flush();
-    devTalkT = 3.2;
-  }
+  // than fired on a timer, so quitting here does not lose him. Every time,
+  // now (10 Dec, the user: "i just faught unwritten and the devtalk didn't
+  // start"): it used to be only until THE AMALGAM was down (or with ROOT's
+  // key), and a no to his rematch earlier in the run silenced this too.
+  runSet('devTalkDue', true);
+  Save.writeLocal(); Save.flush();
+  devTalkT = 3.2;
+  devTalkSaidNo = false;                 // a no to an offer earlier in the run is not a no to this
 }
 
 /* ============================== THE AMALGAM ================================
@@ -64326,12 +64328,16 @@ let devAgain = false;                  // this talk is the rematch's (DEV_AGAIN)
 const devLines = () => (devAgain ? DEV_AGAIN : DEV_TALK);
 
 /* What he has to say this run: his question, earned (devTalkDue: THE
-   UNWRITTEN closed, or a loss to him in 2.0) until THE AMALGAM is down, or
-   with ROOT's key (the way on to THE FOUNDER); or, once he is down, the
-   rematch, from wave 25. '' for nothing. */
+   UNWRITTEN closed, or a loss to him in 2.0), whether or not THE AMALGAM is
+   down; or, once he is down, the rematch, from wave 25, on a clear floor.
+   Neither while a door is standing in the room (a library: THE UNWRITTEN is
+   behind one, and his question comes after it; ONE POINT OH's): the rematch
+   used to cut in the moment NULL's room was clear, ahead of the library,
+   and a no to it then silenced his word after THE UNWRITTEN. '' for nothing. */
 function devTalkWhy() {
-  if (RUN.devTalkDue && (!RUN.amalgamDone || P.key > 0) && (!v2On() || wave >= LOOP_WAVES || freeRun)) return 'first';
-  if (RUN.amalgamDone && wave >= LOOP_WAVES) return 'again';
+  if (libraryPortal || opoDoor) return '';
+  if (RUN.devTalkDue && (!v2On() || wave >= LOOP_WAVES || freeRun)) return 'first';
+  if (RUN.amalgamDone && wave >= LOOP_WAVES && !enemies.some(isThreat)) return 'again';
   return '';
 }
 // and where he may say it: an ordinary run (or the sandbox), never a mode of its own, a rite, a room up the light, the hub or a scene playing
@@ -91343,6 +91349,8 @@ const CHANGELOG = [
           + 'no longer opens THE UNWRITTEN, which could be reached from it in the first sector.'],
     ['fix', 'The dev\'s question no longer interrupts a daily, a Boss Rush, a challenge or an event run, and the '
           + 'Bookkeeper no longer opens THE UNWRITTEN or his own fight in a daily or a challenge.'],
+    ['fix', 'Closing THE UNWRITTEN always brings the dev\'s question again, even with THE AMALGAM already beaten, '
+          + 'and his rematch offer waits until a library\'s door is gone instead of cutting in ahead of it.'],
     ['new', 'From the first 2.0 beta reports: elite bosses have far more health and attack faster, and '
           + 'sector bosses hit softer but attack more often, with the same warning before each.'],
     ['new', 'A 2.0 run holds sixteen different cards now, and a fusion welds its two cards into one slot. '
