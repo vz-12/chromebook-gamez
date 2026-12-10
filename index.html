@@ -34,6 +34,22 @@
   if (location.hostname === 'www.voidrunner.online')
     location.replace('https://voidrunner.online' + location.pathname + location.search + location.hash);
 </script>
+<script>
+  /* THROWBACK, a one-day prank: until UNTIL the game is 1.6.4 again, with
+     every boss the old UNWRITTEN and every enemy THE AMALGAM. It is
+     throwback.html (scripts/throwback-build.mjs), and it keeps and sends
+     nothing, so saves and the Worker never see it. After UNTIL this does
+     nothing. ?noprank skips it; the tests (webdriver) never see it. To end it
+     early, delete this script. */
+  (function () {
+    var UNTIL = '2026-12-11T17:00:00Z';   // THROWBACK: and in scripts/throwback-build.mjs
+    try {
+      if (Date.now() < Date.parse(UNTIL) && location.hostname !== 'www.voidrunner.online' &&
+          !/[?&]noprank(=|&|$)/.test(location.search) && !navigator.webdriver)
+        location.replace('/throwback.html' + location.search + location.hash);
+    } catch (e) {}
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;600;800&display=swap">
