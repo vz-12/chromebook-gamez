@@ -1196,8 +1196,13 @@ Long-standing gaps in the way to the last fights, closed (`npm run test:endgame`
   SHOPKEEPER's library in the first sector, and before that wanted a truly
   full codex. Short of half, the Bookkeeper says how many entries to go.
 - **THE AMALGAM, again.** Once he is down, the dev offers him in every run
-  that reaches wave 25 (`devTalkWhy`, `DEV_AGAIN`); no puts it off for that
-  run. It used to take ROOT's key and THE UNWRITTEN closed a second time.
+  that reaches wave 25 (`devTalkWhy`, `DEV_AGAIN`), on a clear floor and never
+  while a door stands in the room (a library, ONE POINT OH's); no puts it off
+  for that run. It used to take ROOT's key and THE UNWRITTEN closed a second
+  time. Closing THE UNWRITTEN always brings his own question (`unwWin`), with
+  THE AMALGAM beaten or not, whatever was said earlier in the run: the first
+  cut of the rematch cut in the moment NULL's room was clear, ahead of the
+  library, and a no to it silenced him after THE UNWRITTEN (reported 10 Dec).
 - **THE STANDS: THE FOUNDER, again.** Once THE TRIBUNAL is won, the hub keeps a
   door across the floor from THE OUTSIDER (`drawStandsDoor`, `standsGo`).
   Through it is his room, straight away, flown by the pilot selected at three
@@ -1214,6 +1219,38 @@ Long-standing gaps in the way to the last fights, closed (`npm run test:endgame`
   board. Neither opens there now (`keeperTalks`, `keeperWants`: `!Chal.on`).
 
 The new lines (the dev's rematch, THE STANDS' card) are not voiced yet.
+
+## The boss hall (10 Dec 2026)
+
+PLAY's modes, **BOSS HALL** (THE BOSS HALL in `index.html`; `npm run test:endgame`):
+every boss you have put down, fought again with a build picked by hand.
+
+- **Who is in it** (`HALL`, `hallBeaten`): the five sectors' bosses, THE
+  CURATOR, THE OTHER, THE SHOPKEEPER, THE BOOKKEEPER, THE UNWRITTEN, THE
+  AMALGAM, ROOT and THE FOUNDER, each once FORGOTTEN TALES has counted it
+  felled (`Tales.n['k:<boss>']`) or its ending is on the save (`trueEnd`,
+  `amalgamDone`, `rootDone`, `tribunalDone`, `keeperDone`, `otherKills`). A
+  sector's boss also counts once a run has gone past its wave (`bestWave`), for
+  saves older than the tales. Never ONE POINT OH: his fight takes the whole game
+  back to its first build until he is beaten. The mode only shows once
+  somebody is in it (`hallAny`).
+- **The build** (`hallkit`): the menu's pilot (‹ › or Z / C), the wave it is
+  fought at (its home wave to start with: how deep a run meets it, which is what
+  its health and blows read; ‹ › or Q / E, up to 60), and every card that pilot
+  could be dealt (`hallPool`: `weaponOK`'s rule for any pilot, challenge rewards
+  once earned), each clicked up to its cap (shift-click, or Backspace, for one
+  less). CLEAR, EVERY CARD. Builds are kept per pilot until the page closes.
+- **The fight** (`hallGo`, `hallStart`): a fresh run with those cards, in the
+  boss's own sector (its floor, hazards and light) or its own room for the
+  endgame ones, at the wave chosen, under the save's ruleset (2.0's boss pacing
+  if the beta is on). A sandbox (`freeRun`: no score, no best, no boards, no
+  codex, no tales, no CONTINUE, nothing written to the save, so a finale won
+  here ends nothing), without freeplay's console, and no experience in it.
+  Every way a boss goes down is caught before it pays or writes (`hallWon`:
+  `onBossDefeat`, `unwWin`, `amalWin`, THE TRIBUNAL's end); won, lost
+  (`hallLost`) or left from the pause screen, it is back to the build, so the
+  next try is one key away. The hall card shows how the last one went.
+- THE STANDS, the door in the hub, stays as THE FOUNDER's own way back.
 
 ## Memory under fire
 
