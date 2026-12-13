@@ -2824,7 +2824,7 @@ const CHARS = [
     hp: 160, speed: 262, dmg: 12, rate: 3.0,
     need: p => stFreed(p) || fsWolfHeld(p),   // or the season's wolf, in its slot (THE FIRST SNOW)
     needTxt: 'FIVE PIECES, UP THE LIGHT',
-    lock: p => stPieceN(p) + '/5 PIECES' }
+    lock: p => stPieceN(p) + '/5 PIECES' + (stDev() ? '  ·  REHEARSAL' : '') }
 ];
 
 /* ---------------------------- the rush's ladder ----------------------------
@@ -45202,8 +45202,9 @@ function handleKey(k) {
       let n = selectedChar;
       for (let k2 = 0; k2 < CHARS.length; k2++) {
         n = (n + 1) % CHARS.length;
-        if (charOpen(CHARS[n]) || (CHARS[n].id === 'stitches' && stReady(Save.profile))) break;
+        if (stCycleStop(n)) break;
       }
+      St.passed = -1;
       // STITCHES, every piece back and not yet free: choosing it asks who goes up for it
       if (!charOpen(CHARS[n])) { stCallOpen(); return; }
       applyChar(n);
@@ -45449,6 +45450,8 @@ function quitToMenu() {
   inVigil = false;
   inHub = false; hubTut.on = false;      // THE HUB, quit from its pause screen: out of the room
   hlPartsClear();
+  // STITCHES' fight left from the pause screen, however soon: lost (won, kept), and the pilot that went up gives the menu back
+  if (RUN.stFree && state !== 'dead') gameOver(true);
   if (state !== 'dead' && wave > 0 && score > 0) gameOver(true);
   runSaveClear();                       // and one with nothing in it yet (CONTINUE)
   if (MP.on || netLive()) mpQuit();     // hang up before the menu, not after
@@ -85061,7 +85064,8 @@ function drawMenuCodex() {
 // a pilot tapped in the row: what C does, but to the one tapped. A locked one only says no; its badge says why
 function menuPickPilot(i) {
   if (CHARS[i] && CHARS[i].id === 'stitches' && fsWolfSlotPick(i)) return;   // THE FIRST SNOW: the wolf's slot
-  if (CHARS[i] && CHARS[i].id === 'stitches' && stReady(Save.profile)) { stCallOpen(); return; }   // every piece back: who goes up for it
+  // every piece back: who goes up for it. With the wolf kept in its slot, the slot picks the wolf first; picked again, the call
+  if (CHARS[i] && CHARS[i].id === 'stitches' && stReady(Save.profile) && (i === selectedChar || !charOpen(CHARS[i]))) { stCallOpen(); return; }
   if (!charOpen(CHARS[i])) { Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
   applyChar(i);
   Save.profile.charIdx = selectedChar;
@@ -85633,6 +85637,10 @@ const FREE_ROWS = [
       if (!freeAwayReady()) { banner('NO ROOM APART HERE', '#94a3b8', 2.0); return; }
       freeSub = 'away'; freeSel = Math.max(0, upAt); },
     val: () => (UP_AWAY.length ? '  ›' : '  -') },
+  /* STITCHES REHEARSAL: the way it is freed, by hand, with the save never
+     knowing (StDev). A dev's, as the rooms apart are: a page of its own. */
+  { n: 'STITCHES REHEARSAL', dev: true, st: true, f: () => { freeSub = 'st'; freeSel = 0; },
+    val: () => (stDev() ? ' ON  ' + stPieceN(Save.profile) + '/' + ST_PIECE_N + (StDev.freed ? ' FREE' : '') + '  ›' : '  ›') },
   { n: "THE PARTS' PLACE", f: () => {          // a place the vault gave this account (VR.scene), now, over the run; nothing noted (THE PARTS)
       if (!Parts.tryHeld()) { banner('NO PLACE HERE', '#94a3b8', 2.0); return; }
       freeOpen = false; } },
@@ -85724,7 +85732,8 @@ function freeAwayGo(i) {
 }
 // the rows the console shows now: its own, or the page of rooms apart (a room a row, by its boss's name; the last goes back)
 function freeRows() {
-  if (!upDevHere()) return FREE_ROWS.filter(r => !r.away);   // the rooms apart by name are a dev account's: nobody else is shown the row
+  if (!upDevHere()) return FREE_ROWS.filter(r => !r.away && !r.dev);   // the rooms apart by name are a dev account's: nobody else is shown the row (nor STITCHES REHEARSAL)
+  if (freeSub === 'st') return stDevRows();
   if (freeSub !== 'away' || !UP_AWAY.length) return FREE_ROWS;
   const rows = UP_AWAY.map((r, i) => ({
     n: (i + 1) + '   ' + ((BOSSES[r.boss] && BOSSES[r.boss].name) || String(r.name || '').toUpperCase()),
@@ -85733,7 +85742,7 @@ function freeRows() {
   rows.push({ n: '‹  BACK', f: freeBack });
   return rows;
 }
-function freeBack() { freeSub = ''; freeSel = Math.max(0, freeRows().findIndex(r => r.away)); }
+function freeBack() { const was = freeSub; freeSub = ''; freeSel = Math.max(0, freeRows().findIndex(r => (was === 'st' ? r.st : r.away))); }
 
 function freeRects() {
   const w = 232, h = 22, gap = 3;
@@ -85762,10 +85771,11 @@ function drawFreeplay() {
   ctx.textAlign = 'left';
   ctx.font = "800 10px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = '#38bdf8';
-  ctx.fillText(freeSub ? freeAwayTitle() : 'FREEPLAY CONSOLE', panel.x + 12, panel.y + 16);
+  ctx.fillText(freeSub === 'st' ? 'STITCHES REHEARSAL' : freeSub ? freeAwayTitle() : 'FREEPLAY CONSOLE', panel.x + 12, panel.y + 16);
   ctx.font = "500 8px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = '#475569';
-  ctx.fillText(freeSub ? 'pick one: the run is in its room at once' : 'nothing here is recorded', panel.x + 12, panel.y + 28);
+  ctx.fillText(freeSub === 'st' ? 'the way it is freed, by hand: the save never knows'
+             : freeSub ? 'pick one: the run is in its room at once' : 'nothing here is recorded', panel.x + 12, panel.y + 28);
 
   rows.forEach((row, i) => {
     const r = rs[i];
@@ -90468,7 +90478,7 @@ Object.assign(QOL, {
 function runSaveable() {
   if (PVP || BETA || freeRun || MP.on || LS.on || netLive() || PILOTS.length > 1) return false;
   if (state !== 'play' && state !== 'pause') return false;
-  if (P.outside || inHub || inVigil || RUN.stands || (Chal.on && (Chal.on.hl || Chal.on.snow || Chal.on.haul))) return false;   // (THE STANDS: a rematch is no run to keep)
+  if (P.outside || inHub || inVigil || RUN.stands || RUN.stFree || (Chal.on && (Chal.on.hl || Chal.on.snow || Chal.on.haul))) return false;   // (THE STANDS: a rematch is no run to keep; nor is STITCHES' fight)
   if (intrusion || amalOpen || choice || campVisit || turning || con.open || arrival) return false;
   if (opo || opoRevert) return false;    // ONE POINT OH: the fight and the way in are never kept
   if (upIn() || upLiftT >= 0) return false;   // THE WAY UP: its rooms (and those apart) are never kept
@@ -93586,7 +93596,7 @@ const NM = {
       const open = charOpen(c);
       let lock = '';
       if (!open && !ready) { try { lock = c.lock ? c.lock(p) : ''; } catch (e) {} }
-      return { i, id: c.id, n: fsCharName(c), tag: fsCharTag(c), col: c.col, open: open || ready, lock,
+      return { i, id: c.id, n: fsCharName(c), tag: fsCharTag(c), col: c.col, open: open || ready, lock, call: ready && !open,
                pic: NM_PIC[c.id] && !(c.id === 'stitches' && fsWolfShown()) ? nmImg('pilot_' + c.id + '.webp') : null };
     });
   },
@@ -93905,7 +93915,7 @@ const NM = {
     // the carousel: every pilot, the chosen one in front
     const P = NM.pilots();
     const ring = P.map(p => `<button class="rc${p.open ? '' : ' shut'}" data-r="rc" data-a="pilot" data-v="${p.i}" tabindex="-1" aria-label="${nmEsc(p.n)}">` +
-      `<img src="${nmEsc(NM.picOf(p))}" alt="">${p.open ? '' : `<span class="lk">LOCKED ${nmEsc(p.lock)}</span>`}</button>`).join('');
+      `<img src="${nmEsc(NM.picOf(p))}" alt="">${p.call ? `<span class="lk" style="color:${ST.PIN}">EVERY PIECE  ·  CHOOSE IT${stDev() ? '  ·  REHEARSAL' : ''}</span>` : p.open ? '' : `<span class="lk">LOCKED ${nmEsc(p.lock)}</span>`}</button>`).join('');
     const car = `<div class="car">${ring}<button class="ca" style="left:0" data-a="prev" tabindex="-1" aria-label="Previous pilot">‹</button>` +
       `<button class="ca" style="right:0" data-a="next" tabindex="-1" aria-label="Next pilot">›</button>` +
       `<div class="cn"><b data-r="pn"></b><span data-r="pt"></span></div></div>`;
@@ -94521,16 +94531,17 @@ const NM = {
         return;
       case 'pilot': {
         const i = +v;
-        if (i === selectedChar) return;
+        if (i === selectedChar && !(CHARS[i] && CHARS[i].id === 'stitches' && stReady(Save.profile))) return;   // (the wolf's slot, chosen: tapped again, STITCHES' call)
         menuPickPilot(i); T.lastPilot = -1; return;
       }
       case 'next': handleKey('c'); T.lastPilot = -1; return;
       case 'prev': {
         const n = CHARS.length;
         for (let j = 1; j < n; j++) {
-          const i = (selectedChar - j + n) % n, c = CHARS[i];
-          if (charOpen(c) || (c.id === 'stitches' && stReady(Save.profile))) { menuPickPilot(i); break; }
+          const i = (selectedChar - j + n) % n;
+          if (stCycleStop(i)) { menuPickPilot(i); break; }
         }
+        St.passed = -1;
         T.lastPilot = -1; return;
       }
       case 'flip': {   // round the modes there are: VOIDRUNNER, INFINITE, the event
@@ -95548,8 +95559,9 @@ function fsCyclePilot() {
   let n = selectedChar;
   for (let k = 0; k < CHARS.length; k++) {
     n = (n + 1) % CHARS.length;
-    if (charOpen(CHARS[n]) || (CHARS[n].id === 'stitches' && stReady(Save.profile))) break;
+    if (stCycleStop(n)) break;
   }
+  St.passed = -1;
   menuPickPilot(n);
 }
 // Space: THE HAUL, for your side
@@ -96688,6 +96700,8 @@ function fsWolfSlotPick(i) {
 function fsWolfCycle() {
   if (fsEventMode() || CHAR().id !== 'stitches') return false;
   const p = Save.profile, b = fsP();
+  // the wolf in the slot and every piece of STITCHES back: the wolf, then STITCHES' call, then on (turned down, St.passed)
+  if (stReady(p) && St.passed !== selectedChar) { stCallOpen(); return true; }
   if (!fsWolfOwned(p) || !stFreed(p) || !fsWolfHeld(p)) return false;
   if (b.wolfPick) { b.wolfPick = 0; return false; }   // on past the wolf: next time the slot opens on STITCHES
   b.wolfPick = 1; Save.writeLocal(); Save.flush(); Audio_.select();
@@ -107625,7 +107639,7 @@ const Survey = {
   // a run over (gameOver): counted, and kept, if it is one the surveys ask about
   ran(quiet) {
     const L = lastStats;
-    if (PVP || !L || L.freeplay || L.outside || L.up || freeRun) return false;
+    if (PVP || !L || L.freeplay || L.outside || L.up || L.stFree || freeRun) return false;   // (STITCHES' fight is no run)
     const R = Survey.rules(), secs = Math.round(Number(L.time) || 0);
     if (secs < R.minSecs && (L.wave | 0) < 3) return false;          // too short to ask about
     const mine = coopMine(), p = Save.profile, s = Survey.state();
@@ -112673,15 +112687,19 @@ const ST_PIECES = [
   { n: 'ITS EYES' },
 ];
 const ST_PIECE_N = ST_PIECES.length;
-// declarations, not consts: CHARS asks them during boot (charOpen), far above here
-function stFreed(p) { return !!(p && p.stitches); }
+// declarations, not consts: CHARS asks them during boot (charOpen), far above here.
+// In a rehearsal (StDev, a dev's: FREEPLAY's console) every one of them reads the rehearsal, never the save.
+function stFreed(p) { const d = stDev(); return d ? d.freed : !!(p && p.stitches); }
+function stHave(p) { const d = stDev(); return d ? d.pieces : p && Array.isArray(p.stPieces) ? p.stPieces : []; }
 function stPieceN(p) {
-  const have = p && Array.isArray(p.stPieces) ? p.stPieces : [];
+  const have = stHave(p);
   let n = 0;
   for (let i = 0; i < 5; i++) if (have.includes(i)) n++;
   return n;
 }
 function stReady(p) { return !stFreed(p) && stPieceN(p) >= 5; }
+// the rehearsal, while there is one (guarded: boot asks before StDev is declared)
+function stDev() { try { return StDev.on ? StDev : null; } catch (e) { return null; } }
 
 /* ------------------------------- its cards -------------------------------- */
 const ST_CARDS = [
@@ -113457,45 +113475,72 @@ function stDecoyTick(dt) {
 }
 
 /* ------------------------------ freeing it -------------------------------- */
-// a room's boss down (upFelled): its piece back, the first time; and the room apart that frees it
+/* A piece back (a room's boss, or a rehearsal's console): to the save, for
+   good, or to the rehearsal while there is one. true if it was new. */
+function stGive(n, x, y) {
+  const p = Save.profile, d = stDev();
+  if (!Number.isInteger(n) || n < 0 || n >= ST_PIECE_N || !p || stFreed(p)) return false;
+  const have = stHave(p);
+  if (have.includes(n)) return false;
+  const now = have.concat([n]).sort((a, b) => a - b);
+  if (d) d.pieces = now;
+  else { p.stPieces = now; Save.writeLocal(); Save.flush(); }
+  const got = stPieceN(p);
+  banner(ST_PIECES[n].n, ST.COL, 3.4);
+  bannerSub = (got >= ST_PIECE_N ? 'EVERY PIECE  ·  IT IS WAITING ON THE MENU' : 'A PIECE OF SOMETHING  ·  ' + got + ' / ' + ST_PIECE_N) + (d ? '  ·  REHEARSAL' : '');
+  stFx('piece', { x, y, n });
+  Audio_.levelup();
+  return true;
+}
+/* A room's boss down (upFelled): its piece back, the first time; and the room
+   apart that frees it. A sandbox gives nothing, unless a rehearsal is on: then
+   what it gives is the rehearsal's (STITCHES REHEARSAL, below). */
 function stFelled(e) {
-  if (!e || !UP.bosses.has(e.boss) || freeRun) return;
-  if (upIdx >= 0 && stage && Number.isInteger(stage.piece) && stage.boss === e.boss) {
-    const n = stage.piece, p = Save.profile;
-    if (n >= 0 && n < ST_PIECE_N && p && !stFreed(p)) {
-      const have = Array.isArray(p.stPieces) ? p.stPieces : [];
-      if (!have.includes(n)) {
-        p.stPieces = have.concat([n]).sort((a, b) => a - b);
-        Save.writeLocal(); Save.flush();
-        const got = stPieceN(p);
-        banner(ST_PIECES[n].n, ST.COL, 3.4);
-        bannerSub = got >= ST_PIECE_N ? 'EVERY PIECE  ·  IT IS WAITING ON THE MENU' : 'A PIECE OF SOMETHING  ·  ' + got + ' / ' + ST_PIECE_N;
-        stFx('piece', { x: e.x, y: e.y, n });
-        Audio_.levelup();
-      }
-    }
-  }
+  if (!e || !UP.bosses.has(e.boss) || (freeRun && !stDev())) return;
+  if (upIdx >= 0 && stage && Number.isInteger(stage.piece) && stage.boss === e.boss) stGive(stage.piece, e.x, e.y);
   if (RUN.stFree && upAt >= 0 && UP_AWAY[upAt] && UP_AWAY[upAt].frees === 'stitches' && !RUN.stDone) {
     RUN.stDone = 1;
-    const p = Save.profile;
-    p.stitches = true;
-    Save.writeLocal(); Save.flush();
+    const d = stDev();
+    if (d) d.freed = true;               // a rehearsal's: the save never hears of it
+    else {
+      Save.profile.stitches = true;
+      Save.writeLocal(); Save.flush();
+      talesFlag();                       // its pages, now (FORGOTTEN TALES), as an awakening's are
+    }
     banner('STITCHES', ST.COL, 4.5);
-    bannerSub = 'FREE  ·  A PILOT, OF A KIND';
+    bannerSub = 'FREE  ·  A PILOT, OF A KIND' + (d ? '  ·  REHEARSAL' : '');
     stFx('freed', { x: e.x, y: e.y });
     St.outT = 6;
   }
 }
 
-const St = { card: false, btns: null, outT: 0, prev: -1, msg: '', msgT: 0 };
+/* passed: the pilot its call was last turned down from. C (and THE MENU's
+   arrows) go on past STITCHES from there the next time, or every press would
+   only ask again and the pilots past it could never be reached (stCycleStop). */
+const St = { card: false, btns: null, outT: 0, prev: -1, msg: '', msgT: 0, passed: -1 };
 let stFreeNext = false;                  // the next run is the one that goes up for it (resetGame takes it)
 const stRoom = () => UP_AWAY.findIndex(r => r.frees === 'stitches');
 const stCallUp = () => St.card && state === 'menu';
 // the pilots that may go up for it: every one open, and none from outside
 const stCallList = () => CHARS.map((c, i) => i).filter(i => CHARS[i].id !== 'stitches' && !CHARS[i].outside && charOpen(CHARS[i]));
 function stCallOpen() {
-  St.card = true; St.btns = null;
+  St.card = true; St.btns = null; St.msgT = 0; St.passed = -1;
   Audio_.select();
+}
+// turned down (ESC, or a tap off the card)
+function stCallClose() {
+  St.card = false; St.passed = selectedChar;
+  Audio_.select();
+}
+/* Where going round the pilots stops (C, THE MENU's arrows): one that can fly,
+   or STITCHES with every piece back, which asks who goes up for it; but not
+   from the pilot its call was just turned down from. A round taken is the
+   caller's to mark (St.passed = -1). */
+function stCycleStop(i) {
+  const C = CHARS[i];
+  if (!C) return false;
+  if (charOpen(C)) return true;
+  return C.id === 'stitches' && stReady(Save.profile) && St.passed !== selectedChar;
 }
 // a pilot chosen: a fresh run, straight up into its room
 function stCallGo(i) {
@@ -113509,7 +113554,7 @@ function stCallGo(i) {
   Audio_.select();
 }
 function stCallKey(k) {
-  if (k === 'escape' || k === 'backspace') { St.card = false; Audio_.select(); return; }
+  if (k === 'escape' || k === 'backspace') { stCallClose(); return; }
   const list = stCallList(), n = parseInt(k, 10);
   if (n >= 1 && n <= list.length) stCallGo(list[n - 1]);
 }
@@ -113517,7 +113562,7 @@ function stCallClick() {
   const b = St.btns;
   if (!b) return;
   for (const r of b.pilots) if (inRect(mouse.x, mouse.y, r)) { stCallGo(r.i); return; }
-  if (!inRect(mouse.x, mouse.y, b.card)) St.card = false;
+  if (!inRect(mouse.x, mouse.y, b.card)) stCallClose();
 }
 // resetGame: whether this run is the one that goes up for it
 function stRunBegin() {
@@ -113534,13 +113579,21 @@ function stFreeTick() {
   wave = Math.ceil(Math.max(1, wave) / 5) * 5 - 1;
   enemies = enemies.filter(e => e.hacked && !e.dead);   // and the first wave's bodies are not carried up with it
   ebullets.length = 0;
-  if (!r || !upAway(r.mod, r.apart)) { St.msg = 'THE WAY UP IS NOT OPEN HERE'; St.msgT = 3; RUN.stFree = 0; quitToMenu(); return; }
-  pilotsEach(() => { P.xp = 0; });
+  if (!r || !upAway(r.mod, r.apart)) {
+    // its room went (or changed) between the call and the first wave: back as if it was never flown, and the card says why
+    quitToMenu();
+    stCallOpen(); St.msg = 'THE WAY UP IS NOT OPEN HERE'; St.msgT = 3;
+    return;
+  }
+  // and two dashes, as the call's card says
+  pilotsEach(() => { P.xp = 0; P.dashMax = Math.max(P.dashMax, 2); P.dashCh = P.dashMax; });
   credits = 0;
 }
-// a death in it (gameOverRun): no run, no screen; a beat, and the menu
+/* A death in it (gameOverRun), or the fight left from the pause screen
+   (quitToMenu): no run, no screen; a beat, and the menu. Its room's module
+   hears of it only if the run got there. */
 function stLost(quiet) {
-  upCall('ev', 'dead', quiet);
+  if (upBeen) upCall('ev', 'dead', quiet);
   lastStats = { score: 0, wave: 0, kills: 0, level: P.level, time: elapsed, sector: '', loop: 0, isRecord: false, stFree: true };
   if (!quiet) {
     explode(P.x, P.y, 180, 0, COL.player);
@@ -113552,18 +113605,60 @@ function stLost(quiet) {
 // every frame (update): the way back to the menu, after a death or after freeing it
 function stOutTick(dt) {
   if (St.msgT > 0) St.msgT -= dt;
+  // a rehearsal begun, or ended, with STITCHES chosen: the menu never sits on it while it cannot fly
+  if (StDev.used && state === 'menu' && CHAR().id === 'stitches' && !charOpen(CHAR())) applyChar(Save.profile.charIdx | 0);
   if (!(St.outT > 0) || (St.outT -= dt) > 0) return;
   St.outT = 0;
   const freed = RUN.stDone;
   RUN.stFree = 0;
   if (state !== 'menu') {
-    if (state !== 'dead') { runSaveClear(); upCall('ev', 'down'); }
+    if (state !== 'dead') { runSaveClear(); if (upIn()) upCall('ev', 'down'); }
     state = 'menu'; uiArm = 0.4;
   }
   const at = CHARS.findIndex(c => c.id === 'stitches');
   applyChar(freed && at >= 0 ? at : (St.prev >= 0 ? St.prev : selectedChar));
-  if (freed) { Save.profile.charIdx = selectedChar; Save.writeLocal(); Save.flush(); }
+  if (freed && !stDev()) { Save.profile.charIdx = selectedChar; Save.writeLocal(); Save.flush(); }
   St.prev = -1;
+}
+
+/* --------------------------- STITCHES REHEARSAL ---------------------------
+   A dev's (upDevHere), from FREEPLAY's console: the way it is freed, flown
+   by hand from the start, live, with the save never knowing. While it is
+   on, everything that asks whether STITCHES is free and which pieces are back
+   reads StDev in place of the save (stFreed, stHave), and everything that
+   would write them writes here: a room of the climb gives its piece to it,
+   in a sandbox too (stFelled), the menu shows what it has, the call goes up
+   for it as for real, and its room's boss felled frees it here. Begun (or
+   begun again) it has nothing, whatever the save says: no pieces, not free.
+   The console's page gives pieces by hand, as a room's boss would, to skip
+   the climbs already flown. It is this page's alone: a reload ends it. A run
+   flown in it is an ordinary run in every other way. */
+const StDev = { on: false, pieces: [], freed: false, used: false };   // used: one has been begun in this page
+function stDevSet(on) {
+  StDev.on = !!on; StDev.pieces = []; StDev.freed = false; StDev.used = true;
+  St.card = false; St.passed = -1;
+  banner(on ? 'STITCHES REHEARSAL' : 'REHEARSAL OVER', ST.COL, 2.4);
+  bannerSub = on ? 'NO PIECES, NOT FREE  ·  THE SAVE NEVER KNOWS' : 'STITCHES IS AS THE SAVE HAS IT';
+  Audio_.select();
+}
+// a piece back by hand: the next one missing, as its room's boss would give it (a rehearsal begun, if there is none)
+function stDevPiece() {
+  if (!StDev.on) stDevSet(true);
+  if (StDev.freed) { banner('ALREADY FREE', ST.COL, 1.8); bannerSub = 'BEGIN AGAIN FOR ANOTHER GO'; return false; }
+  for (let n = 0; n < ST_PIECE_N; n++) if (!StDev.pieces.includes(n)) return stGive(n, P.x, P.y);
+  banner('EVERY PIECE IS BACK', ST.COL, 1.8); bannerSub = 'END THE RUN: IT IS WAITING ON THE MENU';
+  return false;
+}
+// the console's page (freeRows, with freeSub 'st')
+function stDevRows() {
+  return [
+    { n: 'REHEARSAL', f: () => stDevSet(!StDev.on), on: () => StDev.on, val: () => (StDev.on ? ' ON' : ' OFF') },
+    { n: 'A PIECE BACK', f: () => { stDevPiece(); },
+      val: () => (StDev.on ? ' ' + stPieceN(Save.profile) + '/' + ST_PIECE_N + (StDev.freed ? '  ·  FREE' : '') : '') },
+    { n: 'EVERY PIECE BACK', f: () => { for (let k = 0; k < ST_PIECE_N; k++) if (!stDevPiece()) break; } },
+    { n: 'BEGIN AGAIN', f: () => stDevSet(true) },
+    { n: '‹  BACK', f: freeBack }
+  ];
 }
 
 /* --------------------------------- drawing --------------------------------
@@ -113705,7 +113800,7 @@ function stDrawSlot(hx, y, on) {
     ctx.restore();
     // the five, under it
     for (let i = 0; i < ST_PIECE_N; i++) {
-      const has = (p.stPieces || []).includes(i);
+      const has = stHave(p).includes(i);
       const px = (i - 2) * 9, py = 26;
       ctx.fillStyle = has ? (ready ? ST.PIN : ST.COL) : '#1c2430';
       ctx.beginPath(); ctx.arc(px, py, 2.8, 0, TAU); ctx.fill();
@@ -113763,9 +113858,11 @@ function drawStCall() {
   });
   ctx.font = "500 10.5px Barlow, 'Segoe UI', system-ui, sans-serif";
   ctx.fillStyle = '#78716c';
-  ctx.fillText('Fresh, no cards, two dashes. A death sends you back here. Nothing is recorded.', cx, y + 204);
+  ctx.fillText(stDev() ? 'REHEARSAL  ·  Fresh, no cards, two dashes. Nothing it frees is kept.'
+                       : 'Fresh, no cards, two dashes. A death sends you back here. Nothing is recorded.', cx, y + 204);
   ctx.fillStyle = St.msgT > 0 ? '#fca5a5' : '#57534e';
-  ctx.fillText(St.msgT > 0 ? St.msg : (isTouch && !Pad.active ? 'TAP A PILOT  ·  TAP OUTSIDE TO GO BACK' : '1 - ' + list.length + '  ·  ESC TO GO BACK'), cx, y + 226);
+  ctx.fillText(St.msgT > 0 ? St.msg : Pad.active ? 'A ON A PILOT  ·  B TO GO BACK'   // (a pad's A clicks, its B is ESC: GAMEPAD)
+             : isTouch ? 'TAP A PILOT  ·  TAP OUTSIDE TO GO BACK' : '1 - ' + list.length + '  ·  ESC TO GO BACK', cx, y + 226);
   ctx.restore();
   St.btns = btns;
 }
@@ -114180,7 +114277,7 @@ ST_ART.hud = () => {
 // its place in the row: the dark outline, and each piece that is back drawn into it where it goes;
 // the marks under it are the pieces' own shapes; all five, and it is whole and glowing
 ST_ART.slot = (hx, y) => {
-  const p = Save.profile, have = p.stPieces || [], got = stPieceN(p), ready = got >= ST_PIECE_N;
+  const p = Save.profile, have = stHave(p), got = stPieceN(p), ready = got >= ST_PIECE_N;
   ctx.translate(hx, y);
   if (ready) {
     ctx.globalCompositeOperation = 'lighter';
