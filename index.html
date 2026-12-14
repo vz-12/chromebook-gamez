@@ -2883,7 +2883,9 @@ const CHAR = () => CHARS[selectedChar];
    only on a machine allowed them: see OUTSIDE PILOTS. Declared up here
    because newPlayer() and hullPath() ask after them, and both run long
    before that block is reached. */
-const OUTSIDE = { by: new Map(), errs: {}, loading: new Set(), sig: {} };   // loading: the ids on their way; sig: each module's text, hashed
+// loading: the ids on their way; sig: each module's text, hashed; bad: why each that did not load did not
+// (id → words); named: the ids the account reply named, null until it has (Outside.boot)
+const OUTSIDE = { by: new Map(), errs: {}, loading: new Set(), sig: {}, bad: {}, named: null };
 let outsideWorld = {};                   // the run's own share of an outside pilot's state: plain data, emptied by resetGame
 
 /* THE WAY UP's: what a module from the vault adds on this machine (its rooms,
@@ -106639,6 +106641,7 @@ const Outside = {
      turn. Not in PvP, which plays only the pilots its rules list. */
   async boot(list) {
     if (PVP || !Array.isArray(list)) return;
+    OUTSIDE.named = list.filter(it => it && typeof it.id === 'string').map(it => it.id);
     Felled.take(list);                   // which of them are tyrants' (FELLED)
     // one already here, or already on its way (the boot and a sign-in can both ask), is not fetched again
     for (const it of list)
@@ -106661,17 +106664,19 @@ const Outside = {
     try {
       const r = await fetch(OUTSIDE_URL + '?id=' + encodeURIComponent(it.id) + '&h=' + encodeURIComponent(it.h || ''),
                             { credentials: 'same-origin' });
-      if (!r.ok) return false;
+      if (!r.ok) { OUTSIDE.bad[it.id] = 'not handed over (' + r.status + ')'; return false; }
       const text = await r.text();
       const want = r.headers.get('x-vault-hash') || it.h, got = await Outside.hash(text);
       if (want && got && got !== want) {
         console.error('outside pilot ' + it.id + ': not the text the vault sent');
+        OUTSIDE.bad[it.id] = 'damaged on the way';
         return false;
       }
       Outside.run(it.id, text);
       return true;
     } catch (e) {
       console.error('outside pilot ' + it.id + ':', e);
+      if (!OUTSIDE.bad[it.id]) OUTSIDE.bad[it.id] = 'did not arrive';
       return false;
     } finally { OUTSIDE.loading.delete(it.id); }
   },
@@ -106690,7 +106695,10 @@ const Outside = {
                                apart: def => upApart(id, def), go: n => upAway(id, n),                          // and its ROOMS APART
                                intro: def => Intro.take(id, def),                                               // an intro of its own (INTRO)
                                scene: def => Parts.hold(id, def) });                                            // a place, played from FREEPLAY (THE PARTS)
-    new Function('VR', text)(VR);
+    // one that throws is kept by what it said (OUTSIDE.bad), so what asks after it can say why it is not here (stWhyNot)
+    try { new Function('VR', text)(VR); }
+    catch (e) { OUTSIDE.bad[id] = String((e && e.message) || e).slice(0, 160); throw e; }
+    delete OUTSIDE.bad[id];
     // its text's mark, so two machines in one match can tell they run the same one (mpOnEvent, hello)
     let h = 2166136261 >>> 0;
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -113542,10 +113550,47 @@ function stCycleStop(i) {
   if (charOpen(C)) return true;
   return C.id === 'stitches' && stReady(Save.profile) && St.passed !== selectedChar;
 }
+/* Why the run that goes up for it cannot go now, in a line for the card, or
+   '' when it can: its room is here (stRoom) and a run begun now may go up
+   (upTake). Each cause in its own words, so a signed-in player is never told
+   to sign in: the account's answer not back yet, the modules still on their
+   way, one that did not load (OUTSIDE.bad, and what it was halfway through
+   leaves the way up shut: upSig), none that says `frees: 'stitches'`, or
+   another machine on the line. A dev's machine is told more. */
+function stWhyNot() {
+  const room = stRoom() >= 0;
+  if (room && upTake()) return '';
+  const dev = upDevHere(), ids = a => a.join(', ').toUpperCase();
+  const half = upMods().filter(id => !OUTSIDE.sig[id]);
+  if (half.length) return 'A MODULE DID NOT FINISH LOADING: ' + ids(half);
+  if (!room) {
+    if (OUTSIDE.loading.size) return 'ITS ROOM IS STILL ON ITS WAY  ·  A MOMENT';
+    if (!Account.me && !UP_DEV) {
+      if (Account.off()) return 'THE WAY UP IS NOT ON THIS PAGE';
+      if (Account.status === 'offline') return 'THE ACCOUNT IS OUT OF REACH  ·  TRY AGAIN SOON';
+      if (Account.turnstile === undefined) return 'STILL SIGNING IN  ·  A MOMENT';
+      return 'THE WAY UP IS NOT OPEN HERE: SIGN IN FIRST';
+    }
+    const bad = Object.keys(OUTSIDE.bad);
+    if (bad.length) return 'A MODULE DID NOT LOAD: ' + ids(bad);
+    if (!dev) return 'ITS ROOM IS NOT HERE YET';
+    const n = (OUTSIDE.named || []).length;
+    return UP_AWAY.length ? 'NO ROOM APART HERE SAYS frees: \'stitches\''
+                          : 'NO ROOMS APART ARE LOADED HERE (' + n + (n === 1 ? ' MODULE' : ' MODULES') + ' NAMED)';
+  }
+  if (MP.on || LS.on || netLive()) return 'NOT WITH ANOTHER MACHINE ON THE LINE';
+  return 'THE WAY UP IS NOT OPEN HERE';
+}
+// and the whole of it, in the console: what is loaded, what did not, and every room apart's mark
+function stWhyLog(why) {
+  console.info('STITCHES: ' + why, { named: OUTSIDE.named, running: upMods(), bad: Object.assign({}, OUTSIDE.bad),
+    loading: [...OUTSIDE.loading], signedIn: !!Account.me, apart: UP_AWAY.map(r => ({ mod: r.mod, room: r.name, boss: r.boss, frees: r.frees })) });
+}
 // a pilot chosen: a fresh run, straight up into its room
 function stCallGo(i) {
   if (!stCallList().includes(i)) return;
-  if (stRoom() < 0 || !upTake()) { St.msg = 'THE WAY UP IS NOT OPEN HERE: SIGN IN FIRST'; St.msgT = 3; Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
+  const why = stWhyNot();
+  if (why) { St.msg = why; St.msgT = 4; stWhyLog(why); Audio_.tone(160, 0.12, 'square', 0.05, 90); return; }
   St.card = false;
   St.prev = selectedChar;
   stFreeNext = true;
@@ -113657,6 +113702,14 @@ function stDevRows() {
       val: () => (StDev.on ? ' ' + stPieceN(Save.profile) + '/' + ST_PIECE_N + (StDev.freed ? '  ·  FREE' : '') : '') },
     { n: 'EVERY PIECE BACK', f: () => { for (let k = 0; k < ST_PIECE_N; k++) if (!stDevPiece()) break; } },
     { n: 'BEGIN AGAIN', f: () => stDevSet(true) },
+    // where the call would go up to, or why it would not (stWhyNot); chosen, it says all of it, and the console more
+    { n: 'ITS ROOM', f: () => {
+        const why = stWhyNot(), r = UP_AWAY[stRoom()];
+        banner(why ? 'IT CANNOT GO UP' : 'IT GOES UP TO ' + String(r.name || '').toUpperCase(), why ? '#fca5a5' : ST.COL, 2.6);
+        bannerSub = why || ((BOSSES[r.boss] && BOSSES[r.boss].name) || r.boss) + '  ·  ' + String(r.mod).toUpperCase();
+        stWhyLog(why || 'it goes up');
+      },
+      val: () => { const k = stRoom(); return k >= 0 && !stWhyNot() ? ' ' + String(UP_AWAY[k].name || '').toUpperCase().slice(0, 20) : '  NONE  ·  ENTER: WHY'; } },
     { n: '‹  BACK', f: freeBack }
   ];
 }

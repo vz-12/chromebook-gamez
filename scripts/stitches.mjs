@@ -20,7 +20,8 @@
      the way it   is freed, flown with stand-in rooms (fixtures/up-stitches.js):
                   the climb's five pieces, once each and never in a sandbox;
                   THE MENU's slot and going round past it (C asked for ever);
-                  the call; the fight lost, left from the pause screen (at
+                  the call, and each reason it is refused in its own words
+                  (never "sign in" to one signed in); the fight lost, left from the pause screen (at
                   once, in the lift, having scored), won, and its room gone;
                   never kept, never counted; two dashes; the wolf's slot; and
                   STITCHES REHEARSAL, a dev's, the whole way with the save
@@ -194,9 +195,9 @@ console.log('freed by hand');
    the vault runs a module. */
 console.log('the way it is freed');
 const ROOMS = fs.readFileSync(path.join(here, 'fixtures', 'up-stitches.js'), 'utf8');
-function fresh(admin) {
+function fresh(admin, rooms = true) {
   const h = loadGame(IDX, { w: 1280, h: 720 });
-  h.win.console = Object.assign(Object.create(console), { error: () => {}, warn: () => {}, log: () => {} });
+  h.win.console = Object.assign(Object.create(console), { error: () => {}, warn: () => {}, log: () => {}, info: () => {} });
   h.run(STRICT);
   h.run(`pageDead = true; Save.profile.gfxSeen = GFX_VER; Save.profile.name = 'ST'; Save.profile.runs = 10; Save.profile.v2beta = 'out';
     tutSet('off'); logAutoDone = true; state = 'menu'; Account.admin = ${!!admin};   // (WHAT CHANGED is not opened over the menu)
@@ -214,7 +215,7 @@ function fresh(admin) {
         if (l) __errs.push('left over after a frame: ' + l);
       }
     };`);
-  h.run('Outside.run("st9", ' + JSON.stringify(ROOMS) + ')');
+  if (rooms) h.run('Outside.run("st9", ' + JSON.stringify(ROOMS) + ')');
   return h;
 }
 const J = (h, s) => JSON.parse(h.run('JSON.stringify(' + s + ')') ?? 'null');
@@ -357,6 +358,64 @@ for (const when of ['at once', 'in the lift', 'having scored']) {
   ok(J(h, '[state, CHAR().id, RUN.stFree, stCallUp(), St.msg].join()') === 'menu,ember,0,true,THE WAY UP IS NOT OPEN HERE', 'its room gone: back, with the pilot it had, and the card says why', J(h, '[state, CHAR().id, RUN.stFree, stCallUp(), St.msg]'));
 }
 
+/* The call refused: each cause in its own words. A signed-in player was told
+   to sign in whatever kept the run from going up (most often: no module here
+   has a room apart that says `frees: 'stitches'`). */
+{
+  const why = h => J(h, 'stWhyNot()');
+  const card = (h, n = 1) => { h.run(`St.msgT = 0; menuPickPilot(${ST_I}); __go(2); handleKey('${n}'); __go(2)`); return J(h, '[state, stCallUp(), St.msgT > 0 ? St.msg : ""]'); };
+  const me = 'Account.me = { name: "st" }; Account.turnstile = null; Account.status = "";';
+  // signed in, nothing here frees it
+  const p = fresh(false, false);
+  p.run(me); ready(p);
+  const got = card(p);
+  ok(got[0] === 'menu' && got[1] === true && got[2] === 'ITS ROOM IS NOT HERE YET', 'signed in, no room that frees it: the card stays up and says so, not "sign in"', got);
+  ok(!errs(p).length, 'refused: nothing throws or is left set', errs(p));
+  const d = fresh(true, false);
+  d.run(me); ready(d);
+  ok(why(d) === 'NO ROOMS APART ARE LOADED HERE (0 MODULES NAMED)', 'a dev is told no rooms apart are loaded', why(d));
+  d.run(`OUTSIDE.named = ['st9', 'zz']; Outside.run('zz', 'VR.apart({ bosses: { xzb: { name: "Z", r: 30, sides: 6, hpMul: 1, spd: 50, ai() {} } }, rooms: [{ name: "ELSEWHERE", pool: [["grunt", 1]], boss: "xzb" }] })')`);
+  ok(why(d) === "NO ROOM APART HERE SAYS frees: 'stitches'", 'rooms apart, none of them its: a dev is told what is missing', why(d));
+  // the account's answer not back yet; signed out; on the way
+  const s = fresh(false, false);
+  ready(s);
+  ok(why(s) === 'STILL SIGNING IN  ·  A MOMENT', 'the account not answered yet: a moment', why(s));
+  s.run('Account.turnstile = null');
+  ok(why(s) === 'THE WAY UP IS NOT OPEN HERE: SIGN IN FIRST', 'signed out: sign in', why(s));
+  s.run('Account.status = "offline"');
+  ok(why(s) === 'THE ACCOUNT IS OUT OF REACH  ·  TRY AGAIN SOON', 'the account out of reach: said so', why(s));
+  s.run(me + ' OUTSIDE.loading.add("st9")');
+  ok(why(s) === 'ITS ROOM IS STILL ON ITS WAY  ·  A MOMENT', 'its module on its way: a moment', why(s));
+  s.run('OUTSIDE.loading.clear()');
+  // a module that did not load; one that threw halfway (the way up shut while it is half here)
+  s.run(`try { Outside.run('broke', 'throw new Error("nope")') } catch (e) {}`);
+  ok(why(s) === 'A MODULE DID NOT LOAD: BROKE' && J(s, 'OUTSIDE.bad.broke') === 'nope', 'a module that threw: named', why(s));
+  const half = ROOMS + '\nthrow new Error("after the rooms");';
+  const f = fresh(false, false);
+  f.run(me); ready(f);
+  f.run(`try { Outside.run('st9', ${JSON.stringify(half)}) } catch (e) {}`);
+  ok(J(f, 'stRoom() >= 0 && upTake() === ""') && why(f) === 'A MODULE DID NOT FINISH LOADING: ST9', 'its room here, its module stopped halfway: named, not "sign in"', why(f));
+  f.run(`Outside.run('st9', ${JSON.stringify(ROOMS)})`);
+  ok(why(f) === '' && J(f, '!("st9" in OUTSIDE.bad)'), 'run again whole: it may go', why(f));
+  // another machine on the line, without the same rooms
+  f.run('MP.on = true; MP.heard = { outs: [] }');
+  ok(why(f) === 'NOT WITH ANOTHER MACHINE ON THE LINE', 'co-op without the same rooms: said so', why(f));
+  f.run('MP.on = false; MP.heard = null');
+  // and signed in with its room: up it goes
+  const u = fresh(false);
+  u.run(me); ready(u);
+  callUp(u, 1);
+  ok(J(u, '[state, RUN.stFree, stCallUp()].join()') === 'play,1,false', 'signed in with its room: the call goes up', J(u, '[state, RUN.stFree, stCallUp()]'));
+  // the rehearsal's page says where it would go up to, or why not
+  const r = fresh(true);
+  r.run(me);
+  r.run('Save.profile.freeplay = true; applyChar(0); startFreeplay(); freeOpen = true; freeSub = "st"; freeSel = freeRows().findIndex(x => x.n === "ITS ROOM")');
+  ok(J(r, 'freeRows()[freeSel].val()') === ' ITS ROOM', 'the page: its room, by name', J(r, 'freeRows()[freeSel].val()'));
+  r.run('UP_AWAY.length = 0; handleKey("enter"); __go(2)');
+  ok(J(r, 'freeRows()[freeSel].val()') === '  NONE  ·  ENTER: WHY' && J(r, '[bannerText, bannerSub]').join('|') === "IT CANNOT GO UP|NO ROOMS APART ARE LOADED HERE (0 MODULES NAMED)", 'and with none: why', J(r, '[freeRows()[freeSel].val(), bannerText, bannerSub]'));
+  ok(!errs(r).length, 'the page: nothing throws or is left set', errs(r));
+}
+
 // THE FIRST SNOW's wolf, kept in the slot while STITCHES is not free
 {
   const h = fresh();
@@ -384,7 +443,7 @@ for (const when of ['at once', 'in the lift', 'having scored']) {
   h.run(`Save.profile.stitches = true; Save.profile.stPieces = [0, 1, 2, 3, 4]; Save.profile.freeplay = true; applyChar(${ST_I}); Save.profile.charIdx = ${ST_I};`);
   const save0 = h.run('JSON.stringify(Save.profile)');
   h.run('startFreeplay(); P.maxHp = P.hp = 1e7; P.dmg *= 40; freeOpen = true; freeSel = freeRows().findIndex(r => r.st); handleKey("enter"); __go(2)');
-  ok(J(h, 'freeSub') === 'st' && J(h, 'freeRows().map(r => r.n).join()') === 'REHEARSAL,A PIECE BACK,EVERY PIECE BACK,BEGIN AGAIN,‹  BACK', 'a dev\'s console: its page', J(h, 'freeRows().map(r => r.n)'));
+  ok(J(h, 'freeSub') === 'st' && J(h, 'freeRows().map(r => r.n).join()') === 'REHEARSAL,A PIECE BACK,EVERY PIECE BACK,BEGIN AGAIN,ITS ROOM,‹  BACK', 'a dev\'s console: its page', J(h, 'freeRows().map(r => r.n)'));
   h.run('freeSel = 0; handleKey("enter"); __go(2)');
   ok(J(h, 'stDev() && !stFreed(Save.profile) && stPieceN(Save.profile) === 0 && !charOpen(CHARS[' + ST_I + '])'), 'begun: no pieces, not free, whatever the save says');
   // a room of the climb, in the sandbox: its piece is the rehearsal's
