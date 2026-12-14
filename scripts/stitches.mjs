@@ -17,7 +17,16 @@
      the kits     the set pieces fight (THE UNWRITTEN, THE AMALGAM, ROOT,
                   THE FOUNDER, ONE POINT OH, THE BACKLOG); a WRAITH between
                   steps is not hit; a LAST SEEN decoy draws the room
+     the way it   is freed, flown with stand-in rooms (fixtures/up-stitches.js):
+                  the climb's five pieces, once each and never in a sandbox;
+                  THE MENU's slot and going round past it (C asked for ever);
+                  the call; the fight lost, left from the pause screen (at
+                  once, in the lift, having scored), won, and its room gone;
+                  never kept, never counted; two dashes; the wolf's slot; and
+                  STITCHES REHEARSAL, a dev's, the whole way with the save
+                  never knowing
    ========================================================================= */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGame } from './lib/game-vm.mjs';
@@ -30,11 +39,8 @@ function ok(cond, what, extra) {
   console.log('  FAIL', what, extra !== undefined ? JSON.stringify(extra).slice(0, 400) : '');
 }
 
-const g = loadGame(IDX, { w: 1280, h: 720, search: '?beta=1' });
-g.win.console = Object.assign(Object.create(console), { error: () => {}, warn: () => {}, log: () => {} });
-const run = c => g.run(c);
-// the strict canvas, and a stepper that draws every frame and reports what is left over
-run(`globalThis.__depth = 0; globalThis.__stk = [];
+// the strict canvas: what throws in Chrome throws here, and __left() says what a frame left set
+const STRICT = `globalThis.__depth = 0; globalThis.__stk = [];
   const __K = ['globalAlpha','globalCompositeOperation','fillStyle','strokeStyle','lineWidth','font','textAlign','textBaseline','filter','lineCap','lineJoin','shadowBlur','shadowColor'];
   ctx.save = function () { __depth++; const o = {}; for (const k of __K) o[k] = ctx[k]; __stk.push(o); };
   ctx.restore = function () { if (__depth > 0) { __depth--; Object.assign(ctx, __stk.pop()); } };
@@ -56,8 +62,13 @@ run(`globalThis.__depth = 0; globalThis.__stk = [];
     if (__depth) s.push('saves ' + __depth);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; __depth = 0; __stk.length = 0;
     return s.join(', ');
-  };
-  globalThis.__step = function (n) {
+  };`;
+const g = loadGame(IDX, { w: 1280, h: 720, search: '?beta=1' });
+g.win.console = Object.assign(Object.create(console), { error: () => {}, warn: () => {}, log: () => {} });
+const run = c => g.run(c);
+// and a stepper that draws every frame and reports what is left over
+run(STRICT);
+run(`globalThis.__step = function (n) {
     for (let i = 0; i < n; i++) {
       if (state === 'levelup') { uiArm = 0; chooseOffer(0); }
       if (state !== 'play') state = 'play';
@@ -173,6 +184,241 @@ console.log('freed by hand');
   ok(r.first && r.open && JSON.stringify(r.pieces) === '[0,1,2,3,4]', 'STITCHES flies, every piece back', r);
   ok(r.again === false, 'given twice, written once', r);
   ok(r.planetarium === false && r.trueEnd === false, 'nothing else unlock-all would open', r);
+}
+
+/* --------------------------- the way it is freed -------------------------- */
+/* The whole of it, flown: the climb's rooms give the pieces, THE MENU shows
+   them, the call asks who goes up, the run is taken into its room, and the
+   fight is lost, left or won. Every frame is drawn on the strict canvas. A
+   fresh game each, with the stand-in rooms (fixtures/up-stitches.js) run as
+   the vault runs a module. */
+console.log('the way it is freed');
+const ROOMS = fs.readFileSync(path.join(here, 'fixtures', 'up-stitches.js'), 'utf8');
+function fresh(admin) {
+  const h = loadGame(IDX, { w: 1280, h: 720 });
+  h.win.console = Object.assign(Object.create(console), { error: () => {}, warn: () => {}, log: () => {} });
+  h.run(STRICT);
+  h.run(`pageDead = true; Save.profile.gfxSeen = GFX_VER; Save.profile.name = 'ST'; Save.profile.runs = 10; Save.profile.v2beta = 'out';
+    tutSet('off'); logAutoDone = true; state = 'menu'; Account.admin = ${!!admin};   // (WHAT CHANGED is not opened over the menu)
+    globalThis.__submitted = 0; Board.submit = () => { __submitted++; };
+    Save.profile.stitches = false; Save.profile.stPieces = [];
+    // steps of the game as the frame plays them, every one drawn; a card or the shop answered as a player would
+    globalThis.__go = function (n) {
+      for (let i = 0; i < n; i++) {
+        if (state === 'levelup') { uiArm = 0; chooseOffer(0); }
+        if (state === 'shop') { uiArm = 0; ui('shopOut'); }
+        if (!['play', 'menu', 'dead', 'pause'].includes(state)) state = 'play';
+        try { update(1 / 60); } catch (e) { __errs.push('update: ' + String(e && e.stack || e).split('\\n').slice(0, 3).join(' | ')); }
+        try { render(); } catch (e) { __errs.push('render: ' + String(e && e.stack || e).split('\\n').slice(0, 3).join(' | ')); }
+        const l = __left();
+        if (l) __errs.push('left over after a frame: ' + l);
+      }
+    };`);
+  h.run('Outside.run("st9", ' + JSON.stringify(ROOMS) + ')');
+  return h;
+}
+const J = (h, s) => JSON.parse(h.run('JSON.stringify(' + s + ')') ?? 'null');
+const ST_I = 4;
+// everything that is not a boss put down, and the waves' budgets spent
+const clear = h => h.run(`for (const e of enemies.slice()) if (!e.dead && !e.hacked && e.type !== 'boss') killEnemy(e); spawnBudget = 0;`);
+function until(h, cond, sec = 60) {
+  for (let i = 0; i < sec * 4; i++) { if (h.run(cond)) return true; clear(h); h.run('__go(15)'); }
+  return !!h.run(cond);
+}
+const felled = h => h.run('for (const e of enemies.slice()) if (e.type === "boss" && !e.dead) killEnemy(e)');
+const errs = h => J(h, '__errs.slice(0, 3)');
+// the save as STITCHES' four pilots open: VOIDRUNNER and EMBER (the others shut), every piece back, EMBER chosen
+const ready = h => h.run(`Save.profile.stPieces = [0, 1, 2, 3, 4]; Save.profile.stitches = false; applyChar(1); Save.profile.charIdx = 1; state = 'menu';`);
+// up the call: from the menu, pilot n of the card
+const callUp = (h, n = 1) => h.run(`menuPickPilot(${ST_I}); __go(2); handleKey('${n}'); P.maxHp = P.hp = 1e7; P.dmg *= 40;`);
+
+// the climb: each room's boss gives its piece, once, to the save
+{
+  const h = fresh();
+  ok(J(h, 'UP_ROOMS.map(r => r.piece).join() + "|" + stRoom()') === '0,1,2,3,4|1', 'the stand-in climb gives the five pieces, and its second room apart frees it');
+  h.run(`applyChar(0); runSeedNext = 3; resetGame(); state = 'play'; P.maxHp = P.hp = 1e7; P.dmg *= 40;`);
+  until(h, 'wave >= 1');
+  h.run('stage = STAGES[4]; upFelled({ boss: "nullcore" }); wave = 26; stageAbs = 5; enterStage(STAGES[0]); betweenWaves = 0; spawnBudget = 20;');
+  const got = [];
+  for (let room = 0; room < 5; room++) {
+    for (let i = 0; i < 60 && h.run('upIdx') !== room; i++) { h.run('if (upLight) { P.x = upLight.x; P.y = upLight.y; }'); clear(h); h.run('__go(12)'); }
+    until(h, 'enemies.some(e => e.type === "boss" && !e.dead)', 120);
+    felled(h);
+    got.push(J(h, '{ room: upIdx, have: Save.profile.stPieces.join(""), sub: bannerSub }'));
+    if (room === 0) {   // the same room's boss again: nothing more
+      h.run('const b = spawnEnemy("boss", P.x + 300, P.y, { boss: "xsb" }); bossAlive = true; killEnemy(b)');
+      ok(J(h, 'Save.profile.stPieces.join("")') === '0', 'a piece is given once', J(h, 'Save.profile.stPieces'));
+    }
+    until(h, 'upDue === false && state === "play"', 30);
+  }
+  ok(got.map(r => r.room + ':' + r.have).join(' ') === '0:0 1:01 2:012 3:0123 4:01234', 'each room of the climb gives its piece, to the save', got);
+  ok(/1 \/ 5$/.test(got[0].sub) && /WAITING ON THE MENU$/.test(got[4].sub), 'a piece says how many; the fifth, that it is waiting', [got[0].sub, got[4].sub]);
+  ok(J(h, 'stReady(Save.profile) && !charOpen(CHARS[' + ST_I + '])'), 'every piece back: ready, and still not a pilot');
+  ok(!errs(h).length, 'the climb: nothing throws or is left set', errs(h));
+  // a sandbox gives nothing; nor does a room once it is free
+  const s = fresh();
+  s.run(`Save.profile.freeplay = true; applyChar(0); startFreeplay(); P.maxHp = P.hp = 1e7; upIdx = 0; stage = UP_ROOMS[0]; stFelled({ boss: 'xsb', x: 0, y: 0 });`);
+  ok(J(s, 'Save.profile.stPieces.length') === 0, 'a sandbox gives no piece');
+  s.run(`freeRun = false; Save.profile.stitches = true; stFelled({ boss: 'xsb', x: 0, y: 0 });`);
+  ok(J(s, 'Save.profile.stPieces.length') === 0, 'nor a room, once it is free');
+}
+
+// THE MENU: what it shows, and going round the pilots
+{
+  const h = fresh();
+  h.run('Save.profile.stPieces = [1, 3]; applyChar(1); state = "menu"');
+  ok(J(h, 'NM.pilots()[' + ST_I + ']').lock === '2/5 PIECES' && !J(h, 'NM.pilots()[' + ST_I + ']').open, 'pieces missing: shut, and how many are back');
+  ready(h);
+  const p = J(h, 'NM.pilots()[' + ST_I + ']');
+  ok(p.open && p.call, 'every piece back: THE MENU shows it to be chosen', p);
+  h.run('handleKey("c")');
+  ok(J(h, '[CHAR().id, stCallUp()]').join() === 'ember,true', 'C from the pilot before it: the call');
+  h.run('__go(3); handleKey("escape")');
+  ok(J(h, '[CHAR().id, stCallUp()]').join() === 'ember,false', 'ESC: turned down, nothing chosen');
+  h.run('handleKey("c")');
+  ok(J(h, '[CHAR().id, stCallUp()]').join() === 'runner,false', 'C again: on past it (it used to ask for ever)');
+  h.run('handleKey("c")');
+  ok(J(h, '[CHAR().id, stCallUp()]').join() === 'ember,false', 'and round again');
+  h.run('handleKey("c")');
+  ok(J(h, 'stCallUp()'), 'and asked again, the next time round');
+  h.run('handleKey("escape")');
+  // THE MENU's left arrow, from the first pilot, goes back round through it the same way
+  h.run('applyChar(0); St.passed = -1;');
+  h.run('NM.act("prev", "")');
+  const prev1 = J(h, '[CHAR().id, stCallUp()]').join();
+  h.run('handleKey("escape"); NM.act("prev", "")');
+  ok(prev1 === 'runner,true' && J(h, '[CHAR().id, stCallUp()]').join() === 'ember,false', 'THE MENU\'s left arrow: asks, then on past it', [prev1, J(h, '[CHAR().id, stCallUp()]')]);
+  ok(!errs(h).length, 'the menu: nothing throws or is left set', errs(h));
+}
+
+// the call, and the fight lost
+{
+  const h = fresh();
+  ready(h);
+  h.run(`menuPickPilot(${ST_I}); __go(3)`);
+  ok(J(h, 'stCallUp() && !!St.btns && St.btns.pilots.length === 2'), 'the card: one button for each pilot that can go up', J(h, 'St.btns && St.btns.pilots.length'));
+  callUp(h, 2);
+  ok(J(h, '[state, CHAR().id, RUN.stFree, St.prev].join()') === 'play,ember,1,1', 'chosen: a run, flown by that pilot, the one that goes up', J(h, '[state, CHAR().id, RUN.stFree, St.prev]'));
+  h.run('__go(10)');
+  ok(J(h, 'runSaveable()') === false, 'never kept to go on (CONTINUE), even before it is taken up');
+  ok(until(h, 'upAt >= 0', 30) && J(h, 'stage.name') === 'ITS ROOM', 'taken into its room at the first wave', J(h, 'stage.name'));
+  ok(J(h, '[P.level, P.xp, credits, Object.keys(P.up).length].join()') === '1,0,0,0', 'fresh, no cards', J(h, '[P.level, P.xp, credits, P.up]'));
+  ok(J(h, 'P.dashMax === 2 && P.dashCh === 2'), 'two dashes, as the card says', J(h, '[P.dashMax, P.dashCh]'));
+  ok(until(h, 'enemies.some(e => e.type === "boss" && e.boss === "xfb" && !e.dead)', 20), 'its boss comes');
+  h.run('__go(60 * 65)');   // long enough that a run would be asked about
+  const surv = J(h, 'Survey.state().all | 0');
+  h.run('P.maxHp = 10; P.hp = 0; P.iframe = 0; P.invT = 0; hurtPlayer(1e9); __go(2)');
+  ok(J(h, 'state === "dead" && !!lastStats.stFree'), 'a death: no run report', J(h, '[state, lastStats]'));
+  h.run('handleKey("enter"); handleKey(" "); handleClick()');
+  ok(J(h, 'state') === 'dead', 'the keys and clicks of a run report do nothing');
+  h.run('__go(60 * 3)');
+  ok(J(h, '[state, CHAR().id, Save.profile.charIdx, RUN.stFree].join()') === 'menu,ember,1,0', 'a beat, and the menu, with the pilot it had', J(h, '[state, CHAR().id, Save.profile.charIdx, RUN.stFree]'));
+  ok(J(h, '!Save.profile.stitches && Save.profile.stPieces.length === 5'), 'still not free; the pieces kept');
+  ok(J(h, '__submitted') === 0 && J(h, 'Survey.state().all | 0') === surv, 'nothing recorded: no board, and no survey counts it', [J(h, '__submitted'), surv, J(h, 'Survey.state().all | 0')]);
+  ok(J(h, 'globalThis.__stEvs || ""').endsWith('d'), 'its room\'s module hears the death', J(h, 'globalThis.__stEvs'));
+  ok(!errs(h).length, 'the fight lost: nothing throws or is left set', errs(h));
+}
+
+// left from the pause screen: at once, in the lift, and having scored
+for (const when of ['at once', 'in the lift', 'having scored']) {
+  const h = fresh();
+  ready(h);
+  callUp(h, 1);
+  h.run('__go(5)');
+  if (when !== 'at once') until(h, 'upAt >= 0', 30);
+  if (when === 'having scored') h.run('__go(240); score = 500;');
+  h.run('state = "pause"; handleKey("m"); __go(10)');
+  ok(J(h, '[state, CHAR().id, RUN.stFree, St.prev].join()') === 'menu,ember,0,-1', 'left ' + when + ': the menu, with the pilot it had, and the fight over', J(h, '[state, CHAR().id, RUN.stFree, St.prev]'));
+  ok(J(h, '__submitted') === 0 && J(h, '!Save.profile.stitches && !QOL.run'), 'left ' + when + ': nothing recorded, nothing kept');
+  ok(!errs(h).length, 'left ' + when + ': nothing throws or is left set', errs(h));
+}
+
+// the fight won
+{
+  const h = fresh();
+  ready(h);
+  callUp(h, 1);
+  until(h, 'enemies.some(e => e.type === "boss" && e.boss === "xfb" && !e.dead)', 40);
+  felled(h);
+  ok(J(h, 'Save.profile.stitches === true && RUN.stDone === 1'), 'its room\'s boss felled: free, to the save');
+  ok(J(h, 'bannerSub') === 'FREE  ·  A PILOT, OF A KIND' && J(h, 'Tales.has("p:stitches", 0) && Tales.has("p:stitches", 2)'), 'said so, and its pages open now', J(h, '[bannerSub, Tales.has("p:stitches", 0)]'));
+  h.run('__go(60 * 7)');
+  ok(J(h, '[state, CHAR().id, Save.profile.charIdx].join()') === 'menu,stitches,' + ST_I, 'the menu, with STITCHES chosen and kept', J(h, '[state, CHAR().id, Save.profile.charIdx]'));
+  ok(J(h, '__submitted') === 0 && J(h, 'charOpen(CHARS[' + ST_I + ']) && !stReady(Save.profile)'), 'nothing recorded; a pilot now, and no call');
+  ok(!errs(h).length, 'the fight won: nothing throws or is left set', errs(h));
+}
+
+// its rooms gone between the call and the first wave
+{
+  const h = fresh();
+  ready(h);
+  callUp(h, 1);
+  h.run('UP_AWAY.length = 0; __go(60 * 5)');
+  ok(J(h, '[state, CHAR().id, RUN.stFree, stCallUp(), St.msg].join()') === 'menu,ember,0,true,THE WAY UP IS NOT OPEN HERE', 'its room gone: back, with the pilot it had, and the card says why', J(h, '[state, CHAR().id, RUN.stFree, stCallUp(), St.msg]'));
+}
+
+// THE FIRST SNOW's wolf, kept in the slot while STITCHES is not free
+{
+  const h = fresh();
+  ready(h);
+  h.run('Save.profile.fs = { y1: { wolf: true } }');
+  ok(J(h, 'fsWolfShown() && charOpen(CHARS[' + ST_I + '])'), 'the wolf is in the slot');
+  h.run(`menuPickPilot(${ST_I})`);
+  ok(J(h, '[CHAR().id, stCallUp()].join()') === 'stitches,false', 'the slot picks the wolf, as it is drawn (it used to ask instead)');
+  h.run(`menuPickPilot(${ST_I})`);
+  ok(J(h, 'stCallUp()'), 'picked again: the call');
+  h.run('handleKey("escape"); applyChar(1); handleKey("c")');
+  ok(J(h, '[CHAR().id, stCallUp()].join()') === 'stitches,false', 'C: to the wolf');
+  h.run('handleKey("c")');
+  ok(J(h, 'stCallUp()'), 'C from the wolf: the call');
+  h.run('handleKey("escape"); handleKey("c")');
+  ok(J(h, '[CHAR().id, stCallUp()].join()') === 'runner,false', 'turned down: on to the next pilot');
+}
+
+// STITCHES REHEARSAL: a dev's, from FREEPLAY's console, the whole way by hand, the save never knowing
+{
+  const pl = fresh(false);
+  pl.run('Save.profile.freeplay = true; applyChar(0); startFreeplay()');
+  ok(!J(pl, 'freeRows().some(r => r.st)'), 'a player\'s console has no rehearsal');
+  const h = fresh(true);
+  h.run(`Save.profile.stitches = true; Save.profile.stPieces = [0, 1, 2, 3, 4]; Save.profile.freeplay = true; applyChar(${ST_I}); Save.profile.charIdx = ${ST_I};`);
+  const save0 = h.run('JSON.stringify(Save.profile)');
+  h.run('startFreeplay(); P.maxHp = P.hp = 1e7; P.dmg *= 40; freeOpen = true; freeSel = freeRows().findIndex(r => r.st); handleKey("enter"); __go(2)');
+  ok(J(h, 'freeSub') === 'st' && J(h, 'freeRows().map(r => r.n).join()') === 'REHEARSAL,A PIECE BACK,EVERY PIECE BACK,BEGIN AGAIN,‹  BACK', 'a dev\'s console: its page', J(h, 'freeRows().map(r => r.n)'));
+  h.run('freeSel = 0; handleKey("enter"); __go(2)');
+  ok(J(h, 'stDev() && !stFreed(Save.profile) && stPieceN(Save.profile) === 0 && !charOpen(CHARS[' + ST_I + '])'), 'begun: no pieces, not free, whatever the save says');
+  // a room of the climb, in the sandbox: its piece is the rehearsal's
+  h.run('freeOpen = false; freeSub = ""');
+  until(h, 'wave >= 1');
+  h.run('FREE_ROWS.find(r => r.n === "THE WAY UP").f()');
+  for (let i = 0; i < 60 && h.run('upIdx') !== 0; i++) { h.run('if (upLight) { P.x = upLight.x; P.y = upLight.y; }'); clear(h); h.run('__go(12)'); }
+  until(h, 'enemies.some(e => e.type === "boss" && !e.dead)', 120);
+  felled(h);
+  ok(J(h, 'StDev.pieces.join("")') === '0' && /REHEARSAL$/.test(J(h, 'bannerSub')), 'a room\'s boss in the sandbox: its piece, to the rehearsal', J(h, '[StDev.pieces, bannerSub]'));
+  // the rest by hand
+  h.run('freeOpen = true; freeSub = "st"; freeSel = 1; handleKey("enter")');
+  ok(J(h, 'StDev.pieces.join("")') === '01', 'A PIECE BACK: the next one');
+  h.run('freeSel = 2; handleKey("enter"); __go(2); handleKey("escape")');
+  ok(J(h, 'StDev.pieces.join("") === "01234" && stReady(Save.profile)'), 'EVERY PIECE BACK: ready');
+  ok(J(h, 'freeSub === "" && freeRows()[freeSel].st'), 'and back to its row');
+  h.run('FREE_ROWS.find(r => r.n === "END THE RUN").f(); __go(3)');
+  ok(J(h, '[state, CHAR().id].join()') === 'menu,runner', 'the menu: off STITCHES, which the rehearsal has not freed', J(h, '[state, CHAR().id]'));
+  ok(J(h, 'NM.pilots()[' + ST_I + '].call && CHARS[' + ST_I + '].lock(Save.profile).endsWith("REHEARSAL")'), 'THE MENU shows the rehearsal\'s STITCHES');
+  callUp(h, 1);
+  until(h, 'enemies.some(e => e.type === "boss" && e.boss === "xfb" && !e.dead)', 40);
+  felled(h);
+  ok(J(h, 'StDev.freed') === true && /REHEARSAL$/.test(J(h, 'bannerSub')), 'its room\'s boss felled: the rehearsal\'s STITCHES is free', J(h, 'bannerSub'));
+  h.run('__go(60 * 7)');
+  ok(J(h, '[state, CHAR().id].join()') === 'menu,stitches', 'the menu, with it chosen');
+  // (the fight is a run in every other way: its felled boss is written down, as a room apart's is)
+  { const was = JSON.parse(save0), now = J(h, 'Save.profile'), moved = ['stitches', 'stPieces', 'charIdx'].filter(k => JSON.stringify(was[k]) !== JSON.stringify(now[k]));
+    ok(!moved.length, 'and the save never knew: not a piece, not its pilot', moved.map(k => k + ': ' + JSON.stringify(was[k]) + ' -> ' + JSON.stringify(now[k]))); }
+  ok(J(h, '__submitted') === 0, 'nothing recorded');
+  h.run('stDevSet(true); __go(2)');
+  ok(J(h, '[CHAR().id, StDev.pieces.length, StDev.freed].join()') === 'runner,0,false', 'BEGIN AGAIN: from nothing, and off STITCHES');
+  h.run('stDevSet(false); __go(2)');
+  ok(J(h, 'stDev() === null && stFreed(Save.profile) && charOpen(CHARS[' + ST_I + '])'), 'over: STITCHES as the save has it');
+  ok(!errs(h).length, 'the rehearsal: nothing throws or is left set', errs(h));
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);
