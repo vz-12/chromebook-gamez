@@ -7425,7 +7425,10 @@ function rootBeginCmd() {
        have no way of knowing are there. */
     const spread = Math.min(Math.min(arena.x1 - arena.x0, arena.y1 - arena.y0) * 0.36,
                             Math.min(runView.w, runView.h) * 0.38);
-    const a = rnd(TAU), rr = rnd(spread, 120);
+    /* Where a character lands is the fight (what a round or an edge has to
+       reach, and so when the window opens), so it is the run's roll; only its
+       bob, t, is the drawing's. */
+    const a = simRnd(TAU), rr = simRnd(spread, 120);
     r.glyphs.push({
       ch: chars[i % chars.length], dead: false,
       x: clamp(r.e.x + Math.cos(a) * rr, arena.x0 + 60, arena.x1 - 60),
