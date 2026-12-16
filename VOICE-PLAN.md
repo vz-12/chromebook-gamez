@@ -20,11 +20,11 @@ nothing here touches them.
    all, and anywhere else they fit. Free rein on the lines and the acting.
 3. Lines that read as AI-written are rewritten to sound like a real game.
 
-## As built (8 Dec 2026)
+## As built (9 Dec 2026)
 
-**Recorded:** 784 clips in `voice/` (Opus, mono, 32 kbps, 7.9 MB), from 64
-generations on `eleven_v4`. 50,789 of the 60,666 credits are spent; 9,877
-are left. One paid transcription was tried and refused for want of credits
+**Recorded:** 866 clips in `voice/` (Opus, mono, 32 kbps, 9.1 MB), from 76
+generations on `eleven_v4`. 58,795 of the 60,666 credits are spent; 1,871
+are left (a generation costs 2 credits a character: two takes). One paid transcription was tried and refused for want of credits
 (it priced at 13,441, not the 747 estimated); don't run paid transcription.
 
 **The cast, as you chose it** (the table in section 2 is the plan's first
@@ -42,7 +42,12 @@ guess; `scripts/voice/lines.mjs`, `VOICES`, holds the real voice ids):
 game's old text) → `make.mjs` (the generation batches) → ElevenLabs →
 `cut.py` (forced alignment with pocketsphinx, cuts moved into real pauses,
 trimmed, levelled, `voice/<who>/<name>-<hash>.opus` and
-`voice/manifest.json`). `retext.mjs` changed 207 dialogue strings in
+`voice/manifest.json`). Check a batch by running each new clip through
+pocketsphinx's own recogniser (free, local) and reading it against its line:
+a take can repeat a line or run two lines together. `--picks` takes the
+other take; `--at b68:1=10.9` sets a cut by hand where the aligner can't.
+An id that is a clip and the name of a group plays only itself, so a line
+that gains variants is renamed to end in `1`. `retext.mjs` changed 207 dialogue strings in
 `index.html` to the words as recorded, so the game finds a story line's
 clip by the words it already shows.
 
@@ -63,7 +68,8 @@ clip by the words it already shows.
   `npm test` (determinism) and `test:lockstep` pass.
 - **The pilots' radio:** co-op banter plays over their comms (the voice
   squeezed to a handset's band and driven a little, a burst of static as the
-  key goes down and up, a faint hiss under it).
+  key goes down and up, and under the words a hiss that wavers like a weak
+  signal and a crackle of pops, louder since 8 Dec, at your ask).
 
 **Your long banter (8 Dec), recorded and in:**
 
@@ -77,6 +83,48 @@ clip by the words it already shows.
   two short ones each already had, so five per move, picked at random. Said
   "300 kelvin" and "50/50" are spoken as "three hundred kelvin" and
   "fifty-fifty" and subtitled as you wrote them.
+
+**THE HACKER and STITCHES (8 Dec, second round):** she finds him unbearably
+cute and treats him like a handbag dog (baby talk, "who's a good boy", a
+sweater with a pocket, the velvet-lined bag, "Mommy deletes anyone who
+touches you", calling him "malysh", Russian for little one, and "Pillow");
+he stays himself, thrilled to be hit and keeping somebody's teeth in the
+pocket. Written to the rules in section 1, which were re-read for it.
+
+- Three openings for a co-op run, one picked at random, and three more
+  short exchanges between sectors (with "Is it recording me?" / "Always.").
+- At moments, over the radio, now and then and not inside half a minute of
+  the last (`voxPairMoment`): STITCHES takes a shape and she rates the
+  outfit; a boss falls and she praises her good boy (he asks if the treat is
+  getting hit).
+- Her lines about him by name: he goes down (her old deadpan line, plus
+  panic), he's back up, he's leaking. His: she goes down, she's back, and
+  when she calls ROOT up he asks if her dad can hit him.
+- STITCHES' own: three more for taking a shape, four for learning one (new:
+  a first kill of a kind, half the time), and WOLF IN STITCHES' HOWL, THE
+  PACK, BLIZZARD and NORTH WIND four each, picked at random.
+
+**THE VAGRANT (9 Dec, third round):** quiet, but he looks after everyone,
+and now and then something he loves breaks through for a few seconds (crows
+and their grudges, water for tea, a whetstone, a bakery's crust, birch bark,
+three stars, moss) before he catches himself and goes quiet again ("...Where
+was I. Right. Killing.").
+
+- Protective, when he's a pilot in co-op: three more for a partner going down
+  (half the time, in place of the one naming them), three more for a partner
+  hurt, two more for a partner back up, three for a boss arriving ("Stay
+  behind me.", half the time in place of naming it) and two for the whole
+  team falling ("...Not again.").
+- His passions: seven bursts, each starting calm, getting louder and faster,
+  then dropping back. One may take the place of his line as a sector starts,
+  about a third of the time and not inside two and a half minutes of the
+  last (`voxMuse`), so they stay a surprise.
+- The others notice: one more short exchange for each pair with him, a burst
+  and their answer. VOIDRUNNER: "Did you just say a whole paragraph?" EMBER:
+  "No, no, keep going! I was invested!" THE HACKER: "That's the most you've
+  ever said. I recorded it." STITCHES: "He's so QUIET. I love him.", the
+  burst, then "MORE! Do the yelling part again!"
+- RONIN's Japanese lines got no new variants.
 
 **Recorded but silent:** PvP's match lines and the "Them" lines an opponent
 was to hear. PvP is its own Worker and does not serve `voice/`; serving it
@@ -305,7 +353,11 @@ and he won't sit. As RONIN he remembers: he carries her grave on his back,
 and LAST VOW is "I won't leave you again."
 
 **Personality.** Quiet, patient, unreadable, very dangerous. Few words, rare
-dry humour. Distrusts comfort. Under it all is a grief he can't place.
+dry humour. Distrusts comfort. Under it all is a grief he can't place. Very
+protective of everyone with him: he goes first and stands in front. Now and
+then something small he loves (birds, tea, a whetstone) breaks through and he
+talks fast and loud about it for a few seconds, then remembers himself and
+goes quiet again.
 
 **How he talks.** Very short, often one word, with long pauses. He explains
 nothing. English normally; Japanese once he's awake as RONIN, with English
@@ -318,7 +370,8 @@ English and native Japanese as RONIN. THE FOUNDER should sound like family.
 light Japanese accent. Low, quiet, slow and close to the microphone. A tired
 swordsman of very few words, calm and dangerous."
 
-**Never.** Small talk. Jokes longer than three words. Sitting down.
+**Never.** Small talk. Jokes longer than three words. Sitting down. A burst
+that lasts, or one he acknowledges afterwards.
 
 ### STITCHES (and WOLF IN STITCHES)
 
