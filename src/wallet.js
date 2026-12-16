@@ -139,8 +139,13 @@ export const tradeSql = (n, from = 1) => {
 
 /* What these profiles hold together: the balance, its earned and paid
    shares, and the latest rows. */
+/* D1 binds at most 100 values a statement, and the statements that take a
+   list of profiles bind up to ten others beside it (market.js buy, packs.js
+   open): a list is kept to this many, the asking profile and the oldest first. */
+export const MAX_PIDS = 85;
+
 export async function walletOf(db, pids) {
-  const list = [...new Set(pids.filter(isPid))].slice(0, 200);
+  const list = [...new Set(pids.filter(isPid))].slice(0, MAX_PIDS);
   if (!list.length) return { balance: 0, earned: 0, paid: 0, rows: [] };
   await ensureWallet(db);
   const once = onceSql(list.length);
@@ -189,8 +194,14 @@ export async function pidsOf(req, env, pid) {
     const row = await env.DB.prepare('SELECT account FROM account_pids WHERE pid = ?1').bind(pid).first().catch(() => null);
     if (row && row.account !== s.account.id) { own = false; foreign = true; }
   }
-  const pids = [...new Set([...(own ? [pid] : []), ...mine])].slice(0, 200);
-  return { account: s ? s.account : null, mine, foreign, pid: own ? pid : (mine[0] || null), pids };
+  const pids = [...new Set([...(own ? [pid] : []), ...mine])].slice(0, MAX_PIDS);
+  /* Signed in, what is spent or paid back is written to one of the account's
+     own profiles: a profile not linked to it counts only while it is the one
+     asking, so a spend written there would be left out of every balance asked
+     for from any other profile, and spent again (a double spend by rotating
+     the pid). Signed out, the profile asking is the only one there is. */
+  const to = s && mine.length ? (mine.includes(pid) ? pid : mine[0]) : (own ? pid : null);
+  return { account: s ? s.account : null, mine, foreign, pid: to, pids };
 }
 
 export default async function wallet(req, env) {

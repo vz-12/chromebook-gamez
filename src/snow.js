@@ -351,14 +351,15 @@ export async function snowVerdicts(env, today = utcDay()) {
       .bind(id, winners.join(',') || 'none', JSON.stringify(totals), Date.now()).run();
     const v = await env.DB.prepare('SELECT winner FROM snow_verdict WHERE event = ?1').bind(id).first();
     const won = v.winner.split(',');
+    let failed = 0;   // a payment that failed leaves the verdict unpaid, so tomorrow's run tries again (once a reason)
     for (const h of st.heads.values()) {
       if (!won.includes(h.side) || !Object.keys(h.best).length) continue;
       const pids = [...h.pids].sort();
       const flew = pids.filter(p => data.runs.some(r => r.pid === p));
       const to = (flew.length ? flew : pids)[0];
       await pay(env.DB, to, ev.pay.win, id + ':win', { note: ev.notes.win, others: pids.filter(p => p !== to) })
-        .catch(e => console.error('snow pay', e && e.message));
+        .catch(e => { failed++; console.error('snow pay', e && e.message); });
     }
-    await env.DB.prepare('UPDATE snow_verdict SET paid = 1 WHERE event = ?1').bind(id).run();
+    if (!failed) await env.DB.prepare('UPDATE snow_verdict SET paid = 1 WHERE event = ?1').bind(id).run();
   }
 }

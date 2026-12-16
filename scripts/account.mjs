@@ -245,6 +245,11 @@ section('locks');
   for (let i = 0; i < 50; i++) await S.op('login', { name: 'name' + (i % 40), pass: 'guessing' });
   const s = await S.op('login', { name: 'pilot_1', pass: 'tr0ub4dor&3' });
   ok(s.status === 429, 'fifty misses lock the address', s.status);
+  // a burst in parallel gets no more guesses than one after another
+  const B = device({ ip: '100.64.0.5' });
+  const burst = await Promise.all(Array.from({ length: 20 }, (_, i) => B.op('login', { name: 'pilot_1', pass: 'burst ' + i })));
+  const tried = burst.filter(r => r.status === 401).length;
+  ok(tried === 8 && burst.filter(r => r.status === 429).length === 12, 'twenty guesses at once: eight are tried, the rest locked', tried);
   // sign-ups by the hour
   const N = device({ ip: '100.64.0.4' });
   let made = 0, last = null;

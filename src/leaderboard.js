@@ -628,8 +628,8 @@ async function commit(store, key, entry, merge) {
      forever would mean the board could never be updated again after its first
      entry. Fall back to an unconditional write: risking a rare lost update is
      strictly better than permanently refusing every score. */
-  const res = await store.getWithMetadata(key, { type: 'json', consistency: 'strong' })
-    .catch(() => null);
+  // a read that fails is thrown: written over as if empty, it would leave the board this one run
+  const res = await store.getWithMetadata(key, { type: 'json', consistency: 'strong' });
   const entries = (res && res.data && res.data.entries) || [];
   const merged = merge(entries, entry);
   await store.setJSON(key, { entries: merged.top, updated: Date.now() });

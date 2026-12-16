@@ -264,19 +264,29 @@ async function open(env, w, b, today) {
   if (!canonical(same).has(row.id)) return reply(Object.assign({ error: 'that pack is already yours once' }, await view(db, today, w)), 409);
   const held = await heldLooks(db, w.account.id, row.kind, true);
   const drawn = drawPack(row.kind, held);
-  const now = Date.now();
-  const won = await db.prepare('UPDATE packs SET opened = ?2, account = ?3, contents = ?4 WHERE id = ?1 AND opened IS NULL')
-    .bind(id, now, w.account.id, JSON.stringify(drawn)).run();
-  if (!(won && won.meta && won.meta.changes)) {   // opened elsewhere a moment ago: what it gave there
+  const now = Date.now(), acct = w.account.id;
+  const why = 'FROM A ' + PACKS[row.kind].n, fresh = drawn.items.filter(it => !it.dupe);
+  /* Opened, its looks granted and its duplicates paid back: one batch (a
+     transaction), each later statement only if THIS call's UPDATE took (its
+     own time and account), as market.js buy does. Marked opened first and
+     granted after, a failure or a dropped request between them left a pack
+     opened with nothing in it, for good: a retry only replays the contents. */
+  const mine = `EXISTS (SELECT 1 FROM packs WHERE id = ?1 AND opened = ?2 AND account = ?3)`;
+  await ensureWallet(db);
+  await db.batch([
+    db.prepare('UPDATE packs SET opened = ?2, account = ?3, contents = ?4 WHERE id = ?1 AND opened IS NULL')
+      .bind(id, now, acct, JSON.stringify(drawn)),
+    ...fresh.map(it => db.prepare(`INSERT OR IGNORE INTO look_grants (account, item, why, at) SELECT ?3, ?4, ?5, ?2 WHERE ${mine}`)
+      .bind(id, now, acct, it.kind + ':' + it.id, why)),
+    ...(drawn.refund > 0 && isPid(row.pid) ? [db.prepare(`INSERT OR IGNORE INTO wallet (pid, reason, amount, kind, note, at)
+       SELECT ?4, ?5, ?6, 'earned', ?7, ?2 WHERE ${mine} AND NOT EXISTS (SELECT 1 FROM wallet WHERE reason = ?5 AND pid = ?4)`)
+      .bind(id, now, acct, row.pid, 'pack:' + id + ':refund', drawn.refund, (PACKS[row.kind].n + ': DUPLICATES').slice(0, 80))] : [])
+  ]);
+  const won = await db.prepare('SELECT 1 AS ok FROM packs WHERE id = ?1 AND opened = ?2 AND account = ?3').bind(id, now, acct).first();
+  if (!won) {   // opened elsewhere a moment ago: what it gave there
     const again = await db.prepare('SELECT kind, contents FROM packs WHERE id = ?1').bind(id).first();
     return reply(Object.assign({ opened: again.kind, already: true }, JSON.parse(again.contents || '{}'), await view(db, today, w)));
   }
-  const why = 'FROM A ' + PACKS[row.kind].n, fresh = drawn.items.filter(it => !it.dupe);
-  if (fresh.length)
-    await db.batch(fresh.map(it => db.prepare('INSERT OR IGNORE INTO look_grants (account, item, why, at) VALUES (?1, ?2, ?3, ?4)')
-      .bind(w.account.id, it.kind + ':' + it.id, why, now)));
-  if (drawn.refund > 0)
-    await pay(db, row.pid, drawn.refund, 'pack:' + id + ':refund', { note: PACKS[row.kind].n + ': DUPLICATES' }).catch(() => false);
   return reply(Object.assign({ opened: row.kind }, drawn, await view(db, today, w)));
 }
 

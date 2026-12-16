@@ -206,12 +206,20 @@ export async function questTurnIn(db, set, pid, pids, run, today) {
                            ON CONFLICT (qset, pid, quest) DO UPDATE SET n = n + excluded.n`).bind(set, pid, q.id, n));
   }
   await db.batch(stmts);
+  /* Paid by state, not by the run that crossed the line: every open quest at
+     or past its target is paid now unless it has been (givePack and pay are
+     each once a reason, so `done` is still only what this call paid). The
+     progress above is already written, so a payment that fails here is not
+     thrown (the run would be filed again and counted twice, weekly.js): the
+     next run pays it. */
   const done = [];
   for (const q of list) {
-    if (!add[q.id] || (before[q.id] || 0) + add[q.id] < q.target) continue;
+    if (!isOpen(q, today) || (before[q.id] || 0) + (add[q.id] || 0) < q.target) continue;
     let paid = false;
-    if (q.pay.pack) paid = await givePack(db, pid, q.pay.pack, reasonOf(set, q), all);
-    else if (q.pay.credits) paid = await pay(db, pid, q.pay.credits, reasonOf(set, q), { note: q.n, others: all.filter(p => p !== pid) });
+    try {
+      if (q.pay.pack) paid = await givePack(db, pid, q.pay.pack, reasonOf(set, q), all);
+      else if (q.pay.credits) paid = await pay(db, pid, q.pay.credits, reasonOf(set, q), { note: q.n, others: all.filter(p => p !== pid) });
+    } catch (e) { console.error('quest pay', q.id, e && e.message); }
     if (paid) done.push({ id: q.id, n: q.n, pay: q.pay });
   }
   return { quests: await questView(db, set, all, today), done };
