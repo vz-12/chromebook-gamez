@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#05060a">
+<title>VOIDRUNNER · PvP</title>
+<meta name="description" content="VOIDRUNNER PvP: one on one, with the pilots you've unlocked.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Chakra+Petch:wght@600;700&family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@1,500&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="/pvp.css">
+</head>
+<body>
+<header class="top">
+  <button class="back" id="back" type="button">← BACK TO VOIDRUNNER</button>
+  <h1>PVP</h1>
+  <p class="sub">One on one, with the pilots you've unlocked.</p>
+</header>
+
+<main>
+  <!-- a challenge on air (pvp.js, live; src/live.js): for everybody here, signed in or not -->
+  <section class="card live" id="live" hidden>
+    <p class="tag"><i></i>LIVE NOW</p>
+    <h2 id="liveHead"></h2>
+    <p class="vs" id="liveVs"></p>
+    <p class="words" id="liveWords"></p>
+    <a class="go" id="liveWatch" target="_blank" rel="noopener">WATCH LIVE ↗</a>
+  </section>
+
+  <section class="card" id="loading"><p class="dim">LOADING…</p></section>
+
+  <section class="card narrow" id="signin" hidden>
+    <h2>SIGN IN</h2>
+    <p>PvP plays on your VOIDRUNNER account: the pilots and upgrades you've unlocked come with you.</p>
+    <form id="form" novalidate>
+      <label>NAME<input name="username" autocomplete="username" maxlength="16" required
+                        spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+      <label>PASSWORD<input name="password" type="password" autocomplete="current-password" maxlength="200" required></label>
+      <p class="msg" id="msg"></p>
+      <button class="go" type="submit">SIGN IN</button>
+    </form>
+    <p class="fine">No account yet? Make one in the game: <b>ACCOUNT</b>, in the menu.
+      Then come back through <b>PVP</b>, just below it.</p>
+  </section>
+
+  <section id="me" hidden>
+    <!-- two accounts on one browser: which one to be (pvp.js, asking) -->
+    <div class="card switch" id="switch" hidden></div>
+    <!-- a challenge sent to this account, and to nobody else (pvp.js; pvp/src/challenge.js) -->
+    <div class="card challenge" id="challenge" hidden>
+      <div class="halo" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2 id="challengeHead"></h2>
+      <p class="words" id="challengeWords"></p>
+      <p class="when" id="challengeWhen"></p>
+      <button class="again" id="challengeAgain" type="button"></button>
+    </div>
+    <!-- what a won challenge left this account, and nobody else (pvp.js, renderParts; pvp/src/challenge.js, THE PARTS) -->
+    <div class="card challenge parts" id="parts" hidden>
+      <div class="halo" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2 id="partsHead"></h2>
+      <p class="words" id="partsWords"></p>
+      <p class="when" id="partsDone" hidden></p>
+    </div>
+    <div class="card who">
+      <div>
+        <h2>SIGNED IN AS</h2>
+        <p class="name" id="name"></p>
+        <a class="mine-link" id="profileLink" target="_blank" rel="noopener">YOUR PROFILE ↗</a>
+      </div>
+      <div class="lg">
+        <h2>LEAGUE</h2>
+        <p class="league" id="league"></p>
+      </div>
+    </div>
+    <p class="note" id="leagueNote"></p>
+
+    <div class="card">
+      <h2>YOUR PILOTS</h2>
+      <div class="scroll">
+        <table class="pilots">
+          <thead><tr><th>PILOT</th><th>UNLOCKED</th><th id="rankedHead">RANKED</th><th>CASUAL</th><th></th></tr></thead>
+          <tbody id="pilots"></tbody>
+        </table>
+      </div>
+      <p class="dim" id="ups"></p>
+    </div>
+
+    <p class="note">PRACTICE flies a pilot alone in the arena, awake if it is, with your reward upgrades.</p>
+
+    <div class="card queue">
+      <h2>FIND A MATCH</h2>
+      <p>Three upgrades each to start, one more every 30 seconds of fighting, and one for whoever lost
+        the round. The map is drawn at random, clean or infested (likelier with THE HACKER in the fight).</p>
+      <div class="queues" id="queues">
+        <div class="q">
+          <h3 id="rankedHead2">RANKED</h3>
+          <p class="dim" id="rankedRule"></p>
+          <label class="pick">YOUR PILOT<select id="rankedPilot"></select></label>
+          <p class="msg" id="rankedGate" hidden></p>
+          <button class="go" id="playRanked" type="button">PLAY RANKED</button>
+        </div>
+        <div class="q">
+          <h3>CASUAL</h3>
+          <p class="dim">Unrated. Anything you've unlocked, awake where it is. Best of three.</p>
+          <label class="pick">YOUR PILOT<select id="casualPilot"></select></label>
+          <p class="msg" id="casualGate" hidden></p>
+          <button class="go" id="playCasual" type="button">PLAY CASUAL</button>
+        </div>
+      </div>
+      <div class="searching" id="searching" hidden>
+        <p class="sline"><span id="searchWhat">SEARCHING</span><span class="clock" id="searchClock">0:00</span></p>
+        <p class="dim" id="searchNote">Looking for an opponent near your rating. The search widens the longer you wait.</p>
+        <button class="go" id="cancel" type="button">CANCEL</button>
+      </div>
+      <p class="msg" id="queueMsg"></p>
+    </div>
+
+    <div class="card friend">
+      <h2>PLAY A FRIEND</h2>
+      <p>One of you hosts and reads out the code, and the other joins with it. Unrated, best of three,
+        with anything you've unlocked.</p>
+      <label class="pick">YOUR PILOT<select id="matchPilot"></select></label>
+      <!-- a hidden pilot picked: the match is practice for the story fight, sent nowhere unless put on air (pvp.js; js/rounds.js, M.practice) -->
+      <div id="friendStory" hidden>
+        <p class="dim">With <b id="friendStoryName"></b> it's practice for the story fight: its phases, gates and rules,
+          from the phase the host picks. Nothing about it reaches the server: no result, no record, never on air,
+          unless the host puts it on air to rehearse the broadcast too.</p>
+        <label class="pick">FROM PHASE<select id="friendFrom">
+          <option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option>
+        </select></label>
+        <label class="check"><input type="checkbox" id="friendAir"> PUT IT ON AIR: TRY THE BROADCAST, WATCH IT FROM ANOTHER SCREEN</label>
+      </div>
+      <div class="pair">
+        <button class="go" id="host" type="button">HOST</button>
+        <form id="joinForm" class="join" novalidate>
+          <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" autocapitalize="characters">
+          <button class="go" type="submit">JOIN</button>
+        </form>
+      </div>
+      <p class="msg" id="matchMsg"></p>
+      <!-- the ad suggestion (ads.js): only while an ad is ready, never otherwise -->
+      <div class="offer" id="adOffer" hidden>
+        <p>Watch a short ad and your next friend match starts with <b>2 more upgrades</b>.
+          Close it any time; you just won't get the bonus.</p>
+        <button class="go" id="adWatch" type="button">WATCH</button>
+      </div>
+      <p class="dim offer-got" id="adGot" hidden>Your next friend match starts with 2 more upgrades.</p>
+    </div>
+
+    <!-- practice for the story fight: only for a hidden pilot's holders (pvp.js, storyPractice; js/bot.js, js/rounds.js) -->
+    <div class="card friend" id="storyCard" hidden>
+      <h2>STORY PRACTICE</h2>
+      <p>The story fight against a bot, on this machine alone: its phases, its gates, its rules. Rated nowhere, recorded nowhere.</p>
+      <div class="pair">
+        <label class="pick">YOUR PILOT<select id="storyPilot"></select></label>
+        <label class="pick">AGAINST<select id="storyBot"></select></label>
+      </div>
+      <div class="pair">
+        <label class="pick">THE BOT<select id="storySkill">
+          <option value="0.35">STEADY</option><option value="0.7">HARD</option><option value="1" selected>AT ITS BEST</option>
+        </select></label>
+        <label class="pick">FROM PHASE<select id="storyFrom">
+          <option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option>
+        </select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="storyAir"> PUT IT ON AIR: TRY THE BROADCAST, WATCH IT FROM ANOTHER SCREEN</label>
+      <button class="go" id="storyGo" type="button">START</button>
+    </div>
+
+    <!-- every match on now, for dev accounts to watch (pvp.js, onNow; pvp/src/now.js) -->
+    <div class="card replays" id="onNow" hidden>
+      <h2>ON NOW</h2>
+      <p class="note">Every match being played. WATCH asks its host to start sending it, if it isn't on air already; it opens in a new tab.</p>
+      <ul id="onNowList"></ul>
+    </div>
+
+    <!-- broadcasts this account may keep: dev accounts and a hidden pilot's holders (pvp.js, replays; pvp/src/watch.js) -->
+    <div class="card replays" id="replays" hidden>
+      <h2>REPLAYS</h2>
+      <p class="dim">Every broadcast, kept whole. A replay plays only on the build it was recorded on: check out that
+        commit, run <b>npm run dev:pvp</b>, open <b>/play/?replay=1</b> there and choose the file. Keep it out of the
+        game's folder: the hidden pilot's code is in it.</p>
+      <ul id="replayList"></ul>
+    </div>
+
+    <p class="row"><button type="button" class="link" id="out">SIGN OUT OF PVP</button></p>
+  </section>
+</main>
+
+<!-- a challenge, the first time it is opened in this browser: it arrives over the whole page, said aloud where it has a voice (pvp.js, reveal) -->
+<div class="veil" id="veil" hidden>
+  <div class="halo" aria-hidden="true"><i></i><i></i><i></i></div>
+  <button class="veilAsk" id="veilAsk" type="button">SOMETHING ANSWERS FROM ABOVE<small>CLICK TO RECEIVE IT</small></button>
+  <div class="veilText" id="veilText" aria-live="polite"></div>
+  <button class="veilDone" id="veilDone" type="button" hidden>CLOSE</button>
+</div>
+
+<footer>
+  <span>VOIDRUNNER PvP</span>
+  <a id="privacy" href="https://voidrunner.online/privacy">privacy</a>
+</footer>
+<script src="/ads.js"></script>
+<script src="/pvp.js"></script>
+</body>
+</html>

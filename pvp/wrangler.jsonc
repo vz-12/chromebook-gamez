@@ -1,0 +1,65 @@
+/* VOIDRUNNER PvP on Cloudflare Workers (PVP-PLAN.md).
+   Its own Worker, so a PvP bug can never take the game down, on the game's
+   own D1 database, so both read the same accounts. Deployed by its own
+   Workers Build from this repo: deploy command
+   `npx wrangler deploy -c pvp/wrangler.jsonc` (README, PvP). Paths below are
+   relative to this file. */
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  // must match the Worker's name in the Cloudflare dashboard
+  "name": "voidrunner-pvp",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  // node:crypto, for the shared accounts code's scrypt
+  "compatibility_flags": ["nodejs_compat"],
+
+  "assets": {
+    "directory": "./site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+
+  /* No custom domain: PvP lives at voidrunner-pvp.play101.workers.dev, which
+     school filters that block .online let through. */
+  "workers_dev": true,
+
+  // the game's database: accounts, sessions and saves are read from here
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "voidrunner",
+      "database_id": "c2fde46d-3e3d-4354-92b9-e70338f22cfa"
+    }
+  ],
+
+  /* Matchmaking (Phase 5): one Matchmaker per queue, one Match per match.
+     And live spectating: one Broadcast per match on air, which keeps its log
+     for good (src/broadcast.js). SQLite-backed, so they run on the Free plan. */
+  "durable_objects": {
+    "bindings": [
+      { "name": "MATCHMAKER", "class_name": "Matchmaker" },
+      { "name": "MATCH", "class_name": "Match" },
+      { "name": "BROADCAST", "class_name": "Broadcast" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] },
+    { "tag": "v2", "new_sqlite_classes": ["Broadcast"] }
+  ],
+
+  /* Accounts are made in the game, never here (src/account.js, register).
+     Match rooms are kept apart from the game's co-op rooms (src/room.js). */
+  "vars": { "SIGNUP": "off", "ROOM_STORE": "voidrunner-pvp-rooms" },
+
+  /* The game's Worker, for the relay's credentials (/api/turn): its TURN
+     secrets stay on it, and PvP asks it rather than keeping a copy. */
+  "services": [{ "binding": "GAME", "service": "voidrunner" }],
+
+  /* Once a day, 00:20 UTC (after the game's own season close at 00:05):
+     file any finished season's ranked podium (src/seasons.js). And every
+     hour at :40, only to send a challenge once somebody has held VOID a day
+     (src/challenge.js; the hourly one is HOURLY in src/index.js). */
+  "triggers": { "crons": ["20 0 * * *", "40 * * * *"] },
+
+  "observability": { "enabled": true }
+}
