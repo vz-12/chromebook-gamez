@@ -261,8 +261,16 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
     this.closePath();
   };
 }
-const cv = document.getElementById('c');
-const ctx = cv.getContext('2d', { alpha: false });
+/* cv and ctx are let, not const: a canvas the graphics card has dropped for
+   good is swapped for a new one (NEW CANVAS, below), and every listener put on
+   it is kept here so the new one gets them too. */
+let cv = document.getElementById('c');
+let ctx = cv.getContext('2d', { alpha: false });
+const cvListeners = [], cvAdd = cv.addEventListener;
+cv.addEventListener = function (type, fn, opt) {
+  cvListeners.push([type, fn, opt]);
+  return cvAdd.call(this, type, fn, opt);
+};
 let W = 0, H = 0, DPR = 1;
 
 /* SMALL SCREENS (29 Oct 2026, mobile and console). Every screen in the game is
@@ -505,8 +513,9 @@ const gfxIsLost = c => !!(c && c.isContextLost && c.isContextLost());
 function gfxWatch(c, name) {
   if (!c || c.vrGfxWatch) return;
   c.vrGfxWatch = true;
-  c.addEventListener('contextlost', () => { gfxNote(name + ' canvas lost'); gfxHealWant = true; });
-  c.addEventListener('contextrestored', () => { gfxHealWant = true; });
+  const on = typeof EventTarget !== 'undefined' ? EventTarget.prototype.addEventListener : c.addEventListener;   // not cv's recording one: a new canvas is watched afresh
+  on.call(c, 'contextlost', () => { gfxNote(name + ' canvas lost'); gfxHealWant = true; });
+  on.call(c, 'contextrestored', () => { gfxHealWant = true; });
 }
 function gfxNote(what) {
   if (gfxNotes++ < 6 && typeof Bug !== 'undefined') Bug.err('gfx', what);
@@ -520,16 +529,51 @@ function gfxNote(what) {
    a card made of the page, not the canvas, offers a reload: the run comes back
    from where it stopped. If the browser gives the canvas back first, the card
    goes again on its own. Drawing only: nothing here reaches the simulation. */
-let gfxLostAt = 0, gfxLostCard = null;
+/* NEW CANVAS (16 Dec 2026). That guard never fired: it asked the canvas
+   element whether it was lost, and only a canvas's context can answer
+   (isContextLost is on the context), so the black screen went on with no card.
+   It now asks ctx. And before any card, the game makes its own picture again:
+   a main canvas lost for a second is swapped for a new <canvas> (same id,
+   attributes and listeners), which gets a fresh context from the browser,
+   and the next frame draws into it. The first swap asks for an ordinary
+   canvas; if the card drops that one too, the second asks for one drawn by
+   the processor (willReadFrequently), which a graphics card cannot lose.
+   Only if both are lost does the reload card come up. */
+let gfxLostAt = 0, gfxLostCard = null, gfxSwaps = 0;
+const GFX_SWAP_MS = 1000, GFX_SWAPS = 2;
+function gfxSwapCanvas(soft) {
+  const old = cv;
+  if (!old || !old.parentNode || typeof document === 'undefined') return false;
+  const c = document.createElement('canvas');
+  for (const a of Array.from(old.attributes)) c.setAttribute(a.name, a.value);
+  const g = c.getContext('2d', soft ? { alpha: false, willReadFrequently: true } : { alpha: false });
+  if (!g || gfxIsLost(g)) return false;
+  for (const [type, fn, opt] of cvListeners) cvAdd.call(c, type, fn, opt);
+  c.addEventListener = old.addEventListener;          // the recording one (cvListeners)
+  const focused = document.activeElement === old;
+  old.replaceWith(c);
+  cv = c; ctx = g;
+  if (focused && c.focus) try { c.focus(); } catch (e) {}
+  gfxHealWant = true;                                  // render() resizes it and makes the buffers again before drawing
+  return true;
+}
 function gfxLostTick() {
-  if (!gfxIsLost(cv)) {
+  if (!gfxIsLost(ctx)) {
     gfxLostAt = 0;
     if (gfxLostCard) { try { gfxLostCard.remove(); } catch (e) {} gfxLostCard = null; gfxHealWant = true; }
     return;
   }
   const now = performance.now();
   if (!gfxLostAt) { gfxLostAt = now; return; }
-  if (gfxLostCard || now - gfxLostAt < 2000 || typeof document === 'undefined') return;
+  if (!gfxLostCard && gfxSwaps < GFX_SWAPS && now - gfxLostAt >= GFX_SWAP_MS) {
+    const soft = gfxSwaps > 0;
+    gfxSwaps++;
+    let ok = false;
+    try { ok = gfxSwapCanvas(soft); } catch (e) { ok = false; }
+    gfxNote('main canvas lost: ' + (ok ? 'new ' + (soft ? 'software ' : '') + 'canvas made' : 'new canvas refused'));
+    if (ok) { gfxLostAt = 0; return; }
+  }
+  if (gfxLostCard || gfxSwaps < GFX_SWAPS || now - gfxLostAt < 2000 || typeof document === 'undefined') return;
   let saved = false;
   try {
     if (state === 'play' && !(typeof LS !== 'undefined' && LS.on)) state = 'pause';   // a run nobody can see is not played on (alone; a shared one is the other pilot's too)
@@ -48634,6 +48678,10 @@ const Ads = {
 
 function frame(now) {
   if (pageDead) return;                  // the page has stopped; do not requeue
+  /* LOST FOR GOOD / NEW CANVAS: checked here, every frame, and not in render(),
+     which the intro, the ending and the other screens that take the whole
+     page never reach: a canvas lost under one of them stayed black. */
+  try { gfxLostTick(); if (gfxHealWant) gfxHeal(); } catch (e) { gfxNote('lost canvas check: ' + (e && e.message)); }
   const dt = Math.min(0.2, (now - last) / 1000);
   lastDT = dt;                           // render() draws the pointer with it
   padPoll(dt);                           // a pad's presses, as keys, before anything reads them (GAMEPAD)
@@ -68460,7 +68508,6 @@ function updateParticles(dt) {
 function render() {
   // co-op: drawn as this machine's pilot, its HUD, its camera, its cards; the other pilot in its own passes
   if (PILOTS.length > 1 && PILOT.on !== pilotMine()) { pilotDo(pilotMine(), render); return; }
-  gfxLostTick();                   // LOST FOR GOOD: the page's own canvas, gone and not coming back
   if (gfxHealWant) gfxHeal();      // LOST CANVASES: a lost canvas, or a new run, gets new ones before anything is drawn
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   /* Every frame starts from a plain canvas. A draw that throws between setting
@@ -113684,6 +113731,7 @@ const SNAP_LOCAL = new Set([
   'hlRide',                               // ALL HALLOWS: the soul along for the ride is this profile's, not the run's
   // the screen, the frame and the camera's zoom
   'W', 'H', 'DPR', 'fpsAvg', 'frameMs', 'lastDT', 'last', 'acc', 'frameErrors', 'pageDead',
+  'cv', 'ctx', 'gfxHealWant', 'gfxNotes', 'gfxLostAt', 'gfxLostCard', 'gfxSwaps',   // the page's canvas, swapped when lost (NEW CANVAS)
   'bufScene', 'cScene', 'bufChan', 'cChan', 'grainTile', 'scanTile', 'vigGrad', 'vigKey',
   '_vx0', '_vy0', '_vx1', '_vy1', 'camZoom', 'camZoomT', 'uiTime', 'uiHotT', 'hudBotY', 'holeArt',
   // the devices, settings and graphics
@@ -113715,7 +113763,7 @@ const SNAP_LOCAL = new Set([
 const SNAP_OBJS = ['RUN', 'runView', 'Chal', 'Rush', 'FsRun', 'Haul', 'Daily', 'arena', 'con', 'VRA', 'VRI', 'RC',
                    'rsSIM', 'rsSpark', 'rsBlow', 'rsPlume', 'rsCam', 'HL', 'Vigil', 'vig', 'hubState', 'hub', 'hubTut'];
 // and containers that are this machine's own
-const SNAP_LOCAL_OBJS = new Set(['cam', 'mouse', 'keys', 'touchUI', 'inputQueue', 'partPool', 'fxSamples', '_matCache', 'Save', 'Board',
+const SNAP_LOCAL_OBJS = new Set(['cam', 'mouse', 'cvListeners', 'keys', 'touchUI', 'inputQueue', 'partPool', 'fxSamples', '_matCache', 'Save', 'Board',
   'Codex', 'Tales', 'TA_TAGGED', '_taMix', '_taBack', 'Audio_', 'FXO', 'COL', 'Net', 'NetDiag', 'NetFix', 'NetTurn', 'MP', 'LS', 'Season', 'Awards', 'HUB_ORIGIN', 'HL_ART', 'SNAP', 'PILOT',
   'Account', 'AcctUI',                   // the account: who is signed in here, and its panel
   'Bug',                                  // REPORT A BUG: its form, reports waiting to be sent, the errors kept (BUG REPORTS)
