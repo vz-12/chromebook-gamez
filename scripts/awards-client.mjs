@@ -71,5 +71,22 @@ section('a skin wanted again is given again');
   ok(held().includes('skin:laurel'), 'a skin granted after it was taken back comes back', held());
 }
 
+section('a SECRET skin written into a save by hand goes on the next sync that does not list it');
+{
+  R(`Save.profile.awards = Awards.clean([{ skin: 'ember-gift', via: 'BOSS RUSH' }, { skin: 'rush-king', via: 'BOSS RUSH' }])`);
+  ok(R('devHeld("ember-gift")') === true, 'held until the server is asked');
+  reply = { awards: [] };
+  await sync();
+  const h = held();
+  ok(!h.includes('skin:ember-gift'), 'KHEPRI, which only the server hands out, is gone', h);
+  ok(h.includes('skin:rush-king'), 'a skin earned in the game, written the same way, stays', h);
+  reply = { awards: [{ skin: 'ember-gift', via: 'GRANTED' }] };
+  await sync();
+  ok(held().includes('skin:ember-gift'), 'and the profile it is granted to keeps it', held());
+  reply = { nope: 1 };
+  await sync();
+  ok(held().includes('skin:ember-gift'), 'a reply that is not a list takes nothing', held());
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

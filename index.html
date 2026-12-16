@@ -38235,8 +38235,10 @@ const khTop = () => KH.SPD_MAX + khMod().top;
 const khOn = () => !!P.kh && P.charId === 'ember';
 // a beat has the screen: the fusion taking hold, or the swallow
 const khCutIn = () => !!P.kh && (P.kh.fuseT > 0 || !!P.kh.sw);
-// this profile holds KHEPRI (the dev accounts, and EMBER's own player)
+// EMBER's own player (the profile holds KHEPRI) and the dev accounts (an account
+// with the 'dev' perk, Account.admin: 'dev' hands over the tools, not the skins)
 function khMay() {
+  try { if (Account.admin) return true; } catch (e) {}
   try { return specialEarned(specialById('ember-gift')); } catch (e) { return false; }
 }
 // why the fusion would not hold here, or ''
@@ -105631,8 +105633,12 @@ const Awards = {
          failed or malformed reply (no list) takes nothing. An equipped skin
          that goes equips nothing (specialEarned), so no hull is left bare. */
       const listed = new Set(next.filter(a => a.skin).map(a => a.skin));
+      /* A SECRET skin (THE PROTOTYPE, KHEPRI) is only ever handed out here, so
+         one this reply does not list goes whatever it says it came by: one
+         written into a save by hand lasts until the next sync, not for good. */
+      const secret = new Set(SECRET_SKINS.map(s => s.id));
       const kept = Array.isArray(d.awards)
-        ? Awards.list().filter(a => !(a.skin && a.via === 'GRANTED' && !listed.has(a.skin)))
+        ? Awards.list().filter(a => !(a.skin && (a.via === 'GRANTED' || secret.has(a.skin)) && !listed.has(a.skin)))
         : Awards.list();
       const merged = Awards.clean([...kept, ...next]);
       if (JSON.stringify(merged) !== JSON.stringify(Awards.list())) {
