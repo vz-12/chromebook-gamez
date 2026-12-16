@@ -1225,6 +1225,25 @@ The new lines (the dev's rematch, THE STANDS' card) are not voiced yet.
 PLAY's modes, **BOSS HALL** (THE BOSS HALL in `index.html`; `npm run test:endgame`):
 every boss you have put down, fought again with a build picked by hand.
 
+- **The hall** (THE BOSS HALL, AS A HALL: `enterHall`, `drawHallRoom`): a room
+  you walk, built the way THE HOLE's is ("make it into a hall of statues with
+  candles instead, like 'the hole'"). It runs inside the hole's own room
+  (`inHub`, with `hubHall` saying which room it is), so it gets the hole's
+  walking, camera, E and touch USE, and the hole's quiet: no wave clock, no run
+  to save, no voice, no ads. A nave in the order a run meets them: four plinths a
+  row, two each side of the aisle, THE FOUNDER at the head on a dais, the arch
+  you came in by at the foot. Each boss put down stands on its plinth **as the
+  game draws it** (`hallBossArt`: `drawCodexIcon`, so CODEX_ART's own drawing for
+  THE FOUNDER, ROOT, THE UNWRITTEN, THE AMALGAM, THE BOOKKEEPER, THE SHOPKEEPER
+  and THE OTHER, and the fight's own body for the rest, at its own proportions,
+  its foot on the cap; `codexLiveBare` leaves out the fight's glow, which the
+  codex's cards clip square). Round it, one candle for every time it has been
+  put down (`hallCandleN`, nine at most). One not put down is the hole's sealed
+  plinth: down in the floor, it strains halfway up when you come near, veiled,
+  its candles cold. Stand at one that is up: its candles flare, the door in its
+  base opens, and E is its build; ESC from the build walks you back in, standing
+  at it (`hallKitBack`). The build's header shows the boss's real art too.
+
 - **Who is in it** (`HALL`, `hallBeaten`): the five sectors' bosses, THE
   CURATOR, THE OTHER, THE SHOPKEEPER, THE BOOKKEEPER, THE UNWRITTEN, THE
   AMALGAM, ROOT and THE FOUNDER, each once FORGOTTEN TALES has counted it
@@ -1249,7 +1268,7 @@ every boss you have put down, fought again with a build picked by hand.
   Every way a boss goes down is caught before it pays or writes (`hallWon`:
   `onBossDefeat`, `unwWin`, `amalWin`, THE TRIBUNAL's end); won, lost
   (`hallLost`) or left from the pause screen, it is back to the build, so the
-  next try is one key away. The hall card shows how the last one went.
+  next try is one key away. The statue's prompt shows how the last one went.
 - THE STANDS, the door in the hub, stays as THE FOUNDER's own way back.
 
 ## Memory under fire
