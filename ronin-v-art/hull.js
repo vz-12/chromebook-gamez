@@ -170,10 +170,10 @@ function drawRoninHull() {
     ctx.beginPath(); ctx.arc(0, 0, R, P.ang - left / 2, P.ang + left / 2); ctx.stroke();
     if (vw > 0) vkwKasaCrack(R, vw, low);                                                          // V
     // the chain, on the front of the brim
-    const ch = clamp((P.chain || 0) / CHAIN_MAX, 0, 1), n = CHAIN_MAX;
+    const ch = clamp((P.pChain || 0) / CHAIN_MAX, 0, 1), n = CHAIN_MAX;
     for (let i = 0; i < n; i++) {
       const an = P.ang + (i - (n - 1) / 2) * 0.16;
-      const lit = i < (P.chain || 0);
+      const lit = i < (P.pChain || 0);
       ctx.fillStyle = lit ? (vw > 0.5 ? (ch >= 1 ? '#fee2e2' : '#ef4444') : rgba(ch >= 1 ? '#fef9c3' : VRA_GOLD, 1)) : 'rgba(148,163,184,0.25)';   // V
       ctx.beginPath(); ctx.arc(Math.cos(an) * (R + 3.4), Math.sin(an) * (R + 3.4), lit ? 1.3 : 0.9, 0, TAU); ctx.fill();
     }
