@@ -160,6 +160,15 @@ console.log('· the way in');
   h.run(`P.odFusion.took = 99; P.odFusion.t = P.odFusion.life;`); h.run('__step(2)');
   ok(J(h, `!P.kh`), 'a profile that does not hold KHEPRI never fuses, however it was fed');
   ok(J(h, `khMay() === false`) && J(g, `khMay() === true`), 'held by the profile that holds the skin, and only by it');
+  // a dev account (the 'dev' perk) fuses without the skin
+  h.run(`Account.admin = true;`);
+  ok(J(h, `khMay() === true`), 'a dev account may fuse without holding the skin');
+  h.run(`P.vent = VENT_MAX; ventFire();`); h.run('__step(330)');
+  h.run(`P.vent = VENT_MAX; odAbility(3);`); h.run('__step(10)');
+  h.run(`P.odFusion.took = KH.FUSE_TAKE; P.odFusion.t = P.odFusion.life;`); h.run('__step(2)');
+  ok(J(h, `!!P.kh`), 'and a dev account fed enough fuses');
+  h.run(`Account.admin = false;`);
+  ok(J(h, `khMay() === false`), 'signed out of it, it may not again');
   // not in a duel or co-op, and EMBER only
   ok(J(g, `(() => { const was = PILOTS.length; PILOTS.push({}, {}); const w = khWhyNot(); PILOTS.length = was; return w; })()`) === 'NOT IN CO-OP', 'never in co-op');
   const r = boot(true);
