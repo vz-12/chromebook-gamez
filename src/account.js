@@ -134,6 +134,30 @@ async function gateBump(db, keys, windowMs = WINDOW) {
 
 const gateClear = (db, k) => db.prepare('DELETE FROM auth_gate WHERE k = ?1').bind(k).run();
 
+/* For a guess at a password or a code: the attempt is counted BEFORE it is
+   checked, in one statement that hands back the count, and refused when that
+   is past the limit. Read first and counted after (gateWait, gateBump), a
+   burst of requests in parallel all read the same count under the limit and
+   all got their guess. A right answer gives its count back (gateGive). */
+async function gateTake(db, keys, windowMs = WINDOW) {
+  const now = Date.now();
+  const res = await db.batch(keys.map(([k]) => db.prepare(
+    `INSERT INTO auth_gate (k, n, until) VALUES (?1, 1, ?2)
+     ON CONFLICT (k) DO UPDATE SET
+       n     = CASE WHEN auth_gate.until <= ?3 THEN 1  ELSE auth_gate.n + 1 END,
+       until = CASE WHEN auth_gate.until <= ?3 THEN ?2 ELSE auth_gate.until END
+     RETURNING n, until`)
+    .bind(k, now + windowMs, now)));
+  let wait = 0;
+  keys.forEach(([, max], i) => {
+    const row = res[i] && res[i].results && res[i].results[0];
+    if (row && row.n > max) wait = Math.max(wait, Math.ceil((row.until - now) / 1000));
+  });
+  return wait;
+}
+const gateGive = (db, keys) => db.batch(keys.map(k =>
+  db.prepare('UPDATE auth_gate SET n = MAX(0, n - 1) WHERE k = ?1').bind(k)));
+
 /* ------------------------------- Turnstile -------------------------------
    Sign-up asks Cloudflare Turnstile whether a person is there, once the
    Worker has both halves of a widget's keys: TURNSTILE_SITE_KEY, which the
@@ -301,14 +325,11 @@ const OPS = {
     const db = env.DB, ip = clientIp(req);
     const name = String(b.name || '').trim().toLowerCase().slice(0, 32);
     const pair = 'f:' + ip + ':' + name, all = 'f:' + ip;
-    const wait = await gateWait(db, [[pair, LIMITS.pair], [all, LIMITS.ip]]);
+    const wait = await gateTake(db, [[pair, LIMITS.pair], [all, LIMITS.ip]]);
     if (wait) return locked(wait);
     const row = LOGIN_RE.test(name) ? await accountByName(db, name) : null;
-    if (!passOk(row && row.pass, b.pass)) {
-      await gateBump(db, [pair, all]);
-      return no('no', 401);
-    }
-    await gateClear(db, pair);
+    if (!passOk(row && row.pass, b.pass)) return no('no', 401);   // counted already (gateTake)
+    await gateClear(db, pair); await gateGive(db, [all]);
     await linkPid(db, row.id, b.pid);
     const token = await startSession(db, row.id, req);
     return reply({ account: publicAccount(row) }, 200, sessionCookie(req, token));
@@ -318,16 +339,13 @@ const OPS = {
     const db = env.DB, ip = clientIp(req);
     const name = String(b.name || '').trim().toLowerCase().slice(0, 32);
     const pair = 'f:' + ip + ':' + name, all = 'f:' + ip;
-    const wait = await gateWait(db, [[pair, LIMITS.pair], [all, LIMITS.ip]]);
-    if (wait) return locked(wait);
     const bad = passProblem(b.next, name);
     if (bad) return no(bad, 400);
+    const wait = await gateTake(db, [[pair, LIMITS.pair], [all, LIMITS.ip]]);
+    if (wait) return locked(wait);
     const row = LOGIN_RE.test(name) ? await accountByName(db, name) : null;
-    if (!row || !codeOk(row.recovery, b.code)) {
-      await gateBump(db, [pair, all]);
-      return no('no', 401);
-    }
-    await gateClear(db, pair);
+    if (!row || !codeOk(row.recovery, b.code)) return no('no', 401);   // counted already (gateTake)
+    await gateClear(db, pair); await gateGive(db, [all]);
     // a used code is spent: the reply carries the next one, and every device is signed out
     const code = newCode();
     await db.batch([
@@ -432,12 +450,13 @@ const OPS = {
   async password(req, env, b, s) {
     if (!s) return no('signed out', 401);
     const db = env.DB, ip = clientIp(req), pair = 'f:' + ip + ':' + s.account.name;
-    const wait = await gateWait(db, [[pair, LIMITS.pair]]);
-    if (wait) return locked(wait);
     const bad = passProblem(b.next, s.account.name);
     if (bad) return no(bad, 400);
+    const wait = await gateTake(db, [[pair, LIMITS.pair]]);
+    if (wait) return locked(wait);
     const row = await accountByName(db, s.account.name);
-    if (!row || !passOk(row.pass, b.pass)) { await gateBump(db, [pair]); return no('no', 401); }
+    if (!row || !passOk(row.pass, b.pass)) return no('no', 401);   // counted already (gateTake)
+    await gateGive(db, [pair]);
     await db.batch([
       db.prepare('UPDATE accounts SET pass = ?1, updated = ?2 WHERE id = ?3')
         .bind(hashPass(b.next), Date.now(), row.id),
@@ -451,10 +470,10 @@ const OPS = {
   async delete(req, env, b, s) {
     if (!s) return no('signed out', 401);
     const db = env.DB, ip = clientIp(req), pair = 'f:' + ip + ':' + s.account.name;
-    const wait = await gateWait(db, [[pair, LIMITS.pair]]);
+    const wait = await gateTake(db, [[pair, LIMITS.pair]]);
     if (wait) return locked(wait);
     const row = await accountByName(db, s.account.name);
-    if (!row || !passOk(row.pass, b.pass)) { await gateBump(db, [pair]); return no('no', 401); }
+    if (!row || !passOk(row.pass, b.pass)) return no('no', 401);   // counted already (gateTake)
     const id = row.id;
     await ensureMarket(db);
     await db.batch([

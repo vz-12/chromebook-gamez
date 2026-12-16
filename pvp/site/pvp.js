@@ -536,7 +536,7 @@
     if (!Q.queue) return;
     try {
       fetch('/api/pvp/queue', { method: 'POST', keepalive: true, credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'leave', queue: Q.queue }) });
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'leave', queue: Q.queue, tab: Q.tab }) });   // this tab's ticket only
     } catch (e) {}
   });
 

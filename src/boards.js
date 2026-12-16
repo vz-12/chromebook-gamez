@@ -144,7 +144,10 @@ export async function foldBoards(env) {
       `SELECT key, value FROM blobs WHERE store = ?1 AND updated > ?2
           AND (key = 'top' OR key LIKE 'season:%' OR key LIKE 'day:%')`)
       .bind(STORE, last ? last.v : 0).all()).results || [];
-  } catch (e) { docs = []; }      // no boards yet: nothing to fold
+  } catch (e) {                   // no boards yet, or a read that failed: either way fold nothing and
+    console.error('foldBoards', e && e.message);   // leave the mark where it is, so the next run folds them
+    return;
+  }
 
   const rows = [];
   for (const d of docs) {

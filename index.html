@@ -3182,7 +3182,7 @@ function newPlayer() {
     swingReach: 0, swingFade: 0, rig: 0, parryFx: 0, perfectFx: 0,
     parryT: 0, parryAge: 0, parryCd: 0, parryTook: 0, parrySrc: [], riposte: 0,
     // the parry chain, the stillness, the lunge and rally — see the parry is the pilot
-    chain: 0, chainT: 0, stillT: 0, stillMax: 0, stillCd: 0, rally: 0, rallyT: 0,
+    pChain: 0, chainT: 0, stillT: 0, stillMax: 0, stillCd: 0, rally: 0, rallyT: 0,
     lungeId: 0, lungeCut: 0, lungeKill: 0,
     roninT: 0, roninAt: 0,                         // RONIN, once awake: see THE VAGRANT'S RITE
     roninIntro: null,                              // its lead-in, while it runs: see RONIN's lead-in
@@ -6813,9 +6813,10 @@ function castLance(x, y, ang, range, bounces, out) {
 }
 
 // Frontal defences still hold against a beam, same arcs as against bullets.
-function beamBlocked(e) {
+// fx, fy: where the beam's segment comes from (a GEMINI twin's, or past a Ricochet wall); the hull if not given
+function beamBlocked(e, fx = P.x, fy = P.y) {
   if (annotated() && e.type !== 'boss') return null;   // the book reads past it
-  const inc = Math.atan2(P.y - e.y, P.x - e.x);
+  const inc = Math.atan2(fy - e.y, fx - e.x);
   const off = a => Math.abs(((inc - a + Math.PI) % TAU + TAU) % TAU - Math.PI);
   if (e.type === 'sentinel' && off(e.ang) < 1.15) return 'shield';
   if (e.type === 'prism' && off(e.plateAng) < 1.3) return 'prism';
@@ -6920,7 +6921,7 @@ function lanceTick(dt, proc, segs, ox, oy) {
       if (e.dead || e.hacked || e.phased || e.invuln || struck.has(e.id)) continue;
       if (!segCircle(s.x1, s.y1, s.x2, s.y2, e.x, e.y, e.r + half)) continue;
       struck.add(e.id);
-      const block = beamBlocked(e);
+      const block = beamBlocked(e, s.x1, s.y1);
       if (block) {
         if (proc) {
           burst(e.x, e.y, 5, block === 'prism' ? '#a5f3fc' : '#bae6fd', 200, 2.4, 0.28);
@@ -7209,7 +7210,13 @@ const bladeCrit  = () => (zm('virgo') >= 3 ? 1 : clamp(P.crit + gearStat('crit')
 const bladeCritM = () => P.critMult + gearStat('critm');
 /* The chain, as the multiplier it is, and how long it holds after a parry.
    The kit's `combo` figure is that hold now that there is no swing combo. */
-const bladeChainMul  = () => 1 + CHAIN_STEP * (P.chain || 0);
+/* A swing's or a lunge's id, stamped on what it struck (e.swungBy, e.lungedBy)
+   so it lands once. Each pilot's ids are their own (a stride of 8, offset by
+   the pilot): from bare counters, both co-op blades' swing N was the same id,
+   and one's swing passed over what the other's had just struck. */
+const idNext = id => { const on = (typeof PILOT !== 'undefined' && PILOT.on) || 0;
+  return (id > 0 ? id - (id % 8) : 0) + 8 + on; };
+const bladeChainMul  = () => 1 + CHAIN_STEP * (P.pChain || 0);
 const bladeChainHold = () => CHAIN_HOLD * gearStat('combo') * (gearOn('metro') ? 1.6 : 1);
 /* One ordinary swing, before a body or a crit has had its say, and with the
    chain on it — the unit a lunge, a batted bomber and a counter are all
@@ -7230,7 +7237,7 @@ function bladeStart() {
   // the only finisher is the one a parry earned
   const fin = P.riposte > 0;
   P.swingFin = fin ? 1 : 0;
-  P.swingId = (P.swingId || 0) + 1;
+  P.swingId = idNext(P.swingId);
   P.swingT = SWING_T;
   P.swingP = 0;
   P.swingDir = P.swingSide ? -1 : 1;     // alternate, so a flurry reads as one motion
@@ -7577,7 +7584,7 @@ function bladeParried(amount, opts) {
   const perfect = P.parryAge <= bladePerfectWin();
   const first = P.parryTook++ === 0;
   if (first) {
-    P.chain = Math.min(CHAIN_MAX, (P.chain || 0) + 1);
+    P.pChain = Math.min(CHAIN_MAX, (P.pChain || 0) + 1);
     P.chainT = bladeChainHold();
     P.riposte = Math.min(2, P.riposte + 1);
     bladeRally(1);                       // a parry wins back all of the last hit
@@ -7737,11 +7744,11 @@ function updateBladeWaves(dt) {
 /* The chain ends: a hit landed. METRONOME keeps time when you cannot — with
    it on, a hit only halves the chain. */
 function bladeChainBreak(why) {
-  if (!(P.chain > 0)) return;
-  const was = P.chain;
-  P.chain = gearOn('metro') ? Math.floor(P.chain / 2) : 0;
-  P.chainT = P.chain > 0 ? bladeChainHold() : 0;
-  if (was >= 2) floatText(P.x, P.y - 58, P.chain ? 'CHAIN HALVED' : 'CHAIN BROKEN', '#94a3b8', 12);
+  if (!(P.pChain > 0)) return;
+  const was = P.pChain;
+  P.pChain = gearOn('metro') ? Math.floor(P.pChain / 2) : 0;
+  P.chainT = P.pChain > 0 ? bladeChainHold() : 0;
+  if (was >= 2) floatText(P.x, P.y - 58, P.pChain ? 'CHAIN HALVED' : 'CHAIN BROKEN', '#94a3b8', 12);
 }
 
 /* -------------------------------- the lunge --------------------------------
@@ -7751,7 +7758,7 @@ function bladeChainBreak(why) {
    back. Closing the gap is most of this pilot's work, so the way it closes the
    gap should be work too. */
 function bladeLungeStart() {
-  P.lungeId = (P.lungeId || 0) + 1;
+  P.lungeId = idNext(P.lungeId);
   P.lungeCut = 0;
   P.lungeKill = 0;
   Audio_.tone(760, 0.1, 'sawtooth', 0.045, 1500);
@@ -7828,11 +7835,11 @@ function bladeTick(dt) {
   if (P.stillCd > 0) P.stillCd = Math.max(0, P.stillCd - dt);
   roninTick(dt);
   // the chain holds after its last parry, then comes apart a link at a time
-  if (P.chain > 0) {
+  if (P.pChain > 0) {
     P.chainT -= dt;
     if (P.chainT <= 0) {
-      P.chain--;
-      P.chainT = P.chain > 0 ? CHAIN_FALL : 0;
+      P.pChain--;
+      P.chainT = P.pChain > 0 ? CHAIN_FALL : 0;
     }
   }
   if (P.rally > 0) {
@@ -8065,6 +8072,9 @@ function explode(x, y, radius, dmg, color = '#f97316', hurtsPlayer = false, quie
   if (hurtsPlayer) {
     const d = len(P.x - x, P.y - y);
     if (d < radius + P.r) hurtPlayer(dmg * 0.6);
+    // and the wingman, in co-op, as the hazards and mortars strike them
+    const w = mpPilots();
+    if (w && len(w.x - x, w.y - y) < radius + w.r) hurtWing(dmg * 0.6);
   }
 }
 
@@ -8917,7 +8927,7 @@ function enterStage(def) {
   tale('stage', def);
   if (FXO.mat) matTile(def);            // build the material before the first frame
   COL.bg = stage.bg; COL.grid = stage.grid; COL.wall = stage.wall;
-  P.revive = P.reviveMax || 0;          // Second Wind recharges each sector
+  pilotsEach(() => { P.revive = P.reviveMax || 0; });   // Second Wind recharges each sector, each pilot's own
   seedStageHazards();
   seedDeepNodes(def);
   arenaReset(true);
@@ -9044,7 +9054,7 @@ function updateWaves(dt) {
     coopReviveWave();
     onRewardWave();
     pilotsEach(() => zWave(shopPending));   // THE PLANETARIUM: the climb, interest, the tide's shields
-    if (P.deadman) P.brakeUsed = 0;       // the brake is once a wave (twice at II)
+    pilotsEach(() => { if (P.deadman) P.brakeUsed = 0; });   // the brake is once a wave (twice at II), each pilot's own
     // VOIDRUNNER 2.0: a wave pays by how deep it is, and half again untouched
     const bonus = v2Scored() ? Math.round(V2.waveClear * depthNow() * (waveHit ? 1 : 1 + V2.noHit) * hardScore())
                              : Math.round(50 * wave * hardScore());
@@ -9053,18 +9063,20 @@ function updateWaves(dt) {
     // THE FRACTURE runs hot enough to be worth a hazard bonus: every wave
     // cleared in an alt sector pays half a level on top of the usual bounty.
     // Boss waves count too, so this sits ahead of the reward hand-off.
-    if (P.book && P.bookCharge < P.book.cost) {
-      P.bookCharge++;
-      floatText(P.x, P.y - 66, P.bookCharge + ' / ' + P.book.cost,
-                P.bookCharge >= P.book.cost ? P.book.col : '#64748b', 13);
-    }
-    let halfLevel = false;
-    if (stage.alt) {
-      P.xp += P.xpNext * 0.5;
-      halfLevel = true;
-      floatText(P.x, P.y - 52, '+½ LEVEL', '#e2e8f0', 16);
-      Audio_.tone(660, 0.18, 'sine', 0.08, 990);
-    }
+    // each pilot's own book and level (in co-op this runs once, as the host)
+    pilotsEach(() => {
+      if (P.book && P.bookCharge < P.book.cost) {
+        P.bookCharge++;
+        floatText(P.x, P.y - 66, P.bookCharge + ' / ' + P.book.cost,
+                  P.bookCharge >= P.book.cost ? P.book.col : '#64748b', 13);
+      }
+      if (stage.alt) {
+        P.xp += P.xpNext * 0.5;
+        floatText(P.x, P.y - 52, '+½ LEVEL', '#e2e8f0', 16);
+      }
+    });
+    const halfLevel = !!stage.alt;
+    if (halfLevel) Audio_.tone(660, 0.18, 'sine', 0.08, 990);
     // bank codex finds every wave — flush is a no-op unless something is new,
     // so a tab closed mid-run loses at most the current wave's discoveries
     Codex.flush();
@@ -21868,7 +21880,7 @@ function vrDuelWake(V, D) {
   D.awake = true; D.wake = false; D.capT = 0;
   grantAwakening(P.charId);
   P.awake = 1;
-  P.chain = CHAIN_MAX; P.chainT = bladeChainHold();
+  P.pChain = CHAIN_MAX; P.chainT = bladeChainHold();
   roninFire(true);
   vrSay(VR_SAY.wake, 3.0);
   shake(2.6);                  // no white flash: RONIN's art opens on its own, and a flash hid it
@@ -22049,7 +22061,7 @@ function roninFire(rite) {
 /* from bladeParried: the perfect that tops the chain out, on a woken hull */
 function roninCheck(perfect) {
   if (!perfect || P.charId !== 'melee' || !P.awake || vrRite || P.roninT > 0) return;
-  if ((P.chain || 0) >= CHAIN_MAX) roninFire(false);
+  if ((P.pChain || 0) >= CHAIN_MAX) roninFire(false);
 }
 function roninTick(dt) {
   roninIntroTick(dt);
@@ -23564,10 +23576,10 @@ function drawRoninHull() {
     ctx.beginPath(); ctx.arc(0, 0, R, P.ang - left / 2, P.ang + left / 2); ctx.stroke();
     if (vw > 0) vkwKasaCrack(R, vw, low);                                                          // V
     // the chain, on the front of the brim
-    const ch = clamp((P.chain || 0) / CHAIN_MAX, 0, 1), n = CHAIN_MAX;
+    const ch = clamp((P.pChain || 0) / CHAIN_MAX, 0, 1), n = CHAIN_MAX;
     for (let i = 0; i < n; i++) {
       const an = P.ang + (i - (n - 1) / 2) * 0.16;
-      const lit = i < (P.chain || 0);
+      const lit = i < (P.pChain || 0);
       ctx.fillStyle = lit ? (vw > 0.5 ? (ch >= 1 ? '#fee2e2' : '#ef4444') : rgba(ch >= 1 ? '#fef9c3' : VRA_GOLD, 1)) : 'rgba(148,163,184,0.25)';   // V
       ctx.beginPath(); ctx.arc(Math.cos(an) * (R + 3.4), Math.sin(an) * (R + 3.4), lit ? 1.3 : 0.9, 0, TAU); ctx.fill();
     }
@@ -27561,7 +27573,7 @@ function rkcKasa(ang) {
   ctx.beginPath(); ctx.arc(0, 0, R, ang - left / 2, ang + left / 2); ctx.stroke();
   const n = typeof CHAIN_MAX !== 'undefined' ? CHAIN_MAX : 8;
   for (let i = 0; i < n; i++) {
-    const an = ang + (i - (n - 1) / 2) * 0.16, lit = i < (P.chain || 0);
+    const an = ang + (i - (n - 1) / 2) * 0.16, lit = i < (P.pChain || 0);
     ctx.fillStyle = lit ? rgba(VRA_GOLD, 1) : 'rgba(148,163,184,0.25)';
     ctx.beginPath(); ctx.arc(Math.cos(an) * (R + 3.4), Math.sin(an) * (R + 3.4), lit ? 1.3 : 0.9, 0, TAU); ctx.fill();
   }
@@ -37227,7 +37239,7 @@ function odScorchHurt(sc, dt, proc) {
     if (e.dead || e.hacked || e.phased || e.invuln) continue;
     if (!segCircle(sc.x1, sc.y1, sc.x2, sc.y2, e.x, e.y, e.r + sc.half)) continue;
     // frontal defences hold against it as they hold against the lance
-    if (beamBlocked(e)) {
+    if (beamBlocked(e, sc.x1, sc.y1)) {
       if (proc) burst(e.x, e.y, 5, '#bae6fd', 200, 2.4, 0.28);
       continue;
     }
@@ -49100,7 +49112,7 @@ function updatePlayer(dt) {
       Audio_.tone(900, 0.25, 'sine', 0.09, 300);
     }
     if (P.sentryUp && sentries.length < P.sentryUp + 1) {
-      sentries.push({ x: P.x, y: P.y, ang: P.ang, cd: 0.3, life: 11,
+      sentries.push({ x: P.x, y: P.y, ang: P.ang, cd: 0.3, life: 11, by: P,   // whose it is: its rounds are theirs
                       dmg: (P.dmg * 0.7 + 4) * (P.symb ? 1 + P.symb : 1) });
       ringFx(P.x, P.y, 6, 42, COL.player, 0.3, 2);
       Audio_.tone(360, 0.12, 'square', 0.07, 620);
@@ -49945,9 +49957,12 @@ function updateEnemies(dt) {
       if (TG.grave) graveTouch(TG, e, cd);   // RONIN's V: it reached the grave
       else if (TG === P) hurtPlayer(cd, { src: e });
       else if (TG.pid != null) pilotDo(TG.pid, () => hurtPlayer(cd, { src: e }));   // the other pilot, as itself
-      if (P.thorns && e.hitCd <= 0 && !TG.grave) {
+      // thorns are the touched pilot's own (TG), not the host's: dealt as that pilot
+      const TP = TG === P ? P : TG.pid != null ? TG : null;
+      if (TP && TP.thorns && e.hitCd <= 0 && !TG.grave) {
         e.hitCd = 0.3;
-        damageEnemy(e, (16 + P.dmg * 1.2) * P.thorns, false, TG.x, TG.y, { silent: true });
+        const hit = () => damageEnemy(e, (16 + P.dmg * 1.2) * P.thorns, false, TG.x, TG.y, { silent: true });
+        if (TP === P) hit(); else pilotDo(TP.pid, hit);
       }
       if (e.type === 'bomber') { killEnemy(e); continue; }
       const kb = e.type === 'brute' || e.type === 'boss' ? 260 : 150;
@@ -50804,8 +50819,11 @@ function updateBoss(e, dt, ux, uy, d) {
   const frac = e.hp / e.maxHp;
   // lockPhase pins a boss past the HP gates — used when one heals itself and
   // would otherwise fall back through its own phase transitions.
-  const ph = e.lockPhase !== undefined ? e.lockPhase
+  let ph = e.lockPhase !== undefined ? e.lockPhase
            : frac > 0.66 ? 0 : frac > 0.33 ? 1 : 2;
+  // an UNDYING elite heals itself: its phases only ever go forward, or each heal back
+  // over a gate and each hit back under it fired the transition again (nova, banner, reset)
+  if (e.eliteBoss === 'undying' && e.lockPhase === undefined && (e.phase | 0) > ph) ph = e.phase | 0;
   if (ph !== e.phase) {
     e.phase = ph;
     e.atk = -1; e.atkT = 1.0;
@@ -67680,11 +67698,22 @@ function updateHazards(dt) {
         if (rnd() < 0.8)
           spawnPart(h.x + rnd(h.r, -h.r) * 0.6, h.y + rnd(h.r, -h.r) * 0.6,
             rnd(60, -60), rnd(60, -60), rnd(4, 2), '#99f6e4', rnd(0.4, 0.2), 0.92);
-        if (len(P.x - h.x, P.y - h.y) < h.r + P.r) {
+        /* Once a pilot a shard: pure damage skips the i-frames, so a shard that
+           struck every frame it overlapped spent every save (DEADMAN BRAKE,
+           Second Wind, TAURUS III, FIRST FLIGHT) and killed anyway. And the
+           wingman is struck too, as every other hazard here strikes them. */
+        if (!h.hitP && len(P.x - h.x, P.y - h.y) < h.r + P.r) {
+          h.hitP = true;
           floatText(P.x, P.y - 34, 'SHATTERED', '#5eead4', 17);
           burst(P.x, P.y, 40, '#5eead4', 380, 4, 0.8);
           drawFlashT = 0.2; shake(0.9);
           hurtPlayer(1e9, { pure: true });     // bypasses shields entirely
+        }
+        if (wg && !h.hitW && len(wg.x - h.x, wg.y - h.y) < h.r + wg.r) {
+          h.hitW = true;
+          floatText(wg.x, wg.y - 34, 'SHATTERED', '#5eead4', 17);
+          burst(wg.x, wg.y, 40, '#5eead4', 380, 4, 0.8);
+          hurtWing(1e9, { pure: true });
         }
         const m = h.r * 0.55;
         if (h.x <= arena.x0 + m || h.x >= arena.x1 - m ||
@@ -67819,7 +67848,8 @@ function updateSentries(dt) {
         x: s.x + Math.cos(s.ang) * 15, y: s.y + Math.sin(s.ang) * 15,
         vx: Math.cos(s.ang) * 780, vy: Math.sin(s.ang) * 780,
         r: 3.6, dmg: s.dmg, crit: false, pierce: 0, ric: 0, life: 0.85,
-        hits: null, frag: 0, px: s.x, py: s.y, dist: 0
+        hits: null, frag: 0, px: s.x, py: s.y, dist: 0,
+        by: s.by || P   // in co-op, the round resolves as the sentry's own pilot (updateBullets' owner filter)
       });
       Audio_.tone(540, 0.05, 'square', 0.04, 250);
     }
@@ -68247,10 +68277,12 @@ function updateEBullets(dt) {
     }
     if (rnd() < 0.3)
       spawnPart(b.x, b.y, 0, 0, b.r * 0.7, b.col, 0.2, 0.9);
-    if (P.plateT > 0) {
-      const pd = len(b.x - P.x, b.y - P.y);
+    // THE FORGE LEDGER's plates: either pilot's, round their own hull (this runs once, outside pilotsEach)
+    const plated = P.plateT > 0 ? P : (() => { const w = mpPilots(); return w && w.plateT > 0 ? w : null; })();
+    if (plated) {
+      const pd = len(b.x - plated.x, b.y - plated.y);
       if (pd < 84 && pd > 34) {
-        const rel = ((Math.atan2(b.y - P.y, b.x - P.x) - P.plateAng) % TAU + TAU) % TAU;
+        const rel = ((Math.atan2(b.y - plated.y, b.x - plated.x) - plated.plateAng) % TAU + TAU) % TAU;
         const seg = TAU / 4;
         if (rel % seg < seg * 0.62) {
           burst(b.x, b.y, 4, '#fbbf24', 190, 2.2, 0.26);
@@ -68267,7 +68299,7 @@ function updateEBullets(dt) {
     if (len(b.x - P.x, b.y - P.y) < b.r + P.r && !imFlutPass(b, P, PILOT.on)) {
       hurtPlayer(b.dmg, { src: b.owner, shot: b });   // the shot, for a counter
       burst(b.x, b.y, 8, b.col, 200, 2.4, 0.35);
-      ebullets.splice(i, 1);
+      ebSpliceOwn(b, i);                   // a parry inside hurtPlayer may have taken rounds out already
       continue;
     }
     // the other pilot is shot at by the same rounds, on the same terms
@@ -68276,7 +68308,7 @@ function updateEBullets(dt) {
     if (wg && !hackBy && len(b.x - wg.x, b.y - wg.y) < b.r + wg.r && !imFlutPass(b, wg, wg.pid)) {
       pilotDo(wg.pid, () => hurtPlayer(b.dmg, { src: b.owner, shot: b }));
       burst(b.x, b.y, 8, b.col, 200, 2.4, 0.35);
-      ebullets.splice(i, 1);
+      ebSpliceOwn(b, i);
       continue;
     }
     // RONIN's V: the grave is in the way of whatever crosses it (a pilot standing over it takes it first)
@@ -68285,6 +68317,14 @@ function updateEBullets(dt) {
       ebullets.splice(i, 1);
     }
   }
+}
+
+/* This round out of ebullets, wherever it now is: hurtPlayer can parry
+   (bladeParried clears every round in reach), so index i may no longer be it. */
+function ebSpliceOwn(b, i) {
+  if (ebullets[i] === b) { ebullets.splice(i, 1); return; }
+  const k = ebullets.indexOf(b);
+  if (k >= 0) ebullets.splice(k, 1);
 }
 
 /* -------------------------------- pickups --------------------------------- */
@@ -85741,7 +85781,7 @@ function drawVagrantHull(V, t, frameCol, frameFill) {
   }
 
   // the parry chain: the two shoulder horns, lit link by link, hot with a riposte banked
-  const ck = clamp((V.chain || 0) / CHAIN_MAX, 0, 1);
+  const ck = clamp((V.pChain || 0) / CHAIN_MAX, 0, 1);
   if (ck > 0.02 || open > 0.02) {
     const hot = V.riposte > 0 || ck >= 1;
     const hc = hot ? COL.crit : COL.player;
@@ -86048,7 +86088,7 @@ function drawBladeHUD(pad, bw, ly) {
   /* The chain: its multiplier, then a pip for every parry in the row, the last
      one flickering once it is about to come off. Then a chevron for each
      riposte banked — the finisher the next swing will be. */
-  const n = P.chain || 0;
+  const n = P.pChain || 0;
   ctx.font = "700 11px 'Chakra Petch', Barlow, system-ui, sans-serif";
   ctx.fillStyle = n ? COL.crit : '#475569';
   ctx.fillText('×' + bladeChainMul().toFixed(2), pad, ly);

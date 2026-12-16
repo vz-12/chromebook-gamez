@@ -176,7 +176,7 @@ async function off(env, w, b) {
   await db.batch([
     db.prepare(`UPDATE market SET status = 'off', sold = ?3 WHERE id = ?1 AND seller = ?2 AND status = 'open'`).bind(id, me, now),
     db.prepare(`INSERT OR IGNORE INTO look_grants (account, item, why, at)
-       SELECT seller, item, COALESCE(why, '${FROM_MARKET}'), COALESCE(got, ?3) FROM market WHERE id = ?1 AND seller = ?2 AND status = 'off'`)
+       SELECT seller, item, COALESCE(why, '${FROM_MARKET}'), COALESCE(got, ?3) FROM market WHERE id = ?1 AND seller = ?2 AND status = 'off' AND sold = ?3`)
       .bind(id, me, now)
   ]);
   const row = await db.prepare(`SELECT status FROM market WHERE id = ?1 AND seller = ?2`).bind(id, me).first();

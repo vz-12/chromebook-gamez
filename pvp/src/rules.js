@@ -78,6 +78,7 @@ export function loadout(rule, unlocks) {
   const list = v => (Array.isArray(v) ? v : []);
   const own = new Set([...BASE_PILOTS, ...list(u.chars)]);
   const pilots = Object.keys(PILOTS)
+    .filter(id => !DUEL_OUT.includes(id))   // no loadout offers a pilot that cannot duel yet
     .filter(id => (rule.pilots === 'base' ? BASE_PILOTS.includes(id) : own.has(id)));
   const awake = rule.awake ? pilots.filter(id => list(u.awake).includes(id)) : [];
   return { pilots, awake, ups: list(u.ups).slice() };

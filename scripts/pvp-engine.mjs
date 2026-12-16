@@ -2196,7 +2196,7 @@ section('a duel\'s kits: EMBER\'s vent paid by hits on a pilot, VOIDRUNNER\'s GR
      bot's next perfect parry wakes it, and then it fights with RONIN's moves. */
   const gR = bout('runner', { pilot: 'melee', awake: true, skill: 0.9 }, AIMED(200, 380) + CLEAN
     + `globalThis.__rn = { woke: 0, moves: 0 }; LS.after = () => { const b = pilotP(1); if (!b) return;
-        if (!(b.roninT > 0) && RUN.pvp && RUN.pvp.phase === 'fight') b.chain = CHAIN_MAX;
+        if (!(b.roninT > 0) && RUN.pvp && RUN.pvp.phase === 'fight') b.pChain = CHAIN_MAX;
         if (b.roninT > 0 && !__rn.woke) __rn.woke = LS.tick;
         if (b.roninChain && b.roninChain.keys.length > __rn.moves) __rn.moves = b.roninChain.keys.length;
         if (b.roninCd && b.roninCd.some(c => c > 0)) __rn.moves = Math.max(__rn.moves, 1); };`);

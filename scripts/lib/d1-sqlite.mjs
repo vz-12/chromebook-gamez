@@ -26,8 +26,14 @@ export function makeD1(file = ':memory:') {
     bind: (...a) => { d1Limit(text, a); return stmt(text, a); },
     _run() {
       const s = sql.prepare(text);
+      // what returns rows (a SELECT, or RETURNING) hands them back in `results`, as D1's batch does
+      if (/^\s*SELECT\b|\bRETURNING\b/i.test(text)) {
+        const results = s.all(...args).map(r => ({ ...r }));
+        const ch = Number(sql.prepare('SELECT changes() AS n').get().n);
+        return { success: true, results, meta: { changes: /^\s*SELECT\b/i.test(text) ? 0 : ch } };
+      }
       const r = s.run(...args);
-      return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+      return { success: true, results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
     },
     async first(col) {
       const row = sql.prepare(text).get(...args);

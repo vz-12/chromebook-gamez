@@ -98,7 +98,8 @@ export async function closeSeason(store, id) {
       .catch(() => null);
     const list = (res && res.data && res.data.list) || {};
     if (list[id]) return;                              // already filed
-    const board = await store.get(seasonKey(id), { type: 'json' }).catch(() => null);
+    // a read that fails is thrown, never taken for an empty board: the archive is written once
+    const board = await store.get(seasonKey(id), { type: 'json' });
     const top3 = ((board && board.entries) || []).slice(0, 3).map((e, i) => ({
       rank: i + 1, name: e.name, score: e.score, wave: e.wave, pid: e.pid || null
     }));
@@ -125,8 +126,12 @@ export async function heldSeason(store) {
 export async function ensureSeason(store) {
   const now = seasonOf();
   for (let i = 0; i < 24; i++) {
-    const res = await store.getWithMetadata(META, { type: 'json', consistency: 'strong' })
-      .catch(() => null);
+    /* A read that fails is not "nothing there": taken for a first request it
+       overwrote the pointer, and the season that had ended was never closed.
+       Answer with the clock and write nothing; the next request tries again. */
+    let res;
+    try { res = await store.getWithMetadata(META, { type: 'json', consistency: 'strong' }); }
+    catch (e) { console.error('season meta', e && e.message); return now; }
     if (!res || !res.data || !isSeason(res.data.current)) {
       // first request this store has ever seen: adopt today, close nothing
       await store.setJSON(META, { current: now, since: Date.now() }).catch(() => {});
@@ -136,7 +141,8 @@ export async function ensureSeason(store) {
     if (cur === now) return now;
     // a pointer ahead of the clock means somebody else's skew, not our cue
     if (seasonStart(cur) > seasonStart(now)) return now;
-    await closeSeason(store, cur);
+    try { await closeSeason(store, cur); }
+    catch (e) { console.error('season close', e && e.message); return now; }   // not closed: not moved on either
     await store.setJSON(META, { current: seasonAfter(cur), since: Date.now() },
                         { onlyIfMatch: res.etag }).catch(() => ({ modified: false }));
     // whether that landed or another request got there first, re-read and see
