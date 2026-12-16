@@ -87,6 +87,13 @@ export const REWARDS = {
   },
   leagueBadge: {
     table: 'pvp_badges',
+    /* Due while any placed player of the season has no badge, not only while
+       the season has none: the badges go in batches, and one that failed
+       partway left the rest unfiled for good. */
+    due: `SELECT DISTINCT r.season FROM pvp_ratings r
+           WHERE r.queue = ?1 AND r.season < ?2 AND r.league IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM pvp_badges b WHERE b.season = r.season AND b.queue = ?1 AND b.account = r.account)
+           ORDER BY r.season`,
     async file(db, season, queue, now) {
       const all = await placed(db, season, queue, 0);
       // in batches, so a big season stays within a batch's limits
@@ -130,7 +137,7 @@ export async function closeSeasons(db, now = Date.now()) {
     for (const name of q.rewards || []) {
       const r = Object.prototype.hasOwnProperty.call(REWARDS, name) ? REWARDS[name] : null;
       if (!r) continue;
-      const due = ((await db.prepare(
+      const due = ((await db.prepare(r.due ||
         `SELECT DISTINCT season FROM pvp_ratings
           WHERE queue = ?1 AND season < ?2 AND league IS NOT NULL
             AND season NOT IN (SELECT season FROM ${r.table} WHERE queue = ?1)

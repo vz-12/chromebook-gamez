@@ -23,6 +23,7 @@ import { TOP_LEAGUE, tripChallenges, targetOf, challengeBegun, challengeEnded } 
 import { BOTS, botFor, botRating } from './bots.js';
 import { nowNote, nowDrop, NOW_KEEP } from './now.js';
 import { newId } from '../../src/auth.js';
+const OWED_KEEP = 24 * 60 * 60 * 1000;   // the longest a decided match is kept for a write it still owes
 
 const reply = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -149,7 +150,14 @@ export class Match extends Serial {
   async look(now) {
     const m = await this.ctx.storage.get('m');
     if (!m) return;
-    const done = m.practice ? now >= m.created + NOW_KEEP : m.verdict && (m.verdict.v === 'expired' || now >= m.verdict.at + REF.KEEP);
+    /* Kept past REF.KEEP while anything is still owed (its record, its
+       rating, a challenge's end), so a write that kept failing is tried
+       again rather than thrown away with the match; for a day at most. */
+    const v = m.verdict;
+    const owed = v && ((recorded(v.v) && (!v.written || (m.rated && !v.rated))) || (m.hidden && !v.aired));
+    const done = m.practice ? now >= m.created + NOW_KEEP
+      : v && (v.v === 'expired' || (now >= v.at + REF.KEEP && (!owed || now >= v.at + OWED_KEEP)));
+    if (done && owed) console.error('pvp owed, given up', m.id, JSON.stringify({ written: !!v.written, rated: !!v.rated, aired: !!v.aired }));
     if (done) {
       if (m.listed && !m.unlisted) await nowDrop(this.env.DB, m.id).catch(e => console.error('pvp now', m.id, e && e.message));
       await this.ctx.storage.deleteAll();
@@ -189,9 +197,10 @@ export class Match extends Serial {
        also decides it, for whoever won. A failed write leaves it to the
        live flag's own limit (LIVE.MAX). */
     if (v && m.hidden && !v.aired) {
-      v.aired = true;
       const won = v.v === 'played' && m.sides[v.winner] ? m.sides[v.winner].acct : null;
-      await challengeEnded(this.env.DB, m.id, now, won).catch(e => console.error('pvp challenge end', m.id, e && e.message));
+      // aired once it is written: a failed write is tried again at the next look (challengeEnded is once a match)
+      try { await challengeEnded(this.env.DB, m.id, now, won); v.aired = true; }
+      catch (e) { console.error('pvp challenge end', m.id, e && e.message); }
     }
     if (v && recorded(v.v) && !v.written) {
       try { await recordMatch(this.env.DB, m, v); v.written = true; }
@@ -209,7 +218,7 @@ export class Match extends Serial {
       } catch (e) { console.error('pvp rating', m.id, e && e.message); }
     }
     await this.ctx.storage.put('m', m);
-    const owed = v && recorded(v.v) && (!v.written || (m.rated && !v.rated));
+    const owed = v && ((recorded(v.v) && (!v.written || (m.rated && !v.rated))) || (m.hidden && !v.aired));
     await this.ctx.storage.setAlarm(v && v.v === 'expired' ? now + 1000 : owed ? now + 15000 : nextLook(m, now));
     return reply(answer || view(m, side));
   }

@@ -44,6 +44,7 @@
    ========================================================================= */
 import { Serial } from './objects.js';
 import { vaultText } from '../../src/vault.js';
+const REEL_RETRY_MS = 30 * 1000;   // a reel that would not load is asked for again after this long
 
 export const KEEP = {
   MAX: 48 * 1024 * 1024,      // a broadcast's whole log, at most (a long fight is a few MB)
@@ -129,11 +130,13 @@ export class Broadcast extends Serial {
      writes it, shown in place of a match's own. Read into memory once a wake,
      never written to storage, and nothing feeds it. */
   async loadReel(id) {
-    if (this.m || this.reelFailed) return;
+    // a failed read is tried again after a while, not held for the whole wake (viewers polling keep it awake)
+    if (this.m || (this.reelFailed && Date.now() - this.reelFailed < REEL_RETRY_MS)) return;
     let r = null;
     try { const got = this.env && this.env.DB ? await vaultText(this.env.DB, id) : null; r = got ? JSON.parse(got.text) : null; }
     catch (e) { console.error('reel ' + id + ': ' + (e && e.message)); }
-    if (!r || !r.head || !Array.isArray(r.batches) || !Array.isArray(r.snaps)) { this.reelFailed = true; return; }
+    if (!r || !r.head || !Array.isArray(r.batches) || !Array.isArray(r.snaps)) { this.reelFailed = Date.now(); return; }
+    this.reelFailed = 0;
     this.head = r.head;
     this.batches = r.batches;
     this.snaps = new Map(r.snaps.map((s, k) => [k, s.json]));
