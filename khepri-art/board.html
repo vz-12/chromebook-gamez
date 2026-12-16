@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KHEPRI: THE FUSION · art board</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+:root { --bg: #04030c; --ink: #e2e8f0; --dim: #94a3b8; --cyan: #67e8f9; --line: rgba(99,102,241,0.22); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Barlow, system-ui, sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 80px; }
+.eyebrow { font: 600 12px 'JetBrains Mono', monospace; letter-spacing: .14em; color: var(--cyan); text-transform: uppercase; }
+h1 { font: 700 56px/1 'Chakra Petch', sans-serif; margin: 8px 0 12px; color: #cffafe; letter-spacing: .02em; }
+h2 { font: 700 28px/1.2 'Chakra Petch', sans-serif; margin: 6px 0 10px; }
+p { color: #cbd5e1; max-width: 760px; }
+section { margin-top: 56px; }
+canvas { display: block; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #04030c; }
+.hero { height: 640px; }
+.sun { height: 620px; }
+.moments { height: 720px; }
+.bar { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+button { font: 600 13px 'JetBrains Mono', monospace; color: var(--ink); background: #0d0b24; border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; cursor: pointer; min-height: 40px; }
+button[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">EMBER · past OVERDRIVE · the fusion</div>
+  <h1>KHEPRI</h1>
+  <p>The beetle and the sun he rolls. Everything here runs on the game's own fusion physics, sliced out of index.html, and is drawn by the art exactly as a run calls it.</p>
+  <section>
+    <div class="eyebrow">In flight</div>
+    <h2>A run, played by a puppet</h2>
+    <canvas class="hero" id="hero"></canvas>
+    <div class="bar">
+      <button type="button" id="pause" aria-pressed="false">Pause</button>
+      <button type="button" id="slow" aria-pressed="false">Slow-mo</button>
+      <button type="button" id="zoom" aria-pressed="false">Zoom in</button>
+      <button type="button" id="hud" aria-pressed="false">HUD</button>
+    </div>
+  </section>
+  <section>
+    <div class="eyebrow">The sun</div>
+    <h2>Plate by plate</h2>
+    <canvas class="sun" id="sun"></canvas>
+  </section>
+  <section>
+    <div class="eyebrow">The moves</div>
+    <h2>The way in, Z X C V, and the passive</h2>
+    <canvas class="moments" id="moves" style="height:520px"></canvas>
+  </section>
+  <section>
+    <div class="eyebrow">The moments</div>
+    <h2>What it does, again and again</h2>
+    <canvas class="moments" id="moments"></canvas>
+  </section>
+</main>
+<script src="kh-bundle.js"></script>
+<script>
+// ?focus=moments:snap&t=0.55 : one cell, full size, held at t (for looking at a single frame)
+const q = new URLSearchParams(location.search), foc = q.get('focus');
+if (foc) {
+  document.querySelector('main').innerHTML = '<canvas id="one" style="height:' + (q.get('h') || 560) + 'px"></canvas>';
+  const [kind, key] = foc.split(':');
+  KHB.focus(document.getElementById('one'), kind, key, +(q.get('t') || 0.5));
+} else {
+KHB.mount(document.getElementById('hero'), 'hero');
+KHB.mount(document.getElementById('sun'), 'sun');
+KHB.mount(document.getElementById('moments'), 'moments');
+KHB.mount(document.getElementById('moves'), 'moves');
+const tog = (id, f) => document.getElementById(id).addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); f(on); });
+tog('pause', on => { KHB.paused = on; });
+tog('slow', on => { KHB.slow = on ? 0.25 : 1; });
+tog('zoom', on => { KHB.zoom = on ? 2 : 1; });
+tog('hud', on => { KHB.hud = on; });
+}
+</script>
+</body>
+</html>

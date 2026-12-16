@@ -87,7 +87,7 @@ const guards = [
   ['drawOdFusionScreen', G('drawOdFusionScreen'), '  if (btlTake(() => btlKhepriScreen(P.odFusion, uiTime, odFusionOutAt, W, H))) return;\n'],
   ['drawOdHud', 'function drawOdHud(pad, ly, bw) {\n',
    '  if (btlTake(() => btlDrawOdHud(pad, ly, bw))) return ly + 54;   // KHEPRI: its heat and its keys\n'],
-  ['the HUD\'s vent meter', "  if (P.awake && P.weapon === 'laser' && odKitOn()) ly = drawOdHud(pad, ly, bw);   // heat to spend, the clock, Z X C V\n",
+  ['the HUD\'s vent meter', "  else if (P.awake && P.weapon === 'laser' && odKitOn()) { ly = drawOdHud(pad, ly, bw); ly = khFuseHud(pad, ly); }   // heat to spend, the clock, Z X C V (and what the fusion has been fed)\n",
    "  else if (P.awake && P.weapon === 'laser' && btlTake(() => btlDrawVentHud(pad, ly, bw))) ly += 28;   // KHEPRI: the vent, in plates\n"],
   ['drawOdStrikeUi', G('drawOdStrikeUi'), '  if (btlTake(btlDrawStrikeUi)) return;       // KHEPRI: BRAND\'s view, cold, with mandibles at the corners\n'],
   ['drawOdBrandUi', G('drawOdBrandUi'), '  if (btlTake(btlDrawBrandUi)) return;        // KHEPRI: COMBO 1\'s key, a shell\n'],

@@ -88,6 +88,10 @@ const HARNESS = `(() => {
       [P.imEvo ? [P.imEvo.n, P.imEvo.lvl, r(P.imEvo.p), r(P.imEvo.molt)] : null, (P.imEvoShots || []).map(s => [s.i, ...pk(s, ['x', 'y', 't'])])],
       // RONIN's V: the vow's clock, its grave, SKY CLEAR
       [P.roninVow ? r(P.roninVow.t) : null, P.roninGrave ? r(P.roninGrave.hp) : null, P.roninSkyClear ? P.roninSkyClear.stage + P.roninSkyClear.i : null],
+      // KHEPRI: THE FUSION: its heat, the chain, the sun, the moves' clocks, the brood, the swallow
+      P.kh ? [r(P.kh.heat), r(P.kh.len), P.kh.sun.held ? 1 : 0, pk(P.kh.sun, ['x', 'y', 'vx', 'vy', 'm', 'gone', 'free']),
+        pk(P.kh, ['z', 'x', 'c', 'fuseT', 'reborn', 'swallowed', 'burnt']), P.kh.brood.map(b => pk(b, ['x', 'y', 't'])),
+        P.kh.sw ? [r(P.kh.sw.t), P.kh.sw.killed, P.kh.sw.spared] : null] : null,
       enemies.filter(e => !e.dead).map(e => [e.type, e.boss || '', ...pk(e, ['x', 'y', 'hp', 'atk', 'atkT', 'cd', 'state', 'ang', 'id'])]),
       bullets.map(b => pk(b, ['x', 'y', 'vx', 'vy'])), ebullets.map(b => pk(b, ['x', 'y', 'vx', 'vy'])),
       gems.map(g => pk(g, ['x', 'y', 'v'])), drops.map(d => [d.kind, ...pk(d, ['x', 'y'])]),
@@ -154,6 +158,7 @@ const HARNESS = `(() => {
       // then a grave one blow from breaking
       if (P.charId === 'melee' && P.roninT > 0 && k % 900 === 300) P.hp = Math.min(P.hp, P.maxHp * 0.25);
       if (P.charId === 'melee' && P.roninGrave && k % 1800 === 700) P.roninGrave.hp = 1;
+      if (P.kh && k % 75 === 40) P.kh.heat = KH.HEAT_MAX;   // KHEPRI: hot enough for whichever move comes round
       if (k % 75 === 40) press.push(['z', 'x', 'c', 'v'][Math.floor(k / 75) % 4]);
       if (P.charId === 'melee' && k % 23 === 0) press.push('f');
       if (P.charId === 'melee' && k % 61 === 0) press.push('parry');
@@ -165,6 +170,7 @@ const HARNESS = `(() => {
        in a cycle that gets round them all, and one held now and then for a
        while, pressed as it goes down, the cursor moving as it is held. */
     rec.held = '';
+    if (P.kh && k % 300 < 70) rec.held = 'R';   // KHEPRI: the chain reeled in now and then
     if (P.outside) {
       const K = OUTSIDE_KEYS, hk = K[Math.floor(k / 240) % K.length];
       if (k % 37 === 5) press.push(K[Math.floor(k / 37) % K.length]);
@@ -307,6 +313,8 @@ const S = [
   { name: 'stitches',   char: 'stitches', seed: 134, steps: 18000, kit: true,
     starter: "P.stForms = [...Object.keys(ETYPE).filter(k => k !== 'boss'), ...Object.keys(BOSSES).map(b => 'b:' + b)]" },
   { name: 'vagrant',    char: 'melee',  seed: 104, steps: 18000, kit: true },
+  // KHEPRI: THE FUSION, from the first step: the sun thrown on every dash, steered, reeled, Z X C V (the swallow too)
+  { name: 'khepri',     char: 'ember',  seed: 140, steps: 18000, kit: true, starter: 'P.awake = 1; khFuse()' },
   { name: 'rush',       char: 'ember',  seed: 105, steps: 36000, kit: true, starter: 'startRush()' },
   // THE FIRST SNOW: THE HAUL, the ordinary run with the horde in it, the line of presents, the chimney
   // (forced on: the event has dates)

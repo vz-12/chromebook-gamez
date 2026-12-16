@@ -19,7 +19,10 @@
 const BTL_G = { off: false, bags: [], t: 0, me: null, segs: [], inFx: false, fxN: 0 };
 
 function btlWorn() {
-  if (BTL_G.off || pilotSkin || !P || P.charId !== 'ember') return false;
+  if (BTL_G.off || !P || P.charId !== 'ember') return false;
+  // KHEPRI: THE FUSION is KHEPRI whatever was equipped: its kills go to blue cinders and ash
+  if (P.kh) return true;
+  if (pilotSkin) return false;
   let s = null;
   try { s = equippedSpecial(); } catch (e) { return false; }
   return !!s && s.fx === 'ember-gift';
@@ -55,7 +58,7 @@ function btlMe() {
   }
   me.segs = BTL_G.segs;
   me.half = lanceHalf() * (P.laserEnv || 0);
-  me.range = laserRange() * (P.laserHeavy ? 1.5 : 1);
+  me.range = lanceReach() * (P.laserHeavy ? 1.5 : 1);
   me.dash = P.dashT > 0 ? 1 : 0;
   const q = odPhase();
   me.od = q;
