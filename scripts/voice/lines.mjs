@@ -680,7 +680,7 @@ hacker.down.vr | Default's down. Great. Love that.
 hacker.down.ember | Hothead's down. Great. Love that.
 hacker.down.hacker | My copy's down. Great. Love that.
 hacker.down.melee | Stabby's down. Great. Love that.
-hacker.down.stitches | Pillow's down. Great. Love that.
+hacker.down.stitches1 | Pillow's down. Great. Love that.
 hacker.imdown | I'm down. Carry me.
 hacker.up | Respawned.
 hacker.pup | Welcome back.
@@ -738,8 +738,8 @@ vagrant.down.melee | Hold on.
 vagrant.down.stitches | Stitches. Hold on.
 vagrant.imdown | ...Down. Finish it.
 vagrant.up | Up.
-vagrant.pup | Good.
-vagrant.plow | Fall back.
+vagrant.pup1 | Good.
+vagrant.plow1 | Fall back.
 vagrant.pwake | Hm. Good.
 vagrant.coboss | Well fought.
 vagrant.pvp.start | Come.
@@ -798,15 +798,15 @@ stitches.boss.archivist | She never wrote ME down!
 stitches.boss.null | Nobody in there! Hello? HELLO?
 stitches.boss.curator | Ooh, put me on a plinth!
 stitches.boss.other | Hey! That's a copy! Copies are MY thing!
-stitches.wolf.howl | Awoooooo!
-stitches.wolf.pack | Puppies! Get 'em!
-stitches.wolf.storm | Brrr! Snow day!
-stitches.wolf.wind | Whoooosh!
+stitches.wolf.howl1 | Awoooooo!
+stitches.wolf.pack1 | Puppies! Get 'em!
+stitches.wolf.storm1 | Brrr! Snow day!
+stitches.wolf.wind1 | Whoooosh!
 
 # stitches coop
 stitches.down.vr | Runner fell! I mean... oh no!
 stitches.down.ember | Loud one fell! I mean... oh no!
-stitches.down.hacker | Sparky fell! I mean... oh no!
+stitches.down.hacker1 | Sparky fell! I mean... oh no!
 stitches.down.melee | Swordy fell! I mean... oh no!
 stitches.down.stitches | I fell! Wait, no, the OTHER me fell!
 stitches.imdown | I fell! Somebody write it down!
@@ -922,6 +922,106 @@ stitches.lb.e | I'm right here for you! Hit me with your worst... and a little m
 # hacker long banter
 hacker.lb.r1 | God, I hate the loud types. If you wanna be a nuisance, at least be quiet about it.
 hacker.lb.r2 | Are you sure we evolved from the same Root? Because I really hope you have no relation to me at all.
+
+# stitches special
+stitches.shape4 | Wearing it! I'm WEARING it!
+stitches.shape5 | Ooh, this one's still warm!
+stitches.shape6 | [giggles] Nobody look! I'm changing!
+stitches.learn1 | Ooh! I'll have THAT one!
+stitches.learn2 | Mine now! Your face is mine now!
+stitches.learn3 | Got it! I remember how you go!
+stitches.learn4 | [whispers] I'm keeping you.
+stitches.wolf.howl2 | Freeze! Everybody FREEZE! Nobody move!
+stitches.wolf.howl3 | Stay! STAY! Good monsters!
+stitches.wolf.howl4 | [howls] Owooo! Frozen solid!
+stitches.wolf.pack2 | Go, puppies! Bite their faces!
+stitches.wolf.pack3 | Snow puppies! Fetch! Fetch their LEGS!
+stitches.wolf.pack4 | Sic 'em! Bring me back a piece!
+stitches.wolf.storm2 | Round and round and round! Spinny ice!
+stitches.wolf.storm3 | Come closer! The snow bites!
+stitches.wolf.storm4 | Wheee! Everything's getting sliced!
+stitches.wolf.wind2 | Blow AWAY! Bye bye!
+stitches.wolf.wind3 | Big cold breath! HAAAH!
+stitches.wolf.wind4 | Go fly! Fly far away and FREEZE!
+
+# stitches and hacker
+stitches.lb.h1 | ME! I'm ready! Are we going? Are you gonna hit me? You can hit me first!
+stitches.lb.h2 | [giggles] Delete them slowly. I wanna watch.
+stitches.lb.h3 | A POCKET! I'm gonna keep a tooth in it! Not my tooth. I don't have teeth. Somebody's!
+stitches.lb.h4 | Sparky! Sparky, watch! I'm gonna let the big one sit on me!
+stitches.lb.h5 | What's in the bag? Is it dark in there? Is it SPIKY in there?!
+stitches.b.h2 | Is it me? Is it ME? Hit me if it's me!
+stitches.b.h3 | I ate a bolt.
+stitches.b.h4 | Take it while something's hitting me! That's my best face!
+stitches.hs.shape1 | I'm wearing a dead guy! Spinning!
+stitches.hs.shape2 | I'm the thing I killed! Best game EVER!
+stitches.hs.shape3 | Too late! I'm somebody else now! Somebody ANGRY!
+stitches.hs.boss1 | ME! Make it come back! I wanna do it AGAIN!
+stitches.hs.boss2 | It fell! It fell and I DIDN'T!
+stitches.hs.treat | Is the treat getting hit? Please say it's getting hit!
+stitches.hs.dad1 | Is that your DAD? Can he hit me? Ask him!
+stitches.hs.dad2 | Hi, Sparky's dad! She keeps me in a bag!
+stitches.down.hacker2 | Sparky fell! Who's gonna carry me in the bag NOW?!
+stitches.pup.hacker1 | Sparky's back! Pat me! Pat me HARD!
+
+# hacker and stitches
+hacker.lb.s1 | [baby talk] Oh my God, look at his little face. Who's ready? Who's ready to go?
+hacker.lb.s2 | Nobody's hitting you, malysh. Mommy deletes anyone who touches you.
+hacker.lb.s3 | I got you a little sweater. It has a pocket. You can keep a grenade in it.
+hacker.lb.s4 | [laughs] Okay. Pocket's for teeth. Good boy.
+hacker.lb.s5 | No, no, no, you'll get dirty. Come here. Get in the bag.
+hacker.lb.s6 | It's lined with velvet, you little freak. Get in.
+hacker.b.s3 | [baby talk] Who's a good boy?
+hacker.b.s4 | [laughs] So weird. So cute.
+hacker.b.s5 | Spit it out. Spit it... okay, he swallowed it.
+hacker.b.s6 | Hold still. I'm taking a picture for my wallpaper.
+hacker.hs.shape1 | Ooh, new outfit! Spin for me!
+hacker.hs.shape2 | [baby talk] Aww, he dressed up! Who are you supposed to be?
+hacker.hs.shape3 | No. Change back. The other one matched my nails.
+hacker.hs.boss1 | [baby talk] Who killed the big scary boss? Who did it?
+hacker.hs.boss2 | Good boy. Good, good boy. You get a treat.
+hacker.down.stitches2 | NO! Not my baby! Who touched him?!
+hacker.down.stitches3 | Pillow, get up! Mommy's coming!
+hacker.pup.stitches1 | [baby talk] There he is! Who's back? You're back!
+hacker.pup.stitches2 | Oh, thank God. Never do that to me again.
+hacker.plow.stitches1 | He's leaking! Somebody's hurting my baby!
+hacker.plow.stitches2 | Pillow, come here, you're getting stuffing everywhere.
+
+# vagrant protective
+vagrant.down1 | Nobody touches them.
+vagrant.down2 | Stay down. I've got you.
+vagrant.down3 | [growls] Get away from them.
+vagrant.plow2 | Get behind me.
+vagrant.plow3 | You're hurt. Stay close.
+vagrant.plow4 | Back. I'll hold them.
+vagrant.pup2 | There you are.
+vagrant.pup3 | Stay close this time.
+vagrant.guard1 | Stay behind me.
+vagrant.guard2 | Let me go first.
+vagrant.guard3 | Keep back. It'll want me.
+vagrant.wipe1 | ...I should have been faster.
+vagrant.wipe2 | ...Not again.
+
+# vagrant passions
+vagrant.muse1 | Crows remember faces. [excited] They hold grudges for years! They teach their children who to hate! Incredible animals! [quietly] ...Onward.
+vagrant.muse2 | Water for tea should never boil. [excited] Never! You wait for the small bubbles, the ones like crab eyes, and THEN you pour! [quietly] ...Hm.
+vagrant.muse3 | [excited] Most people sharpen a blade too fast! You let the stone talk! Forty strokes a side, slow, and you LISTEN! [clears throat] ...Never mind.
+vagrant.muse4 | There was a bakery in the north. Stone ovens. [excited] The crust! You could HEAR the crust! [quietly] ...Deeper.
+vagrant.muse5 | [excited] Birch will light even when it's soaking wet! You peel the bark like paper and it just goes! [quietly] ...Anyway.
+vagrant.muse6 | Old sailors found their way home with three stars. [excited] Three! No maps, no... [sighs] ...It doesn't matter.
+vagrant.muse7 | [excited] Moss grows thickest on the north side! Mostly! It depends on the rain, the valley, the... [quietly] ...Where was I. Right. Killing.
+
+# vr on the vagrant
+vr.b.vm | Did you just say a whole paragraph?
+
+# ember on the vagrant
+ember.b.vm | No, no, keep going! I was invested!
+
+# hacker on the vagrant
+hacker.b.vm | That's the most you've ever said. I recorded it.
+
+# stitches on the vagrant
+stitches.b.vm | MORE! Do the yelling part again!
 `;
 
 /* Banter: who opens, and the exchange, line by line. Keyed by the pair, the
@@ -929,14 +1029,18 @@ hacker.lb.r2 | Are you sure we evolved from the same Root? Because I really hope
 export const BANTER = {
   'runner+ember':    [['vr.b.e1', 'ember.b.r1'], ['ember.b.r2', 'vr.b.e2', 'ember.b.r3'], ['vr.b.e3', 'ember.b.r4']],
   'runner+hacker':   [['hacker.b.r1', 'vr.b.h1', 'hacker.b.r2'], ['vr.b.h2', 'hacker.b.r3'], ['hacker.b.r4', 'vr.b.h3', 'hacker.b.r5']],
-  'runner+melee':    [['vr.b.v1', 'vagrant.b.r1', 'vr.b.v2'], ['vr.b.v3', 'vagrant.b.r2', 'vr.b.v4'], ['vagrant.b.r3', 'vr.b.v5', 'vagrant.b.r4']],
+  'runner+melee':    [['vr.b.v1', 'vagrant.b.r1', 'vr.b.v2'], ['vr.b.v3', 'vagrant.b.r2', 'vr.b.v4'], ['vagrant.b.r3', 'vr.b.v5', 'vagrant.b.r4'],
+                      ['vagrant.muse', 'vr.b.vm']],
   'runner+stitches': [['vr.b.s1', 'stitches.b.r', 'vr.b.s2']],
   'ember+hacker':    [['hacker.b.e1', 'ember.b.h1', 'hacker.b.e2'], ['ember.b.h2', 'hacker.b.e3'], ['hacker.b.e4', 'ember.b.h3']],
-  'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5']],
+  'ember+melee':     [['ember.b.v1', 'vagrant.b.r2', 'ember.b.v2'], ['vagrant.b.e1', 'ember.b.v3', 'vagrant.b.e2'], ['ember.b.v4', 'vagrant.b.e3', 'ember.b.v5'],
+                      ['vagrant.muse', 'ember.b.vm']],
   'ember+stitches':  [['ember.b.s1', 'stitches.b.e', 'ember.b.s2']],
-  'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4']],
-  'hacker+stitches': [['hacker.b.s1', 'stitches.b.h', 'hacker.b.s2']],
-  'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4']],
+  'hacker+melee':    [['hacker.b.v1', 'vagrant.b.h1', 'hacker.b.v2'], ['hacker.b.v3', 'vagrant.b.h2', 'hacker.b.v4'], ['vagrant.b.h3', 'hacker.b.v5', 'vagrant.b.h4'],
+                      ['vagrant.muse', 'hacker.b.vm']],
+  'hacker+stitches': [['hacker.b.s1', 'stitches.b.h', 'hacker.b.s2'], ['hacker.b.s3', 'stitches.b.h2', 'hacker.b.s4'],
+                      ['stitches.b.h3', 'hacker.b.s5'], ['hacker.b.s6', 'stitches.b.h4']],
+  'melee+stitches':  [['stitches.b.v', 'vagrant.b.h4'], ['stitches.b.v', 'vagrant.muse', 'stitches.b.vm']],
   'runner+runner':   [['vr.b.same1', 'vr.b.same2']],
   'ember+ember':     [['ember.b.same1', 'ember.b.same2']],
   'hacker+hacker':   [['hacker.b.same1', 'hacker.b.same2']],
@@ -951,8 +1055,16 @@ export const BANTER_LONG = {
     'runner+ember':    ['ember.lb.open', 'vr.lb.e1', 'ember.lb.r1'],
     'ember+stitches':  ['ember.lb.open', 'stitches.lb.e', 'ember.lb.s'],
     'runner+hacker':   ['vr.lb.h1', 'hacker.lb.r1', 'vr.lb.h2', 'hacker.lb.r2'],
+    // THE HACKER and STITCHES (8 Dec): she treats him like a handbag dog; he wants to be hit. One of three.
+    'hacker+stitches': [['hacker.lb.s1', 'stitches.lb.h1', 'hacker.lb.s2', 'stitches.lb.h2'],
+                        ['hacker.lb.s3', 'stitches.lb.h3', 'hacker.lb.s4'],
+                        ['stitches.lb.h4', 'hacker.lb.s5', 'stitches.lb.h5', 'hacker.lb.s6']],
   },
   imago: { 'runner+ember': ['vr.lb.e2', 'ember.lb.r2'] },
+  // THE HACKER and STITCHES, at a moment: he takes a shape; a boss falls
+  shape: { 'hacker+stitches': [['hacker.hs.shape1', 'stitches.hs.shape1'], ['hacker.hs.shape2', 'stitches.hs.shape2'],
+                               ['hacker.hs.shape3', 'stitches.hs.shape3']] },
+  boss:  { 'hacker+stitches': [['hacker.hs.boss1', 'stitches.hs.boss1'], ['stitches.hs.boss2', 'hacker.hs.boss2', 'stitches.hs.treat']] },
 };
 
 // parse SCRIPT into [{ id, who, say, now, sub, block, tag }]
