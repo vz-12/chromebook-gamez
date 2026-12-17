@@ -1473,7 +1473,8 @@ function eartDraw(e, ea) {
   const A = e.type === 'boss' ? BOSS_ART[e.boss] : ENEMY_ART[e.type];
   if (!A || !FXO.art || e.hacked || e.stitch || typeof e.col !== 'string' || e.col.length !== 7 || e.col[0] !== '#') return false;
   const T = eartTones(e.col), sc = e.r / (A.unit || 60);
-  const ang = A.fixed ? 0 : e.ang || 0;
+  const Q = eanimPose(e);                 // the rig: where and how it is posed this frame (EANIM)
+  const ang = A.fixed ? 0 : Q.a;
   const n = ART.HEAD, hb0 = A.fixed ? 0 : ((Math.round(ang / (TAU / n)) % n) + n) % n;
   let hb = hb0, b = eartBake(e, A, T, hb0, hb0 * TAU / n);
   if (!b && A.svg && !A.fixed) {          // its heading is still being drawn: wear the nearest that is not
@@ -1487,19 +1488,34 @@ function eartDraw(e, ea) {
   const h = hb * TAU / n;
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = ea * 0.6;
-  ctx.drawImage(eartShadow(), e.x + e.r * 0.15 - e.r * 1.2, e.y + e.r * 0.22 - e.r * 1.05, e.r * 2.4, e.r * 2.1);
+  // its shadow stays on the floor as it lifts, further off and softer
+  const lf = 1 + Q.lift * 0.8, sw = e.r * 2.4 * Q.u * (1 - Q.lift * 0.08), sh = e.r * 2.1 * Q.u * (1 - Q.lift * 0.08);
+  ctx.globalAlpha = ea * 0.6 * (1 - Q.lift * 0.25);
+  ctx.drawImage(eartShadow(), Q.x + e.r * 0.15 * lf - sw / 2, Q.y + Q.lift * 2.5 + e.r * 0.22 * lf - sh / 2, sw, sh);
+  // a fast mover leaves a smear of itself, the way a drawn frame would
+  if (Q.smear > 0.02 && !A.fixed) for (let k = 3; k >= 1; k--) {
+    ctx.save(); ctx.globalAlpha = ea * 0.2 * Q.smear / k;
+    ctx.translate(Q.x - Q.vel.x.v * 0.011 * k, Q.y - Q.vel.y.v * 0.011 * k); ctx.rotate(ang - h);
+    ctx.drawImage(b.c, -b.s / 2, -b.s / 2, b.s, b.s); ctx.restore();
+  }
   ctx.globalAlpha = ea;
-  ctx.translate(e.x, e.y);
+  ctx.translate(Q.x, Q.y);
+  eanimDeform(Q);
   ctx.save(); ctx.rotate(ang - h); ctx.drawImage(b.c, -b.s / 2, -b.s / 2, b.s, b.s); ctx.restore();
-  ctx.rotate(e.ang || 0); ctx.scale(sc, sc);
+  ctx.rotate(Q.a); ctx.scale(sc, sc);
   // hurt: the facets flash white, never the neon; and the body gives a little
   if (e.flash > 0.05) {
     ctx.globalAlpha = ea * Math.min(0.62, e.flash * 0.75);
     ctx.fillStyle = '#fff'; eartPath(ctx, A.outline); ctx.fill();
     ctx.globalAlpha = ea;
   }
+  // what moves inside it trails its travel and swings past when it stops (follow-through)
+  const cl = Math.cos(-Q.a), sl = Math.sin(-Q.a);
+  ctx.translate((Q.lag.x.v * cl - Q.lag.y.v * sl) / sc, (Q.lag.x.v * sl + Q.lag.y.v * cl) / sc);
   if (A.live) A.live(e, T, uiTime);
+  const fg = EANIM_FIDGET[e.type === 'boss' ? 'boss:' + e.boss : e.type];
+  if (fg) fg(e, T, uiTime, A, Q);
+  eanimEyes(e, Q, T);
   ctx.restore();
   return true;
 }
@@ -2579,6 +2595,227 @@ function eartHubFloor(c) {
   ctx.restore();
   return true;
 }
+
+/* ---- THE REWORK: the animation layer. Every body on the floor is put
+   through a small rig of springs (MOTION's, exact at any frame rate) that
+   plays the old principles over what the game already tells it:
+     weight       a facing that turns with mass and settles, never snaps;
+                  heavy bodies on slow, damped springs, light ones quick and bouncy
+     squash and   stretched along its travel and squashed along its facing,
+     stretch      always keeping its area; the big ones last a few frames only,
+                  so the drawing never wanders far from what can be hit
+     anticipation it gathers before it fires or charges (the windups are the
+                  game's own: this only shows them), and the longer the
+                  gather, the harder what follows
+     slow out     a shot kicks it back at once and it eases home
+     reaction     a hit shoves it away from the shot with a squash and a twist
+                  that rebound on their own (a nudge to a spring, not a clip)
+     follow-      its eyes and cores lag when it sets off and swing past when
+     through      it stops; a fast mover leaves a smear of itself
+     idle life    it breathes, hovers or buzzes by its kind, glances at you and
+                  blinks; a new one grows in past its size and settles
+   Drawing only: the rigs live in a WeakMap of their own, nothing is written to
+   a body, and the clock is uiTime. FXO.art switches it off with the rest. */
+const EANIM = { rigs: new WeakMap() };
+const EANIM_DEF = { turnHz: 5, turnZ: 0.6, sqHz: 5.5, sqZ: 0.38, recHz: 4.5, recZ: 0.55, mass: 1, flex: 1, maxSt: 0.12,
+  breathe: 0.8, amp: 0.025, hover: 0, buzz: 0, sway: 0, shoot: false, windup: 0.4, fireKick: 150, hitKick: 420,
+  growFrom: 0.3, growZ: 0.4 };
+const eanimS = o => Object.assign({}, EANIM_DEF, o);
+const EANIM_STYLE = {
+  grunt:     eanimS({ flex: 1.1, breathe: 1.1 }),
+  brute:     eanimS({ turnHz: 2.6, turnZ: 0.8, sqHz: 3.6, recHz: 3, mass: 2.4, flex: 0.55, breathe: 0.45, amp: 0.03 }),
+  spitter:   eanimS({ shoot: true, windup: 0.45, breathe: 1.2, fireKick: 190 }),
+  dasher:    eanimS({ turnHz: 7, flex: 1.5, maxSt: 0.16 }),
+  splitter:  eanimS({ sqHz: 3.8, sqZ: 0.28, flex: 1.6, breathe: 1.3, amp: 0.05 }),
+  bomber:    eanimS({ breathe: 1.5, amp: 0.035, flex: 1.2 }),
+  swarmer:   eanimS({ turnHz: 10, sqHz: 9, flex: 1.3, buzz: 1, breathe: 3, amp: 0.03, hitKick: 600 }),
+  sentinel:  eanimS({ turnHz: 3, turnZ: 0.85, mass: 1.9, flex: 0.45, breathe: 0.5 }),
+  turret:    eanimS({ mass: 3, flex: 0.25, shoot: true, windup: 0.35, fireKick: 120, breathe: 0.4, amp: 0.012 }),
+  artillery: eanimS({ turnHz: 2.8, mass: 2.2, flex: 0.5, shoot: true, windup: 0.8, fireKick: 260, breathe: 0.5 }),
+  phaser:    eanimS({ hover: 1, breathe: 0.7, shoot: true, windup: 0.35, sway: 0.5 }),
+  healer:    eanimS({ hover: 1, breathe: 0.55, amp: 0.04 }),
+  wraith:    eanimS({ turnHz: 3.5, turnZ: 0.45, hover: 1.4, sway: 1, breathe: 0.5 }),
+  egg:       eanimS({ mass: 3, flex: 0.2, breathe: 0.45, amp: 0.035 }),
+  revenant:  eanimS({ flex: 1.1, breathe: 0.9 }),
+  redactor:  eanimS({ turnHz: 3.5, mass: 1.6, flex: 0.6, breathe: 0.6 }),
+  mimic:     eanimS({ turnHz: 8, flex: 1.2, shoot: true, windup: 0.3 }),
+  prism:     eanimS({ turnHz: 3, mass: 1.6, flex: 0.5, breathe: 0.6, hover: 0.5 }),
+  aegis:     eanimS({ turnHz: 2.4, turnZ: 0.8, mass: 3, flex: 0.4, breathe: 0.4 }),
+  bastion:   eanimS({ turnHz: 2.2, turnZ: 0.85, mass: 3.5, flex: 0.45, breathe: 0.35, amp: 0.02 }),
+  longwatch: eanimS({ turnHz: 2.6, mass: 2.2, flex: 0.5, shoot: true, windup: 0.6, fireKick: 320 }),
+  legion:    eanimS({ turnHz: 2, mass: 3, flex: 0.4, hover: 0.6, breathe: 0.45 }),
+  cell:      eanimS({ turnHz: 8, flex: 1.2, breathe: 1.6, amp: 0.05 }),
+  _:         eanimS({})
+};
+// a boss: heavy, slow to turn, a long breath; each its own grain
+const eanimB = o => eanimS(Object.assign({ turnHz: 1.8, turnZ: 0.85, sqHz: 3, sqZ: 0.45, recHz: 2.6, recZ: 0.7, mass: 5,
+  flex: 0.4, maxSt: 0.07, breathe: 0.32, amp: 0.022, hitKick: 300, growFrom: 0.72, growZ: 0.6 }, o));   // a boss arrives with weight, no pop
+const EANIM_BOSS = {
+  warden: eanimB({}), forgeheart: eanimB({ mass: 6, breathe: 0.45, amp: 0.018 }),
+  broodmother: eanimB({ mass: 4, breathe: 0.5, amp: 0.035, sqZ: 0.35 }), archivist: eanimB({ mass: 3, hover: 0.8, sway: 0.3 }),
+  nullcore: eanimB({ mass: 6, breathe: 0.25, amp: 0.03 }), curator: eanimB({ mass: 4.5 }),
+  theother: eanimB({ turnHz: 5, turnZ: 0.6, mass: 2, flex: 1.1, maxSt: 0.14, sqHz: 5 }),
+  keeper: eanimB({ mass: 3.5, hover: 0.6 }), shopkeeper: eanimB({ mass: 3.5 }), _: eanimB({})
+};
+// where each drawn body's eyes are (body units): they glance at you and blink
+const EANIM_EYES = {
+  revenant: [[18, 0, 8]], mimic: [[6, 0, 7]], prism: [[-6, 0, 8]], aegis: [[0, 0, 9]], bastion: [[0, 0, 11]], legion: [[0, 0, 12]],
+  'boss:broodmother': [[30, -14, 9], [30, 14, 9]], 'boss:curator': [[16, -10, 7]], 'boss:theother': [[16, 0, 12]],
+  'boss:keeper': [[40, 0, 9]], 'boss:shopkeeper': [[0, 14, 9]]
+};
+const eanimStyle = e => e.type === 'boss' ? (EANIM_BOSS[e.boss] || EANIM_BOSS._) : (EANIM_STYLE[e.type] || EANIM_STYLE._);
+function eanimRig(e, S) {
+  let R = EANIM.rigs.get(e);
+  if (R && R.id === e.id) return R;
+  R = { id: e.id, t: uiTime, px: e.x, py: e.y, vel: moSpring2(0, 0, 3.2, 1),
+        ang: moSpringAng(e.ang || 0, S.turnHz, S.turnZ), sq: moSpring(1, S.sqHz, S.sqZ), rec: moSpring2(0, 0, S.recHz, S.recZ),
+        roll: moSpring(0, S.recHz * 1.2, 0.42), lag: moSpring2(0, 0, 3.6, 0.42), look: moSpring2(0, 0, 4, 0.7),
+        grow: moSpring((e.t || 0) < 0.35 ? S.growFrom : 1, 3, S.growZ), flash: e.flash || 0, cd: e.cd, atk: e.atk, phase: e.phase,
+        ph: ((e.id || 0) * 2.399963) % TAU, blinkAt: uiTime + 1.2 + ((e.id || 0) * 0.731) % 3, blink: 0,
+        x: e.x, y: e.y, a: e.ang || 0, va: 0, st: 1, s: 1, u: 1, lift: 0, smear: 0, tremble: 0 };
+  R.grow.to = 1;
+  EANIM.rigs.set(e, R);
+  return R;
+}
+// step the rig to now and work out this frame's pose (once a frame: a second call finds no time passed)
+function eanimPose(e) {
+  const S = eanimStyle(e), R = eanimRig(e, S), dt = clamp(uiTime - R.t, 0, 0.1);
+  R.t = uiTime;
+  const ang = e.ang || 0, ca = Math.cos(ang), sa = Math.sin(ang);
+  if (dt > 0) {
+    let vx = (e.x - R.px) / dt, vy = (e.y - R.py) / dt;
+    if (Math.hypot(e.x - R.px, e.y - R.py) > 260) { vx = vy = 0; R.vel.snap(0, 0); }   // a blink or a teleport, not a run
+    R.px = e.x; R.py = e.y;
+    R.vel.step(dt, vx, vy);
+    // its insides trail its travel, and swing past when it stops
+    R.lag.step(dt, clamp(-R.vel.x.v * 0.016, -7, 7), clamp(-R.vel.y.v * 0.016, -7, 7));
+    R.ang.to = ang; R.ang.step(dt);
+    // struck: shoved away from where the shot came, squashed, twisted
+    if ((e.flash || 0) > R.flash + 0.15 && P) {
+      let dx = e.x - P.x, dy = e.y - P.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      const k = S.hitKick / S.mass;
+      R.rec.kick(dx * k, dy * k); R.sq.kick(-4.5 / Math.sqrt(S.mass)); R.roll.kick((R.ph > Math.PI ? 1 : -1) * 3.2 / S.mass);
+    }
+    R.flash = e.flash || 0;
+    // a shot leaves it: kicked back along its facing at once, eased home (fast in, slow out)
+    if (S.shoot && e.cd != null && R.cd != null && e.cd > R.cd + 0.3) { R.rec.kick(-ca * S.fireKick / S.mass * 2, -sa * S.fireKick / S.mass * 2); R.sq.kick(3.5); }
+    R.cd = e.cd;
+    // a boss starting a move gathers itself; a new phase goes through all of it
+    if (e.type === 'boss') {
+      if (e.atk !== R.atk) { R.sq.kick(-2.6); R.atk = e.atk; }
+      if (e.phase !== R.phase) { if (R.phase != null) { R.grow.kick(-2.4); R.roll.kick(1.4); } R.phase = e.phase; }
+    }
+    // the gather: how far into a windup it is, held as a crouch along its facing
+    let sqTo = 1, trem = 0;
+    if (e.type === 'dasher') {
+      if (e.state === 1) { const k = 1 - clamp(e.atkT / 0.62, 0, 1); sqTo = 1 - 0.2 * k; trem = k; }
+      else if (e.state === 2) sqTo = 1.22;                                       // and the lunge, drawn out
+    } else if (e.type === 'longwatch' && e.state === 1) { sqTo = 0.93; trem = 0.4; }
+    else if (e.type === 'bastion' && e.state === 1) { sqTo = 0.86; trem = 0.6; }
+    else if (S.shoot && e.cd > 0 && e.cd < S.windup) sqTo = 1 - 0.1 * S.flex * (1 - e.cd / S.windup);
+    R.sq.to = sqTo; R.sq.step(dt); R.tremble = moDecay(R.tremble, trem, 0.06, dt);
+    R.rec.step(dt, 0, 0); R.roll.step(dt); R.grow.step(dt);
+    // the eyes: they find you, the way a head turns, and now and then they close
+    if (P) { const rel = Math.atan2(P.y - e.y, P.x - e.x) - R.ang.v; R.look.step(dt, Math.cos(rel), Math.sin(rel)); }
+    if (uiTime > R.blinkAt) { R.blink = 0.13; R.blinkAt = uiTime + 2.4 + ((R.ph * 7.3 + uiTime) % 3.2); }
+    R.blink = Math.max(0, R.blink - dt);
+  }
+  const sp = Math.hypot(R.vel.x.v, R.vel.y.v), t = uiTime;
+  R.va = Math.atan2(R.vel.y.v, R.vel.x.v);
+  R.st = 1 + Math.min(S.maxSt, sp / 900) * S.flex;
+  R.s = clamp(R.sq.v, 0.72, 1.38);
+  R.lift = S.hover ? S.hover * (0.5 + 0.5 * Math.sin(t * TAU * 0.42 + R.ph)) : 0;
+  R.u = (1 + S.amp * Math.sin(t * TAU * S.breathe + R.ph)) * clamp(R.grow.v, 0.2, 1.3) * (1 + R.lift * 0.035);
+  if (e.type === 'bomber' && e.atkT > 0) R.u *= 1 + 0.06 * (0.5 + 0.5 * Math.sin(t * 34));   // swelling on its fuse
+  let bx = 0, by = 0;
+  if (S.buzz) { bx = (Math.sin(t * 41 + R.ph) + Math.sin(t * 67 + R.ph * 2) * 0.6) * S.buzz; by = (Math.cos(t * 47 + R.ph) + Math.sin(t * 59 + R.ph * 3) * 0.6) * S.buzz; }
+  if (R.tremble > 0.02) { bx += Math.sin(t * 90 + R.ph) * R.tremble * 1.4; by += Math.cos(t * 83 + R.ph) * R.tremble * 1.4; }
+  R.x = e.x + R.rec.x.v + bx;
+  R.y = e.y + R.rec.y.v + by - R.lift * 2.5;
+  R.a = R.ang.v + R.roll.v * 0.35 + (S.sway ? Math.sin(t * 1.3 + R.ph) * 0.14 * S.sway : 0);
+  R.smear = clamp((sp - 380) / 520, 0, 1);
+  return R;
+}
+// the pose's deformation, in a frame already moved to its centre: stretched along
+// its travel, squashed along its facing, both keeping area; then its breath
+function eanimDeform(R) {
+  if (R.st !== 1) { ctx.rotate(R.va); ctx.scale(R.st, 1 / R.st); ctx.rotate(-R.va); }
+  if (Math.abs(R.s - 1) > 0.002) { ctx.rotate(R.a); ctx.scale(R.s, 1 / R.s); ctx.rotate(-R.a); }
+  ctx.scale(R.u, R.u);
+}
+/* A body drawn by someone else's hook (an event's art, THE WAY UP's, the old
+   polygon) gets the same rig round it: moved, deformed and breathing about its
+   centre. Its facing stays its own (some of that art stands upright). */
+function eanimWrap(e, fn) {
+  if (!FXO.art) return fn();
+  const R = eanimPose(e);
+  ctx.save();
+  ctx.translate(R.x, R.y);
+  if (R.st !== 1) { ctx.rotate(R.va); ctx.scale(R.st, 1 / R.st); ctx.rotate(-R.va); }
+  const a = e.ang || 0;
+  if (Math.abs(R.s - 1) > 0.002) { ctx.rotate(a); ctx.scale(R.s, 1 / R.s); ctx.rotate(-a); }
+  ctx.scale(R.u, R.u);
+  ctx.translate(-e.x, -e.y);
+  let r;
+  try { r = fn(); } finally { ctx.restore(); }
+  return r;
+}
+// the eyes over a drawn body (in its own frame, body units): the hot core turned toward you, and a lid
+function eanimEyes(e, R, T) {
+  const E = EANIM_EYES[e.type === 'boss' ? 'boss:' + e.boss : e.type];
+  if (!E) return;
+  const shut = R.blink > 0 ? Math.sin(Math.PI * (1 - R.blink / 0.13)) : 0;
+  for (const [x, y, r] of E) {
+    ctx.fillStyle = T.col; ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + R.look.x.v * r * 0.3, y + R.look.y.v * r * 0.3, r * 0.4, 0, TAU); ctx.fill();
+    if (shut > 0.02) {
+      ctx.fillStyle = T.lo;
+      ctx.beginPath(); ctx.ellipse(x, y - r * (1 - shut) * 0.9, r * 1.05, r * shut, 0, 0, TAU); ctx.fill();
+    }
+  }
+}
+
+/* Idle fidgets (EANIM): what a still body does with itself, in its own frame
+   and units, over its drawing. Glass has a light run across it now and then;
+   rings turn; what is curled up in a pod stirs; beads slide. */
+function eanimSheen(A, t, per, ph, w) {
+  const k = ((t + ph) % per) / per;
+  if (k > 0.35) return;                       // most of the time, nothing: then one pass of light
+  const x = -90 + k / 0.35 * 180;
+  ctx.save();
+  eartPath(ctx, A.outline); ctx.clip();
+  const g = ctx.createLinearGradient(x - w, -x * 0.3, x + w, x * 0.3);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.32)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(-120, -120, 240, 240);
+  ctx.restore();
+}
+function eanimRing(r, n, t, spd, col, w) {
+  ctx.save(); ctx.rotate(t * spd);
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash([TAU * r / n * 0.55, TAU * r / n * 0.45]);
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+const EANIM_FIDGET = {
+  mimic: (e, T, t, A, R) => eanimSheen(A, t, 3.2, R.ph, 26),
+  prism: (e, T, t, A, R) => eanimSheen(A, t, 2.6, R.ph, 22),
+  'boss:theother': (e, T, t, A, R) => eanimSheen(A, t, 3.6, R.ph, 40),
+  aegis: (e, T, t) => eanimRing(22, 6, t, 1.1, T.core, 1.6),
+  legion: (e, T, t) => { eanimRing(36, 8, t, -0.7, T.core, 1.4); eanimRing(26, 5, t, 1.3, T.col, 1.2); },
+  'boss:warden': (e, T, t) => { eanimRing(40, 8, t, 0.6, T.col, 2.4); eanimRing(34, 16, t, -1.1, T.core, 1.2); },
+  egg: (e, T, t, A, R) => {                   // it turns over in there, now and then
+    const k = Math.sin(t * 1.7 + R.ph) * 0.5 + Math.sin(t * 4.1 + R.ph * 2) * 0.15;
+    ctx.save(); ctx.rotate(k * 0.5); ctx.scale(1 + k * 0.08, 1 - k * 0.08);
+    ctx.globalAlpha *= 0.55; ctx.strokeStyle = T.col; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(14, -2); ctx.lineTo(-12, -14); ctx.lineTo(-6, -2); ctx.lineTo(-12, 10); ctx.closePath(); ctx.stroke();
+    ctx.restore();
+  },
+  'boss:keeper': (e, T, t) => {               // the abacus, being worked
+    for (let i = 0; i < 3; i++) {
+      const x = [-56, -46, -36][i], y = -24 + ((Math.sin(t * 2.3 + i * 1.9) * 0.5 + 0.5) * 46);
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, y, 4.4, 0, TAU); ctx.fill();
+    }
+  }
+};
 
 /* ---------------------------------- audio --------------------------------
    Tiny WebAudio synth: all SFX are oscillator/noise blips, plus a scheduled
@@ -84954,12 +85191,13 @@ function drawEnemiesBody() {
       continue;
     }
 
-    if (upOwnsBody(e) && upDrawBody(e, ea)) continue;   // THE WAY UP's foes and bosses: their own draw
+    if (upOwnsBody(e) && eanimWrap(e, () => upDrawBody(e, ea))) continue;   // THE WAY UP's foes and bosses: their own draw
 
     // ALL HALLOWS: its bodies are drawn by their own hooks
-    if (hlOwnsBody(e)) { hlDrawBody(e, ea); continue; }
-    if (FS_ETYPES[e.type] && fsDrawBody(e, ea)) continue;   // THE FIRST SNOW: the horde
-    if (FS_BOSS_KEYS[e.boss] && fsArtBoss(e, ea)) continue; // and THE TWELVE
+    // (the event drops' own art, moved by the same rig: EANIM)
+    if (hlOwnsBody(e)) { eanimWrap(e, () => hlDrawBody(e, ea)); continue; }
+    if (FS_ETYPES[e.type] && eanimWrap(e, () => fsDrawBody(e, ea))) continue;   // THE FIRST SNOW: the horde
+    if (FS_BOSS_KEYS[e.boss] && eanimWrap(e, () => fsArtBoss(e, ea))) continue; // and THE TWELVE
 
     ctx.save();
     ctx.globalAlpha = ea;
@@ -84967,7 +85205,7 @@ function drawEnemiesBody() {
     // flash brightens the fill but never erases the silhouette — a boss under
     // continuous fire has to stay legible
     const built = eartDraw(e, ea);        // THE REWORK: a built body, where its type has one
-    if (!built) {
+    if (!built) eanimWrap(e, () => {      // (and the old one still moves like one: EANIM)
       ctx.fillStyle = rgba(e.col, 0.16 + e.flash * 0.46);
       ctx.strokeStyle = e.flash > 0.5 ? '#ffffff' : e.col;
       poly(e.x, e.y, e.r, e.sides, e.ang);
@@ -84975,7 +85213,7 @@ function drawEnemiesBody() {
       // plates for anything big enough to read them; the rest keep one stroke
       if (FXO.mat && e.r >= 14) platedBody(e, e.flash > 0.5);
       else ctx.stroke();
-    }
+    });
     // and then what the lance has taken out of it
     if (e.eaten > 0.01) drawBurnWear(e, ea);
     if (e.spec) specDraw(e, ea, built);    // LONG RUNS: a specialist's face, plates, scope or ring
