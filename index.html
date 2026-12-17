@@ -312,7 +312,7 @@ let fxLevel = FX.ON;
    listed so the menu can show it — these were taken with a GPU flush, not by
    timing draw-call submission, which lies. */
 const FXO = { bloom: 1, aber: 0, film: 1, mblur: 1, waves: 1,
-              parts: 1, ghosts: 1, malfx: 1, bglow: 1, mat: 1 };
+              parts: 1, ghosts: 1, malfx: 1, bglow: 1, mat: 1, art: 1, light: 1 };
 /* Costs measured on the amalgam fight — the heaviest screen in the game, four
    hundred bullets up — with a GPU flush around each pass. The two big ones are
    real and repeatable; the small ones are near the noise floor individually
@@ -324,6 +324,14 @@ const FX_ROWS = [
   { k: 'bloom',  n: 'Bloom',              d: 'Light spilling around bright things',  cost: 1.0 },
   { k: 'film',   n: 'Grain & scanlines',  d: 'Screen texture over the whole frame',  cost: 0.8 },
   { k: 'mat',    n: 'Surface materials',  d: 'Floor plating, hull plates, reflections', cost: 0.7 },
+  /* THE REWORK's two. Timed against the rest of a busy frame (42 bodies on THE
+     VAULT, 17 kills breaking at once) rather than on the amalgam fight: built
+     bodies are about 15% cheaper than the plated polygons they replace, and the
+     baked floors far cheaper than the patterned ones; what it adds is the kills'
+     pieces, about half the body pass at the peak of a burst of them. The floor
+     light is about a third of the body pass. The sweep re-times both here. */
+  { k: 'art',    n: 'Built art',          d: 'Bodies, floors and deaths, built and lit', cost: 0.3 },
+  { k: 'light',  n: 'Floor light',        d: 'Shots and bodies light the floor under them', cost: 0.6 },
   { k: 'parts',  n: 'Extra particles',    d: 'Sparks, embers, drips',                cost: 0.5 },
   { k: 'waves',  n: 'Ground waves',       d: 'The floor heaving under slams',        cost: 0.4 },
   { k: 'malfx',  n: 'Circuit effects',    d: 'Malware traces and glitches',          cost: 0.4 },
@@ -331,7 +339,7 @@ const FX_ROWS = [
 ];
 /* Bumped whenever this list changes, so the panel is shown once after an
    update that adds something new to turn off. */
-const GFX_VER = 3;
+const GFX_VER = 4;
 
 /* Real frame timing, from actual presented frames rather than from timing
    draw-call submission — which lies, because the work is async on the GPU. */
@@ -604,6 +612,7 @@ function gfxHeal() {
   grainTile = scanTile = null;
   vigKey = '';
   _glowCache.clear();
+  if (typeof ART !== 'undefined') { ART.cache.clear(); ART.px = 0; ART.shadow = null; ART.floor = null; EFL.sets.clear(); EHUB.floor = null; EFX.sprites = null; }   // THE REWORK's bakes
   resize();
 }
 
@@ -945,6 +954,8 @@ function drawFloorMat(ox, oy) {
   if (!FXO.mat) return;
   const vw = W / camZoom, vh = H / camZoom;
   const x0 = -ox, y0 = -oy;
+  // THE REWORK: the board you stand on. Before the save, which its return would skip.
+  if (FXO.art && (stage.name === 'THE GRID' ? eartFloor(ox, oy) : eartSvgFloor(stage.name, ox, oy))) return;
   ctx.save();
   let pat = _patCache.get(stage.name);
   if (!pat) { pat = ctx.createPattern(matTile(stage), 'repeat'); _patCache.set(stage.name, pat); }
@@ -1055,6 +1066,1518 @@ function platedBody(e, hot) {
   ctx.strokeStyle = rgba(e.col, 0.5); ctx.lineWidth = 1;
   poly(e.x, e.y, e.r * 0.52, n, -e.ang * 0.6);
   ctx.fillStyle = rgba(e.col, 0.22); ctx.fill(); ctx.stroke();
+}
+
+/* ===========================================================================
+   THE REWORK: BUILT BODIES (Dec 2026)
+   Same direction, new execution. A body is built in six layers (a shadow on
+   the floor, a dark hull, facets lit by one key light, its structure, a neon
+   tube with a hot core, and the core that says what it is about to do)
+   instead of one outlined polygon. The still layers are baked once per type,
+   colour, elite and heading into a small canvas and drawn with one
+   drawImage; the parts that move (an iris, a rail, a fuse) are drawn live in
+   a few paths. The key light stays in the world as a body turns: bakes are
+   kept per heading bucket and drawn turned by what is left over (under 6deg).
+   Drawing only: nothing here reads the run's randomness or writes to a body
+   (its caches are its own), and a type with no entry keeps the old polygon.
+   FXO.art switches all of it off. Concepts: the art-rework design canvas.
+=========================================================================== */
+const ART = {
+  cache: new Map(),        // baked still layers, oldest dropped first
+  max: 1200,
+  px: 0, maxPx: 24e6,      // pixels the bakes hold: past either cap the oldest go first
+  HEAD: 32,                // heading buckets
+  L: [-0.6, -0.8],         // the key light, world space, from the top left
+  tones: new Map(),
+  shadow: null,
+  floor: null,             // THE GRID's floor chunks (eartFloor)
+};
+function eartRGB(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function eartMix(hex, t) { const c = eartRGB(hex); return 'rgb(' + Math.round(5 + (c[0] - 5) * t) + ',' + Math.round(6 + (c[1] - 6) * t) + ',' + Math.round(10 + (c[2] - 10) * t) + ')'; }
+function eartTones(col) {
+  let T = ART.tones.get(col);
+  if (T) return T;
+  const c = eartRGB(col), w = t => 'rgb(' + c.map(v => Math.round(v + (255 - v) * t)).join(',') + ')';
+  T = { col, hi: eartMix(col, 0.5), mh: eartMix(col, 0.34), face: eartMix(col, 0.24), mid: eartMix(col, 0.18),
+        lo: eartMix(col, 0.095), seam: eartMix(col, 0.05), core: w(0.78) };
+  ART.tones.set(col, T);
+  return T;
+}
+const eartShade = k => k > 0.55 ? 'hi' : k > 0.12 ? 'mh' : k > -0.35 ? 'mid' : 'lo';
+function eartRot(vs, h) { const c = Math.cos(h), s = Math.sin(h); return vs.map(p => [p[0] * c - p[1] * s, p[0] * s + p[1] * c]); }
+function eartCen(vs) { let x = 0, y = 0; for (const p of vs) { x += p[0]; y += p[1]; } return [x / vs.length, y / vs.length]; }
+function eartPoly(n, R, a0) { const o = []; for (let i = 0; i < n; i++) { const a = (a0 || 0) + i * TAU / n; o.push([Math.cos(a) * R, Math.sin(a) * R]); } return o; }
+function eartPath(g, vs, open) { g.beginPath(); for (let i = 0; i < vs.length; i++) i ? g.lineTo(vs[i][0], vs[i][1]) : g.moveTo(vs[i][0], vs[i][1]); if (!open) g.closePath(); }
+// how much an edge faces the light: its outward normal against the key light
+function eartLit(a, b, c) {
+  let nx = b[1] - a[1], ny = -(b[0] - a[0]);
+  const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+  if (nx * ((a[0] + b[0]) / 2 - c[0]) + ny * ((a[1] + b[1]) / 2 - c[1]) < 0) { nx = -nx; ny = -ny; }
+  return nx * ART.L[0] + ny * ART.L[1];
+}
+/* ---- the bake's helpers. B = { g, sc, res, h, T, elite }; geometry comes in
+   body units (a radius of 60 is the body's own radius), facing +x, and is
+   turned to the bake's heading here so the light falls the same way on all. */
+function eartFan(B, vs, c, op) {
+  const g = B.g, V = eartRot(vs, B.h), C = eartRot([c], B.h)[0];
+  if (op != null) g.globalAlpha = op;
+  for (let i = 0; i < V.length; i++) {
+    const a = V[i], b = V[(i + 1) % V.length];
+    g.fillStyle = B.T[eartShade(eartLit(a, b, C))];
+    g.beginPath(); g.moveTo(C[0], C[1]); g.lineTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.closePath(); g.fill();
+  }
+  g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(255,255,255,0.13)'; g.lineWidth = 1.1;
+  g.beginPath(); for (const p of V) { g.moveTo(C[0], C[1]); g.lineTo(p[0], p[1]); } g.stroke();
+}
+function eartBevel(B, vs, inset, c, face) {
+  const g = B.g, V = eartRot(vs, B.h), C = eartRot([c || eartCen(vs)], B.h)[0];
+  const I = V.map(p => [C[0] + (p[0] - C[0]) * inset, C[1] + (p[1] - C[1]) * inset]);
+  for (let i = 0; i < V.length; i++) {
+    const a = V[i], b = V[(i + 1) % V.length], k = eartLit(a, b, C);
+    g.fillStyle = B.T[eartShade(k)];
+    eartPath(g, [a, b, I[(i + 1) % V.length], I[i]]); g.fill();
+    if (k > 0.25) {
+      g.strokeStyle = 'rgba(255,255,255,' + (0.1 + 0.28 * (k - 0.25)).toFixed(2) + ')'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(a[0] + (C[0] - a[0]) * 0.05, a[1] + (C[1] - a[1]) * 0.05); g.lineTo(b[0] + (C[0] - b[0]) * 0.05, b[1] + (C[1] - b[1]) * 0.05); g.stroke();
+    }
+  }
+  g.fillStyle = face ? B.T[face] : B.T.face; eartPath(g, I); g.fill();
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of I) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  const gr = g.createLinearGradient(x0, y0, x1, y1);
+  gr.addColorStop(0, 'rgba(255,255,255,0.17)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.27)');
+  g.fillStyle = gr; eartPath(g, I); g.fill();
+  g.strokeStyle = B.elite ? COL.elite : B.T.seam; g.lineWidth = B.elite ? 1.4 / B.sc : 1.6; eartPath(g, I); g.stroke();
+}
+// a neon tube: its colour glowing, with a pale hot core down the middle; px is screen pixels
+function eartNeon(B, vs, px, open, col) {
+  const g = B.g, V = eartRot(vs, B.h);
+  g.save();
+  g.shadowColor = col || B.T.col; g.shadowBlur = px * 2.4 * B.res;
+  g.strokeStyle = col || B.T.col; g.lineWidth = px / B.sc; eartPath(g, V, open); g.stroke();
+  g.shadowBlur = 0; g.strokeStyle = B.T.core; g.lineWidth = Math.max(0.5, px * 0.32) / B.sc; eartPath(g, V, open); g.stroke();
+  g.restore();
+}
+function eartDisc(B, x, y, r, fill, w) {
+  const g = B.g, p = eartRot([[x, y]], B.h)[0];
+  g.fillStyle = fill || B.T.mid; g.beginPath(); g.arc(p[0], p[1], r, 0, TAU); g.fill();
+  g.lineWidth = w || 3;
+  g.strokeStyle = B.T.hi; g.beginPath(); g.arc(p[0], p[1], r, 2.79, 5.06); g.stroke();
+  g.strokeStyle = B.T.lo; g.beginPath(); g.arc(p[0], p[1], r, 5.93, 1.92); g.stroke();
+}
+function eartLines(B, segs, col, w) {
+  const g = B.g; g.strokeStyle = col; g.lineWidth = w; g.beginPath();
+  for (const s of segs) { const a = eartRot([[s[0], s[1]], [s[2], s[3]]], B.h); g.moveTo(a[0][0], a[0][1]); g.lineTo(a[1][0], a[1][1]); }
+  g.stroke();
+}
+function eartDots(B, pts, r, col) { const g = B.g; g.fillStyle = col; for (const p of eartRot(pts, B.h)) { g.beginPath(); g.arc(p[0], p[1], r, 0, TAU); g.fill(); } }
+
+/* ---- live helpers, in body units with the canvas already turned to the body */
+function eartGlowAt(x, y, r, col, a) {
+  const op = ctx.globalCompositeOperation, ga = ctx.globalAlpha;
+  ctx.globalCompositeOperation = 'lighter'; drawGlow(x, y, r, col, a * ga);
+  ctx.globalCompositeOperation = op; ctx.globalAlpha = ga;
+}
+function eartEye(x, y, r, col, k) { eartGlowAt(x, y, r * 2.2, col, 0.8 * (k == null ? 1 : k)); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.45, 0, TAU); ctx.fill(); }
+const eartToward = e => Math.hypot(P.x - e.x, P.y - e.y);
+
+/* ---- the bodies. outline: the hull's edge, for the hurt flash. ext: how far the
+   bake reaches past the body's radius. bake(B): the still layers. live(e, T, t):
+   what moves, drawn every frame. fixed: the bake does not turn (bolted down). */
+const ENEMY_ART = {
+  // SHARD: a barbed dart, a thruster in its notched tail
+  grunt: {
+    outline: [[68, 0], [-46, -46], [-26, -12], [-40, 0], [-26, 12], [-46, 46]],
+    bake(B) {
+      const o = this.outline;
+      eartFan(B, o, [10, 0]);
+      eartLines(B, [[40, -8, -22, -34], [40, 8, -22, 34]], B.T.seam, 2);
+      eartDots(B, [[-6, -26], [-16, -32]], 1.8, B.T.core);
+      eartNeon(B, o, 2.5);
+    },
+    live(e, T, t) {
+      const k = 0.75 + Math.sin(t * 31 + (e.id || 0)) * 0.25;
+      ctx.fillStyle = '#f9a8d4'; ctx.beginPath(); ctx.moveTo(-30, -7); ctx.lineTo(-56 - 12 * k, 0); ctx.lineTo(-30, 7); ctx.closePath(); ctx.fill();
+      eartGlowAt(-44, 0, 26, T.col, 0.5 * k);
+      eartEye(24, 0, 9, T.col, 1 + e.flash);
+    }
+  },
+  // HULK: six bolted armour plates round a heavy hub
+  brute: {
+    outline: eartPoly(6, 72),
+    bake(B) {
+      const hexAt = (R, d) => { const a = d * Math.PI / 180, a0 = Math.floor(d / 60) * Math.PI / 3, r = R * Math.cos(Math.PI / 6) / Math.cos(a - a0 - Math.PI / 6); return [Math.cos(a) * r, Math.sin(a) * r]; };
+      eartBevel(B, eartPoly(6, 42), 0.6, [0, 0], 'lo');
+      for (let k = 0; k < 6; k++) {
+        const a = k * 60 + 5, b = k * 60 + 55, vs = [hexAt(72, a), hexAt(72, b), hexAt(47, b), hexAt(47, a)];
+        eartBevel(B, vs, 0.55);
+        eartNeon(B, [vs[0], vs[1]], 3, true);
+        const m = (k * 60 + 30) * Math.PI / 180;
+        eartDots(B, [[Math.cos(m - 0.24) * 64, Math.sin(m - 0.24) * 64], [Math.cos(m + 0.24) * 64, Math.sin(m + 0.24) * 64]], 2.6, B.T.lo);
+      }
+    },
+    live(e, T, t) {
+      ctx.strokeStyle = T.col; ctx.globalAlpha *= 0.6; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t * 18;
+      ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha /= 0.6;
+      eartEye(0, 0, 14, T.col, 1 + e.flash);
+    }
+  },
+  // SPITTER: the muzzle is its face, an iris that opens before a volley
+  spitter: {
+    outline: eartPoly(5, 62, Math.PI / 5),
+    bake(B) {
+      const fA = [[-19, -59], [-44, -76], [-34, -46]], fB = [[-19, 59], [-44, 76], [-34, 46]];
+      eartFan(B, fA, eartCen(fA)); eartFan(B, fB, eartCen(fB));
+      eartNeon(B, fA, 1.5); eartNeon(B, fB, 1.5);
+      eartBevel(B, this.outline, 0.6, [-6, 0]);
+      eartDisc(B, 28, 0, 25, '#0c0614', 3);
+      eartDots(B, [[-40, -10], [-40, 0], [-40, 10]], 2, B.T.core);
+      eartNeon(B, this.outline, 2.5);
+    },
+    live(e, T, t) {
+      const open = e.cd != null && e.cd < 0.45 ? clamp(1 - e.cd / 0.45, 0, 1) : 0;
+      ctx.save(); ctx.translate(28, 0); ctx.rotate(t * 0.6 + open * 0.8);
+      ctx.fillStyle = T.mh; ctx.strokeStyle = T.hi; ctx.lineWidth = 1;
+      for (let i = 0; i < 5; i++) { ctx.rotate(TAU / 5); const s = 1 - open * 0.45; ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(13 * s, -6 * s); ctx.lineTo(0, -7 * s); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.restore();
+      ctx.strokeStyle = T.col; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(28, 0, 25, 0, TAU); ctx.stroke();
+      eartEye(28, 0, 9 + open * 5, T.col, 1 + open + e.flash);
+    }
+  },
+  // LANCER: a lance with a rail down its spine; the wind-up fills the rail
+  dasher: {
+    outline: [[86, 0], [-6, -32], [-52, 0], [-6, 32]], ext: 120,
+    bake(B) {
+      const wA = [[-8, -34], [-42, -62], [-30, -22]], wB = [[-8, 34], [-42, 62], [-30, 22]];
+      eartFan(B, wA, eartCen(wA)); eartFan(B, wB, eartCen(wB)); eartNeon(B, wA, 1.6); eartNeon(B, wB, 1.6);
+      eartFan(B, this.outline, [-4, 0]);
+      const r = eartRot([[-42, -5], [80, -5], [80, 5], [-42, 5]], B.h); B.g.fillStyle = B.T.seam; eartPath(B.g, r); B.g.fill();
+      eartNeon(B, this.outline, 2.5);
+    },
+    live(e, T, t) {
+      const f = e.state === 1 ? clamp(1 - e.atkT / 0.62, 0, 1) : e.state === 2 ? 1 : 0.18 + Math.sin(t * 3 + (e.id || 0)) * 0.08;
+      for (let i = 0; i < 4; i++) {
+        const lit = clamp(f * 4 - i, 0, 1);
+        ctx.globalAlpha = Math.max(0.15, lit);
+        ctx.fillStyle = f >= 1 ? '#fff7d6' : T.col; ctx.fillRect(-38 + i * 26, -2.5, 20, 5);
+      }
+      ctx.globalAlpha = 1;
+      if (f > 0.3) { eartGlowAt(96, 0, 22 + f * 14, T.col, 0.7 * f); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(86, 0); ctx.lineTo(96 + f * 14, 0); ctx.stroke(); }
+    }
+  },
+  // SPLITTER: built from what it will become; it parts along the lit seams
+  splitter: {
+    outline: eartPoly(8, 64, Math.PI / 8),
+    bake(B) {
+      eartBevel(B, this.outline, 0.86, null, 'mid');
+      for (const p of [[27, 27], [-27, 27], [27, -27], [-27, -27]]) eartDisc(B, p[0], p[1], 15, B.T.face, 3);
+      eartNeon(B, [[0, -58], [0, 58]], 2, true); eartNeon(B, [[-58, 0], [58, 0]], 2, true);
+      eartNeon(B, this.outline, 2.5);
+    },
+    live(e, T, t) {
+      for (let i = 0; i < 4; i++) { const p = [[27, 27], [-27, 27], [27, -27], [-27, -27]][i]; eartGlowAt(p[0], p[1], 12, T.col, 0.55 + Math.sin(t * 4 + i * 1.6) * 0.3); }
+      ctx.fillStyle = T.seam; ctx.strokeStyle = T.core; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+  },
+  // BOMBER: a reactor in a wedge; its fuse goes white when it is close to you
+  bomber: {
+    outline: eartPoly(3, 64),
+    bake(B) {
+      eartFan(B, this.outline, [4, 0]);
+      eartLines(B, [[-26, -42, -18, -50], [-26, -30, -14, -42], [-26, 30, -14, 42], [-26, 42, -18, 50]], '#9a3412', 3.5);
+      eartDisc(B, 0, 0, 27, '#0f0603', 4);
+      eartNeon(B, this.outline, 2.5);
+    },
+    live(e, T, t) {
+      const near = clamp(1 - (eartToward(e) - 70) / 220, 0, 1), hot = near > 0.6;
+      ctx.fillStyle = hot ? '#fff7ed' : T.col;
+      for (let i = 0; i < 3; i++) { ctx.save(); ctx.rotate(i * TAU / 3); ctx.fillRect(27, -4 - near, 15 + near * 4, 8 + near * 2); ctx.restore(); }
+      ctx.strokeStyle = hot ? '#fff7ed' : '#fdba74'; ctx.lineWidth = 2.5 + near; ctx.setLineDash(hot ? [] : [5, 4]); ctx.lineDashOffset = -t * (20 + near * 60);
+      ctx.beginPath(); ctx.arc(0, 0, 35, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      if (near > 0.3) { ctx.globalAlpha *= near * 0.6; ctx.strokeStyle = T.col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 44, 0, TAU); ctx.stroke(); ctx.globalAlpha /= near * 0.6; }
+      eartEye(0, 0, 14 + near * 6, hot ? '#fff7ed' : '#fb923c', 1 + near + e.flash);
+    }
+  },
+  // MITE: a dart and a blur of wings; never alone, so drawn cheap
+  swarmer: {
+    outline: [[46, 0], [-28, -22], [-12, 0], [-28, 22]],
+    bake(B) { eartFan(B, this.outline, [6, 0]); eartNeon(B, this.outline, 1.5); eartDots(B, [[16, 0]], 6, '#fff'); },
+    live(e, T, t) {
+      const w = 0.25 + Math.abs(Math.sin(t * 40 + (e.id || 0))) * 0.25;
+      ctx.fillStyle = T.col; ctx.globalAlpha *= w;
+      ctx.beginPath(); ctx.ellipse(-6, -25, 25, 7, -0.3, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-6, 25, 25, 7, 0.3, 0, TAU); ctx.fill();
+      ctx.globalAlpha /= w;
+    }
+  },
+  // SENTINEL: a plain box behind the shield (the shield is drawn where it blocks, below)
+  sentinel: {
+    outline: [[-46, -42], [38, -42], [38, 42], [-46, 42]],
+    bake(B) {
+      const th = [[-46, -14], [-62, -8], [-62, 8], [-46, 14]];
+      eartFan(B, th, [-54, 0]);
+      eartLines(B, [[28, -30, 50, -50], [28, 30, 50, 50]], B.T.mh, 7);
+      eartBevel(B, this.outline, 0.7, [-4, 0]);
+      eartDots(B, [[-38, -34], [-38, 34], [30, -34], [30, 34]], 2.4, B.T.lo);
+      eartNeon(B, this.outline, 2.4);
+    },
+    live(e, T, t) { eartGlowAt(7, 0, 18, T.col, 0.8 + e.flash); ctx.fillStyle = '#fff'; ctx.fillRect(5, -8, 4, 16); }
+  },
+  // EMPLACEMENT: bolted to the floor on three feet; the turret on top turns
+  turret: {
+    outline: eartPoly(6, 56, Math.PI / 6), fixed: true, ext: 110,
+    bake(B) {
+      for (const r of [0, 2.094, 4.189]) {
+        const foot = eartRot([[-46, -13], [-82, -19], [-82, 19], [-46, 13]], r);
+        eartBevel(B, foot, 0.55); eartNeon(B, foot, 1);
+        eartDots(B, eartRot([[-74, 0]], r), 3, B.T.core);
+      }
+      eartBevel(B, this.outline, 0.66); eartNeon(B, this.outline, 2.4);
+    },
+    live(e, T, t) {
+      ctx.fillStyle = T.mid; ctx.strokeStyle = T.col; ctx.lineWidth = 1.6;
+      ctx.fillRect(16, -12, 68, 8); ctx.strokeRect(16, -12, 68, 8); ctx.fillRect(16, 4, 68, 8); ctx.strokeRect(16, 4, 68, 8);
+      ctx.fillStyle = T.face; ctx.beginPath(); ctx.arc(0, 0, 28, 0, TAU); ctx.fill();
+      ctx.strokeStyle = T.hi; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 28, 2.79 - e.ang, 5.06 - e.ang); ctx.stroke();
+      ctx.strokeStyle = T.col; ctx.lineWidth = 2; ctx.setLineDash([10, 6]); ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      eartGlowAt(84, -8, 8, '#bfdbfe', 0.8); eartGlowAt(84, 8, 8, '#bfdbfe', 0.8);
+      eartEye(0, 0, 8, T.col, 1 + e.flash);
+    }
+  },
+  // ARTILLERY: a mortar from above; the bore glows before a shell leaves
+  artillery: {
+    outline: eartPoly(7, 60),
+    bake(B) {
+      eartBevel(B, this.outline, 0.68);
+      for (const p of [[-36, -18], [-40, 0], [-36, 18]]) eartDisc(B, p[0], p[1], 7.5, '#3b2410', 2);
+      eartDots(B, [[-36, -18], [-40, 0], [-36, 18]], 2.6, '#fde68a');
+      eartNeon(B, this.outline, 2.4);
+      eartDisc(B, 12, 0, 27, B.T.mid, 6);
+      eartDots(B, [[12, 0]], 15, '#050302');
+    },
+    live(e, T, t) {
+      const ch = e.cd != null && e.cd < 0.8 ? clamp(1 - e.cd / 0.8, 0, 1) : 0.2;
+      ctx.strokeStyle = T.col; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(12, 0, 27, 0, TAU); ctx.stroke();
+      eartGlowAt(12, 0, 14 + ch * 10, T.col, 0.4 + ch * 0.6);
+      ctx.fillStyle = '#fed7aa'; ctx.beginPath(); ctx.arc(12, 0, 3 + ch * 3, 0, TAU); ctx.fill();
+    }
+  },
+  // PHASER: half here; scanlined, its rim broken, its ghosts off its edges
+  phaser: {
+    outline: eartPoly(6, 58),
+    bake(B) {
+      const g = B.g;
+      g.globalAlpha = 0.82; eartBevel(B, this.outline, 0.62); g.globalAlpha = 1;
+      g.save(); eartPath(g, eartRot(this.outline, B.h)); g.clip(); g.fillStyle = 'rgba(232,121,249,0.16)'; for (let y = -60; y < 60; y += 4) g.fillRect(-60, y, 120, 2); g.restore();
+      g.save(); g.setLineDash([40, 8, 14, 8]); eartNeon(B, this.outline, 2.4); g.restore();
+      g.fillStyle = '#05060a'; g.beginPath(); g.arc(0, 0, 21, 0, TAU); g.fill();
+    },
+    live(e, T, t) {
+      const j = Math.sin(t * 7 + (e.id || 0)) * 3;
+      ctx.lineWidth = 2.5;
+      for (const [dx, dy, c, a] of [[8 + j, -5, '#67e8f9', 0.4], [-8 - j, 5, '#f472b6', 0.35]]) {
+        ctx.globalAlpha *= a; ctx.strokeStyle = c; ctx.beginPath(); this.outline.forEach((p, i) => i ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy)); ctx.closePath(); ctx.stroke(); ctx.globalAlpha /= a;
+      }
+      ctx.strokeStyle = T.col; ctx.lineWidth = 2; ctx.setLineDash([3, 4]); ctx.lineDashOffset = t * 12; ctx.beginPath(); ctx.arc(0, 0, 21, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      eartGlowAt(0, 0, 14, '#fff', 0.7);
+    }
+  },
+  // MENDER: a repair cradle; two drones in orbit and a dotted halo
+  healer: {
+    outline: eartPoly(5, 56), ext: 100,
+    bake(B) {
+      eartBevel(B, this.outline, 0.62, [0, 0]); eartNeon(B, this.outline, 2.4);
+      const cr = [[-8, -26], [8, -26], [8, -8], [26, -8], [26, 8], [8, 8], [8, 26], [-8, 26], [-8, 8], [-26, 8], [-26, -8], [-8, -8]];
+      const g = B.g; g.fillStyle = B.T.seam; eartPath(g, eartRot(cr, B.h)); g.fill(); eartNeon(B, cr, 1.6);
+      g.fillStyle = '#6ee7b7'; eartPath(g, eartRot(cr.map(p => [p[0] * 0.55, p[1] * 0.55]), B.h)); g.fill();
+    },
+    live(e, T, t) {
+      ctx.strokeStyle = T.col; ctx.globalAlpha *= 0.35; ctx.lineWidth = 1.6; ctx.setLineDash([2, 6]); ctx.lineDashOffset = t * 10;
+      ctx.beginPath(); ctx.arc(0, 0, 80, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha /= 0.35;
+      for (let i = 0; i < 2; i++) {
+        const a = t * 1.3 - e.ang + i * Math.PI, x = Math.cos(a) * 80, y = Math.sin(a) * 80;
+        ctx.fillStyle = T.lo; ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+        eartGlowAt(x, y, 12, T.col, 0.5);
+      }
+    }
+  },
+  // WRAITH: walks through walls and leaves itself behind
+  wraith: {
+    outline: [[62, 0], [0, -40], [-50, 0], [0, 40]],
+    bake(B) {
+      eartFan(B, this.outline, [4, 0], 0.88);
+      const g = B.g; g.fillStyle = '#05060a'; g.strokeStyle = B.T.mh; g.lineWidth = 1.5; eartPath(g, eartRot([[31, 0], [0, -20], [-25, 0], [0, 20]], B.h)); g.fill(); g.stroke();
+      eartNeon(B, this.outline, 2.4);
+    },
+    live(e, T, t) {
+      ctx.strokeStyle = T.col; ctx.lineWidth = 2;
+      for (const [dx, a] of [[-18, 0.35], [-36, 0.2], [-54, 0.1]]) { ctx.globalAlpha *= a; ctx.beginPath(); this.outline.forEach((p, i) => i ? ctx.lineTo(p[0] + dx, p[1]) : ctx.moveTo(p[0] + dx, p[1])); ctx.closePath(); ctx.stroke(); ctx.globalAlpha /= a; }
+      ctx.globalAlpha *= 0.35; ctx.lineWidth = 2.4; ctx.beginPath();
+      for (const o of [0, -12, 12]) { const w = Math.sin(t * 5 + o) * 8; ctx.moveTo(-46, o); ctx.bezierCurveTo(-62, o - 12 + w, -78, o + 10 - w, -96, o); }
+      ctx.stroke(); ctx.globalAlpha /= 0.35;
+      eartGlowAt(22, 0, 14, T.col, 0.8); ctx.fillStyle = '#fff'; ctx.fillRect(14, -1, 16, 2);
+    }
+  },
+};
+function eartShadow() {
+  if (ART.shadow) return ART.shadow;
+  const S = 64, c = makeBuf(S, S), g = c.getContext('2d'), gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  return (ART.shadow = c);
+}
+/* In half steps, rounded up: the camera eases its zoom, and a key that
+   followed it exactly would bake every body afresh on every frame of a zoom. */
+const eartRes = () => Math.min(3, Math.ceil(DPR * Math.max(1, camZoom) * 2) / 2);
+const eartKey = (e, T, hb, res) => (e.type === 'boss' ? 'boss:' + e.boss : e.type) + T.col + (e.elite ? '*' : '') + hb + '|' + Math.round(e.r) + '|' + res;
+// one heading of one body: its bake, or null while a drawing of it is still being rasterised
+function eartBake(e, A, T, hb, h) {
+  const res = eartRes(), key = eartKey(e, T, hb, res);
+  let b = ART.cache.get(key);
+  if (b) { ART.cache.delete(key); ART.cache.set(key, b); return b.c ? b : null; }
+  const sc = e.r / (A.unit || 60);
+  if (A.svg) {
+    if (!A2.ok || A2.inflight > 512) return null;
+    /* A drawn body asks for every heading at once, the first time it is seen,
+       so that it has them all by the time it turns. */
+    const n = A.fixed ? 1 : ART.HEAD;
+    for (let i = 0; i < n; i++) {
+      const hb2 = (hb + i) % n, k2 = eartKey(e, T, hb2, res);
+      if (ART.cache.has(k2)) continue;
+      const b2 = { c: null, s: 0, px: 0 };
+      ART.cache.set(k2, b2);
+      eartSvgBake(b2, k2, A, T.col, hb2 * TAU / ART.HEAD, res, sc, !!e.elite);
+    }
+    b = ART.cache.get(key);
+  } else {
+    const w = Math.ceil((A.ext || 96) * sc * 2 * res) + 8;
+    const c = makeBuf(w, w), g = c.getContext('2d');
+    g.translate(w / 2, w / 2); g.scale(sc * res, sc * res);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    A.bake({ g, sc, res, h, T, elite: !!e.elite });
+    b = { c, s: w / res, px: w * w };
+    ART.cache.set(key, b); ART.px += b.px;
+  }
+  while (ART.cache.size > ART.max || ART.px > ART.maxPx) {
+    const k0 = ART.cache.keys().next().value, o = ART.cache.get(k0);
+    if (o === b) break;
+    ART.px -= o.px || 0; ART.cache.delete(k0);
+  }
+  return b && b.c ? b : null;
+}
+/* One body, built. Returns false when its type has no entry (the old polygon
+   is drawn then). ea: the body's alpha (faint while phased). */
+function eartDraw(e, ea) {
+  const A = e.type === 'boss' ? BOSS_ART[e.boss] : ENEMY_ART[e.type];
+  if (!A || !FXO.art || e.hacked || e.stitch || typeof e.col !== 'string' || e.col.length !== 7 || e.col[0] !== '#') return false;
+  const T = eartTones(e.col), sc = e.r / (A.unit || 60);
+  const ang = A.fixed ? 0 : e.ang || 0;
+  const n = ART.HEAD, hb0 = A.fixed ? 0 : ((Math.round(ang / (TAU / n)) % n) + n) % n;
+  let hb = hb0, b = eartBake(e, A, T, hb0, hb0 * TAU / n);
+  if (!b && A.svg && !A.fixed) {          // its heading is still being drawn: wear the nearest that is not
+    const res = eartRes();
+    for (let d = 1; d <= n / 2 && !b; d++) for (const s of [1, -1]) {
+      const o = ART.cache.get(eartKey(e, T, ((hb0 + s * d) % n + n) % n, res));
+      if (o && o.c) { b = o; hb = ((hb0 + s * d) % n + n) % n; break; }
+    }
+  }
+  if (!b) return false;                   // none yet: the old polygon, for a frame or two
+  const h = hb * TAU / n;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = ea * 0.6;
+  ctx.drawImage(eartShadow(), e.x + e.r * 0.15 - e.r * 1.2, e.y + e.r * 0.22 - e.r * 1.05, e.r * 2.4, e.r * 2.1);
+  ctx.globalAlpha = ea;
+  ctx.translate(e.x, e.y);
+  ctx.save(); ctx.rotate(ang - h); ctx.drawImage(b.c, -b.s / 2, -b.s / 2, b.s, b.s); ctx.restore();
+  ctx.rotate(e.ang || 0); ctx.scale(sc, sc);
+  // hurt: the facets flash white, never the neon; and the body gives a little
+  if (e.flash > 0.05) {
+    ctx.globalAlpha = ea * Math.min(0.62, e.flash * 0.75);
+    ctx.fillStyle = '#fff'; eartPath(ctx, A.outline); ctx.fill();
+    ctx.globalAlpha = ea;
+  }
+  if (A.live) A.live(e, T, uiTime);
+  ctx.restore();
+  return true;
+}
+
+/* ---- THE GRID's floor, rebuilt (THE REWORK): a circuit board you can stand
+   on. Three 512px chunks are baked once (substrate panels lit on one edge,
+   copper traces with a highlight, vias, raised chips with pins and silkscreen)
+   and laid by a hash of each chunk's place, so the floor never visibly
+   repeats; data pulses run the traces live. Drawing only: cosmetic rnd. */
+function eartGridChunk() {
+  const S = 512, res = Math.min(1.5, DPR), c = makeBuf(S * res, S * res), g = c.getContext('2d');
+  g.scale(res, res);
+  g.fillStyle = '#05060a'; g.fillRect(0, 0, S, S);
+  matMottle(g, S, '#16243c', 22, 0.05, 0.12, 20, 70);
+  const q = (a, b) => Math.round(rnd(a, b) / 32) * 32;
+  // substrate panels: a lit top-left lip, a dark bottom-right one
+  for (let i = 0; i < 4; i++) {
+    const w = q(224, 128), h = q(192, 96), x = q(S - w - 16, 16), y = q(S - h - 16, 16);
+    g.fillStyle = '#070c15'; g.fillRect(x, y, w, h);
+    g.strokeStyle = '#0d1626'; g.lineWidth = 1.5; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    g.strokeStyle = '#142238'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + 1, y + h - 1); g.lineTo(x + 1, y + 1); g.lineTo(x + w - 1, y + 1); g.stroke();
+    g.strokeStyle = '#04070d'; g.beginPath(); g.moveTo(x + w - 1, y + 2); g.lineTo(x + w - 1, y + h - 1); g.lineTo(x + 2, y + h - 1); g.stroke();
+  }
+  // copper traces on a 32 lattice, corners cut at 45deg; kept for the pulses
+  const traces = [];
+  for (let i = 0; i < 6; i++) {
+    let x = q(480, 32), y = q(480, 32); const pts = [[x, y]];
+    for (let k = 0; k < 3 + rndi(3); k++) {
+      if ((k + i) % 2) x = clamp(x + (rnd() < 0.5 ? -1 : 1) * q(160, 64), 24, S - 24); else y = clamp(y + (rnd() < 0.5 ? -1 : 1) * q(160, 64), 24, S - 24);
+      pts.push([x, y]);
+    }
+    const cut = [pts[0]];
+    for (let k = 1; k < pts.length - 1; k++) {
+      const a = pts[k - 1], b = pts[k], c2 = pts[k + 1], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l2 = Math.hypot(c2[0] - b[0], c2[1] - b[1]) || 1, r = Math.min(10, l1 / 2, l2 / 2);
+      cut.push([b[0] - (b[0] - a[0]) / l1 * r, b[1] - (b[1] - a[1]) / l1 * r], [b[0] + (c2[0] - b[0]) / l2 * r, b[1] + (c2[1] - b[1]) / l2 * r]);
+    }
+    cut.push(pts[pts.length - 1]);
+    const seg = []; let len = 0;
+    for (let k = 1; k < cut.length; k++) { const l = Math.hypot(cut[k][0] - cut[k - 1][0], cut[k][1] - cut[k - 1][1]); seg.push(l); len += l; }
+    if (len < 40) continue;
+    traces.push({ p: cut, seg, len });
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = '#0b1726'; g.lineWidth = 4; eartPath(g, cut, true); g.stroke();
+    g.save(); g.translate(-0.8, -1); g.strokeStyle = '#15283f'; g.lineWidth = 1; eartPath(g, cut, true); g.stroke(); g.restore();
+    for (const p of [cut[0], cut[cut.length - 1]]) {
+      g.fillStyle = '#05060a'; g.strokeStyle = '#1a3150'; g.lineWidth = 1.6; g.beginPath(); g.arc(p[0], p[1], 4.5, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = '#22446a'; g.beginPath(); g.arc(p[0] - 1, p[1] - 1, 1.6, 0, TAU); g.fill();
+    }
+  }
+  // raised chips: a shadow, pins, a lit lip, a label and a status light
+  for (let i = 0; i < 2; i++) {
+    const w = q(112, 64), h = q(48, 32), x = q(S - w - 24, 24), y = q(S - h - 24, 24);
+    g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x + 6, y + 8, w, h);
+    g.fillStyle = '#152a45'; for (let px = x + 8; px < x + w - 6; px += 13) { g.fillRect(px, y - 6, 5, 6); g.fillRect(px, y + h, 5, 6); }
+    g.fillStyle = '#09111f'; g.fillRect(x, y, w, h); g.strokeStyle = '#15273f'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    g.strokeStyle = '#22406a'; g.beginPath(); g.moveTo(x + 3, y + 1.5); g.lineTo(x + w - 3, y + 1.5); g.stroke();
+    g.fillStyle = '#1e3756'; g.font = '10px monospace'; g.fillText(['VR-01', 'U14', 'GRID', 'Q3', 'IC7'][rndi(5)], x + 9, y + h / 2 + 4);
+    g.strokeStyle = '#2c4d75'; g.beginPath(); g.arc(x + 9, y + 9, 2.4, 0, TAU); g.stroke();
+  }
+  g.fillStyle = '#142a44'; g.font = '9px monospace';
+  for (let i = 0; i < 5; i++) g.fillText(['R7', 'C12', 'D3', 'TP4', 'R21', 'L2'][rndi(6)], q(480, 24), q(490, 24));
+  return { c, traces };
+}
+function eartFloor(ox, oy) {
+  if (!ART.floor) ART.floor = [eartGridChunk(), eartGridChunk(), eartGridChunk()];
+  const S = 512, x0 = -ox, y0 = -oy, vw = W / camZoom, vh = H / camZoom;
+  const hash = (cx, cy) => ((cx * 73856093) ^ (cy * 19349663)) >>> 0;
+  const cx0 = Math.floor(x0 / S), cy0 = Math.floor(y0 / S), cx1 = Math.floor((x0 + vw) / S), cy1 = Math.floor((y0 + vh) / S);
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) ctx.drawImage(ART.floor[hash(cx, cy) % 3].c, cx * S, cy * S, S, S);
+  // data pulses: two to a chunk, running its traces
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    const hh = hash(cx, cy), v = ART.floor[hh % 3];
+    for (let k = 0; k < 2 && v.traces.length; k++) {
+      const tr = v.traces[(hh + k * 7) % v.traces.length], d0 = (uiTime * 150 + (hh % 997) + k * 431) % (tr.len + 260);
+      for (let j = 0; j < 3; j++) {
+        let d = d0 - j * 9; if (d < 0 || d > tr.len) continue;
+        let i = 0; while (i < tr.seg.length - 1 && d > tr.seg[i]) { d -= tr.seg[i]; i++; }
+        const a = tr.p[i], b = tr.p[i + 1], f = tr.seg[i] ? d / tr.seg[i] : 0;
+        drawGlow(cx * S + a[0] + (b[0] - a[0]) * f, cy * S + a[1] + (b[1] - a[1]) * f, 11 - j * 3, '#67e8f9', 0.75 - j * 0.22);
+      }
+    }
+  }
+  ctx.restore();
+  return true;
+}
+/* The fight lights the floor (THE REWORK): what emits pools its light under
+   it, and the floor steps back a little as the room fills, so bodies and
+   rounds sit above it. Drawing only. FXO.light. */
+const eartHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+function eartFloorLight() {
+  ctx.save();
+  const busy = clamp((ebullets.length + enemies.length * 0.5) / 60, 0, 1);
+  ctx.fillStyle = 'rgba(2,3,7,' + (0.08 + busy * 0.16).toFixed(3) + ')';
+  ctx.fillRect(_vx0, _vy0, _vx1 - _vx0, _vy1 - _vy0);
+  ctx.globalCompositeOperation = 'lighter';
+  if (P && state !== 'dead') drawGlow(P.x, P.y, 240, COL.player, 0.2);
+  let k = 0;
+  for (const b of bullets) { if (k++ > 120) break; if (inView(b.x, b.y, 60)) drawGlow(b.x, b.y, 56, eartHex(b.col) ? b.col : COL.bullet, 0.09); }
+  k = 0;
+  for (const b of ebullets) { if (k++ > 160) break; if (inView(b.x, b.y, 80)) drawGlow(b.x, b.y, 80, eartHex(b.col) ? b.col : '#f0abfc', 0.14); }
+  for (const r of rings) { if (inView(r.x, r.y, r.r * 2)) drawGlow(r.x, r.y, Math.max(30, r.r * 1.8), eartHex(r.color) ? r.color : '#ffffff', 0.36 * r.life / r.max); }
+  for (const e of enemies) {
+    if (e.dead || !inView(e.x, e.y, 90) || !eartHex(e.col)) continue;
+    drawGlow(e.x, e.y, e.r * (e.type === 'boss' ? 2.6 : 3.4), e.col, e.type === 'boss' ? 0.26 : e.elite ? 0.17 : 0.1);
+  }
+  ctx.restore();
+}
+
+/* ===========================================================================
+   THE REWORK, PART TWO: BODIES FROM THE DRAWINGS (Dec 2026)
+   The rest of the bodies are written the way the design canvas draws them:
+   as SVG, built on the same six layers, which the browser rasterises once
+   into the same cache the hand-built bodies use (ART.cache). A drawing is
+   made per heading bucket with the key light turned into the body's own
+   frame, so the light still stays in the world as a body turns. Rasterising
+   is the browser's and arrives a moment later: until a body's first heading
+   lands it keeps the old polygon, and until the one it faces lands it wears
+   the nearest one that has. Where the browser cannot (no Image, no Blob: the
+   test harness), nothing changes at all.
+   What a fight reads (a cone, a mirrored arc, a shield, a spare life, a
+   plate) is never baked: it stays live, drawn from the body's own state.
+   Drawing only, like the rest of THE REWORK. FXO.art switches it off.
+=========================================================================== */
+const A2 = {
+  ok: typeof Image !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' &&
+      typeof URL.createObjectURL === 'function',
+  L: [-0.6, -0.8],          // the key light in the frame of the body being drawn
+  k: 1,                     // body units to screen pixels, for the drawing in hand
+  elite: false,
+  tones: new Map(),
+  inflight: 0               // drawings asked for and not landed: where they never land (a harness), this caps them
+};
+const a2f = n => (Math.round(n * 10) / 10).toString();
+const a2D = vs => 'M' + vs.map(p => a2f(p[0]) + ' ' + a2f(p[1])).join(' L') + ' Z';
+const a2P = (d, a) => '<path d="' + d + '" ' + a + '/>';
+const a2Pt = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+const a2Rot = (vs, a, c) => { const x0 = c ? c[0] : 0, y0 = c ? c[1] : 0, cs = Math.cos(a), sn = Math.sin(a);
+  return vs.map(p => [x0 + p[0] * cs - p[1] * sn, y0 + p[0] * sn + p[1] * cs]); };
+const a2Mv = (vs, dx, dy) => vs.map(p => [p[0] + dx, p[1] + dy]);
+const a2Hex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+function a2Tones(col) {
+  let T = A2.tones.get(col);
+  if (T) return T;
+  const c = eartRGB(col), m = t => a2Hex([5 + (c[0] - 5) * t, 6 + (c[1] - 6) * t, 10 + (c[2] - 10) * t]);
+  T = { col, hi: m(0.5), mh: m(0.34), face: m(0.24), mid: m(0.18), lo: m(0.095), seam: m(0.05),
+        core: a2Hex(c.map(v => v + (255 - v) * 0.78)) };
+  A2.tones.set(col, T);
+  return T;
+}
+function a2Out(a, b, c) {
+  let nx = b[1] - a[1], ny = -(b[0] - a[0]);
+  const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+  if (nx * ((a[0] + b[0]) / 2 - c[0]) + ny * ((a[1] + b[1]) / 2 - c[1]) < 0) { nx = -nx; ny = -ny; }
+  return [nx, ny];
+}
+const a2Lit = n => n[0] * A2.L[0] + n[1] * A2.L[1];
+// a raised plate: a bevel ring of trapezoids round an inset top face
+function a2Bevel(vs, inset, T, o) {
+  o = o || {};
+  const c = o.c || eartCen(vs), inn = vs.map(p => [c[0] + (p[0] - c[0]) * inset, c[1] + (p[1] - c[1]) * inset]);
+  let s = '';
+  for (let i = 0; i < vs.length; i++) {
+    const a = vs[i], b = vs[(i + 1) % vs.length], k = a2Lit(a2Out(a, b, c));
+    s += a2P(a2D([a, b, inn[(i + 1) % vs.length], inn[i]]), 'fill="' + T[eartShade(k)] + '"');
+    if (k > 0.25) {
+      const pl = q => [q[0] + (c[0] - q[0]) * 0.05, q[1] + (c[1] - q[1]) * 0.05];
+      s += a2P('M' + pl(a).map(a2f).join(' ') + ' L' + pl(b).map(a2f).join(' '),
+        'stroke="#fff" stroke-opacity="' + (0.1 + 0.28 * (k - 0.25)).toFixed(2) + '" stroke-width="1.5" stroke-linecap="round"');
+    }
+  }
+  s += a2P(a2D(inn), 'fill="' + (o.face || T.face) + '"') + a2P(a2D(inn), 'fill="url(#bev)" opacity=".55"');
+  s += a2P(a2D(inn), 'fill="none" stroke="' + (A2.elite ? COL.elite : T.seam) + '" stroke-width="' + (A2.elite ? a2f(Math.max(1.6, 1.4 / A2.k)) : '1.6') + '" stroke-linejoin="round"');
+  return s;
+}
+// a faceted pyramid: triangles from one apex to every edge, and its ridges
+function a2Fan(vs, c, T, op) {
+  let s = '';
+  for (let i = 0; i < vs.length; i++) {
+    const a = vs[i], b = vs[(i + 1) % vs.length];
+    s += a2P(a2D([c, a, b]), 'fill="' + T[eartShade(a2Lit(a2Out(a, b, c)))] + '"' + (op ? ' fill-opacity="' + op + '"' : ''));
+  }
+  return s + a2P(vs.map(p => 'M' + a2f(c[0]) + ' ' + a2f(c[1]) + ' L' + a2f(p[0]) + ' ' + a2f(p[1])).join(' '), 'stroke="#fff" stroke-opacity=".13" stroke-width="1.1"');
+}
+// the neon tube and its hot core; never thinner on screen than it can be read
+function a2Neon(d, T, w, extra) {
+  const W = Math.max(w || 4.5, 2.4 / A2.k);
+  return a2P(d, 'fill="none" stroke="' + T.col + '" stroke-width="' + a2f(W) + '" stroke-linejoin="round" stroke-linecap="round" filter="url(#g)"' + (extra || '')) +
+         a2P(d, 'fill="none" stroke="' + T.core + '" stroke-width="' + a2f(W * 0.32) + '" stroke-linejoin="round" stroke-linecap="round"' + (extra || ''));
+}
+const a2Eye = (x, y, T, r) => '<circle cx="' + a2f(x) + '" cy="' + a2f(y) + '" r="' + a2f(r || 9) + '" fill="' + T.col + '" filter="url(#g)"/><circle cx="' + a2f(x) + '" cy="' + a2f(y) + '" r="' + a2f((r || 9) * 0.45) + '" fill="#fff"/>';
+const a2Led = (pts, T) => pts.map(p => '<circle cx="' + a2f(p[0]) + '" cy="' + a2f(p[1]) + '" r="1.8" fill="' + T.core + '" filter="url(#g)"/>').join('');
+// a raised boss: its lit rim on the light's side, its dark one away from it
+function a2Disc(cx, cy, r, T, o) {
+  o = o || {};
+  const la = Math.atan2(A2.L[1], A2.L[0]), w = o.w || 3;
+  const arc = (a0, a1, col) => { const p = [cx + Math.cos(a0) * r, cy + Math.sin(a0) * r], q = [cx + Math.cos(a1) * r, cy + Math.sin(a1) * r];
+    return a2P('M' + a2f(p[0]) + ' ' + a2f(p[1]) + ' A' + a2f(r) + ' ' + a2f(r) + ' 0 0 1 ' + a2f(q[0]) + ' ' + a2f(q[1]), 'fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linecap="round"'); };
+  return '<circle cx="' + a2f(cx) + '" cy="' + a2f(cy) + '" r="' + a2f(r) + '" fill="' + (o.fill || T.mid) + '"/>' + arc(la - 1.2, la + 1.2, T.hi) + arc(la + Math.PI - 1.2, la + Math.PI + 1.2, T.lo);
+}
+function a2Ell(cx, cy, rx, ry, rot) {
+  const k = 0.5523, c = Math.cos((rot || 0) * Math.PI / 180), s = Math.sin((rot || 0) * Math.PI / 180);
+  const p = [[rx, 0], [rx, ry * k], [rx * k, ry], [0, ry], [-rx * k, ry], [-rx, ry * k], [-rx, 0], [-rx, -ry * k], [-rx * k, -ry], [0, -ry], [rx * k, -ry], [rx, -ry * k]]
+    .map(q => [cx + q[0] * c - q[1] * s, cy + q[0] * s + q[1] * c]);
+  const j = i => a2f(p[i][0]) + ' ' + a2f(p[i][1]);
+  return 'M' + j(0) + ' C' + j(1) + ' ' + j(2) + ' ' + j(3) + ' C' + j(4) + ' ' + j(5) + ' ' + j(6) + ' C' + j(7) + ' ' + j(8) + ' ' + j(9) + ' C' + j(10) + ' ' + j(11) + ' ' + j(0) + ' Z';
+}
+const a2Arc = (r, a0, a1) => { const p = a2Pt(r, a0), q = a2Pt(r, a1); return 'M' + a2f(p[0]) + ' ' + a2f(p[1]) + ' A' + a2f(r) + ' ' + a2f(r) + ' 0 ' + (a1 - a0 > Math.PI ? 1 : 0) + ' 1 ' + a2f(q[0]) + ' ' + a2f(q[1]); };
+/* The drawing's own glows and gradients. The glow never blurs less than a
+   screen pixel and a half, and the lit gradients face the light in hand. */
+function a2Defs() {
+  const lx = A2.L[0], ly = A2.L[1], g = a2f(Math.max(3, 1.5 / A2.k)), gw = a2f(Math.max(9, 4 / A2.k));
+  const lin = (id, stops) => '<linearGradient id="' + id + '" x1="' + a2f(0.5 + lx * 0.5) + '" y1="' + a2f(0.5 + ly * 0.5) + '" x2="' + a2f(0.5 - lx * 0.5) + '" y2="' + a2f(0.5 - ly * 0.5) + '">' + stops + '</linearGradient>';
+  const rad = (id, stops, r) => '<radialGradient id="' + id + '" cx="' + a2f(0.5 + lx * 0.18) + '" cy="' + a2f(0.5 + ly * 0.18) + '" r="' + (r || '.8') + '">' + stops + '</radialGradient>';
+  const st = (o, c, a) => '<stop offset="' + o + '" stop-color="' + c + '"' + (a != null ? ' stop-opacity="' + a + '"' : '') + '/>';
+  return '<filter id="g" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="' + g + '" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+    '<filter id="gw" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="' + gw + '"/></filter>' +
+    lin('bev', st(0, '#fff', 0.3) + st(0.5, '#fff', 0) + st(1, '#000', 0.5)) +
+    lin('mirr', st(0, '#ccfbf1', 0.7) + st(0.5, '#5eead4', 0.1) + st(1, '#ccfbf1', 0.4)) +
+    lin('prismG', st(0, '#ecfeff', 0.8) + st(0.5, '#a5f3fc', 0.25) + st(1, '#c4b5fd', 0.6)) +
+    rad('clothG', st(0, '#f8fafc') + st(0.6, '#cbd5e1') + st(1, '#64748b'), '.9') +
+    rad('domeG', st(0, '#f7fee7', 0.55) + st(1, '#bef264', 0.08)) +
+    rad('goldG', st(0, '#fffbeb') + st(0.35, '#fde047') + st(1, '#a16207')) +
+    '<radialGradient id="voidG" cx=".5" cy=".5" r=".5">' + st(0, '#000') + st(0.7, '#120418') + st(1, '#f0abfc', 0.5) + '</radialGradient>' +
+    '<radialGradient id="melt" cx="' + a2f(lx * 14) + '" cy="' + a2f(ly * 14) + '" r="58" gradientUnits="userSpaceOnUse">' + st(0, '#fffbeb') + st(0.22, '#fde047') + st(0.55, '#fb923c') + st(0.85, '#c2410c') + st(1, '#7c2d12') + '</radialGradient>' +
+    '<radialGradient id="heat" cx="0" cy="0" r="168" gradientUnits="userSpaceOnUse">' + st(0, '#f97316', 0.3) + st(0.6, '#f97316', 0.1) + st(1, '#f97316', 0) + '</radialGradient>';
+}
+
+/* Rasterise one heading of one body into the cache entry b, which already
+   holds its place there; when it lands, b gets its canvas. */
+function eartSvgBake(b, key, A, col, h, res, sc, elite) {
+  const k = sc * res, w = Math.ceil((A.ext || 100) * k * 2) + 8, vw = w / k;
+  const c0 = Math.cos(-h), s0 = Math.sin(-h);
+  A2.L = [ART.L[0] * c0 - ART.L[1] * s0, ART.L[0] * s0 + ART.L[1] * c0];
+  A2.k = sc; A2.elite = elite;
+  let body;
+  try { body = A.svg(a2Tones(col), elite); } catch (err) { b.bad = true; return; }
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + w + '" viewBox="' +
+    a2f(-vw / 2) + ' ' + a2f(-vw / 2) + ' ' + a2f(vw) + ' ' + a2f(vw) + '"><defs>' + a2Defs() + '</defs>' + body + '</svg>';
+  let url;
+  A2.inflight++;
+  try { url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); } catch (err) { A2.inflight--; b.bad = true; return; }
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url); A2.inflight--;
+    if (ART.cache.get(key) !== b) return;            // let go of (a heal, or old) while it was drawn
+    const c = makeBuf(w, w), g = c.getContext('2d');
+    g.translate(w / 2, w / 2); g.rotate(h); g.drawImage(img, -w / 2, -w / 2, w, w);
+    b.c = c; b.s = w / res; b.px = w * w; ART.px += b.px;
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); A2.inflight--; b.bad = true; };
+  img.src = url;
+}
+
+/* ------------------------- the other core bodies -------------------------
+   Body units: a radius of 60 is the body's own radius, facing +x. */
+Object.assign(ENEMY_ART, {
+  // CLUTCH: an egg pod with a window, and what is curled up inside it
+  egg: {
+    unit: 60, ext: 84, outline: eartPoly(5, 58, 0).map(p => [p[0] * 0.9, p[1]]),
+    svg(T) {
+      const pent = eartPoly(5, 58, 0).map(p => [p[0] * 0.9, p[1]]);
+      return a2Bevel(pent, 0.7, T) +
+        '<ellipse rx="28" ry="24" fill="#03110a" stroke="' + T.mh + '" stroke-width="2"/><ellipse rx="26" ry="22" fill="' + T.col + '" opacity=".16"/>' +
+        a2P('M14 -2 L-12 -14 L-6 -2 L-12 10 Z', 'fill="' + T.lo + '" stroke="' + T.col + '" stroke-width="1.6" stroke-opacity=".7"') +
+        a2P('M-20 -14 C-10 -24 10 -24 20 -12 M-22 12 C-8 22 12 22 22 10', 'fill="none" stroke="' + T.col + '" stroke-opacity=".5" stroke-width="1.4" stroke-dasharray="3 3"') +
+        a2P('M40 -20 L30 -10 L36 -4 L26 6', 'fill="none" stroke="' + T.core + '" stroke-width="1.6" filter="url(#g)"') +
+        a2Neon(a2D(pent), T, 4.5) + a2Led([[-40, -18], [-40, 18]], T);
+    }
+  },
+  // REVENANT: armour that will not take its first death; the spare life is live (eartOver)
+  revenant: {
+    unit: 60, ext: 80, outline: eartPoly(5, 58, 0),
+    svg(T) {
+      const pent = eartPoly(5, 58, 0);
+      return a2Bevel(pent, 0.6, T) + a2Neon(a2D(pent), T, 4.5) +
+        a2P('M-10 -8 L6 -8 L6 8 L-10 8 Z', 'fill="#0b0b10" stroke="' + T.core + '" stroke-width="1.4"') + a2Eye(18, 0, T, 8) +
+        a2P('M-24 -22 L-34 -30 M-24 22 L-34 30', 'stroke="' + T.hi + '" stroke-width="3" stroke-linecap="round"');
+    }
+  },
+  // REDACTOR: a projector; the cone it strikes your fire out of is live
+  redactor: {
+    unit: 60, ext: 76, outline: [[-44, -40], [34, -40], [34, 40], [-44, 40]],
+    svg(T) {
+      const box = [[-44, -40], [34, -40], [34, 40], [-44, 40]];
+      return a2Bevel(box, 0.66, T, { c: [-5, 0] }) +
+        '<g fill="#000"><rect x="-34" y="-26" width="36" height="7"/><rect x="-34" y="-8" width="44" height="7"/><rect x="-34" y="10" width="28" height="7"/></g>' +
+        a2Neon(a2D(box), T, 4.5) +
+        '<rect x="30" y="-16" width="10" height="32" rx="3" fill="' + T.col + '" filter="url(#g)"/><rect x="33" y="-11" width="4" height="22" fill="#fff"/>';
+    }
+  },
+  // MIMIC: your own hull in mirror glass, your gun on it
+  mimic: {
+    unit: 60, ext: 80, outline: [[62, 0], [-30, -44], [-14, -12], [-36, 0], [-14, 12], [-30, 44]],
+    svg(T) {
+      const hull = [[62, 0], [-30, -44], [-14, -12], [-36, 0], [-14, 12], [-30, 44]];
+      return a2Fan(hull, [6, 0], T) + '<path d="M62 0 L-30 -44 L-14 -12 Z" fill="url(#mirr)" opacity=".75"/>' + a2Neon(a2D(hull), T, 4.5) +
+        '<rect x="20" y="-4" width="40" height="8" rx="2" fill="' + T.mid + '" stroke="' + T.core + '" stroke-width="1.2"/>' +
+        a2P('M-6 -28 L18 -6 M-2 28 L22 6', 'stroke="#fff" stroke-opacity=".45" stroke-width="2"') + a2Eye(6, 0, T, 7);
+    }
+  },
+  // PRISM: a crystal hull; the plate that throws your fire back is live, where it faces
+  prism: {
+    unit: 60, ext: 76, outline: eartPoly(6, 54, 0),
+    svg(T) {
+      const hexv = eartPoly(6, 54, 0);
+      let facets = '';
+      for (let i = 0; i < 6; i++) { const a = hexv[i], b = hexv[(i + 1) % 6]; facets += a2P('M' + a2f(a[0] * 0.6) + ' ' + a2f(a[1] * 0.6) + ' L' + a2f(b[0] * 0.6) + ' ' + a2f(b[1] * 0.6) + ' L0 0 Z', 'fill="url(#prismG)" opacity="' + (0.18 + (i % 2) * 0.16) + '"'); }
+      return a2Bevel(hexv, 0.6, T) + facets + a2Neon(a2D(hexv), T, 4) + a2Eye(-6, 0, T, 8);
+    }
+  },
+  // AEGIS: a heavy hex with a gold fin at its bare back; its mirror is live (specDraw)
+  aegis: {
+    unit: 60, ext: 78, outline: eartPoly(6, 58, 0),
+    svg(T) {
+      const hexv = eartPoly(6, 58, 0);
+      return a2Bevel(hexv, 0.6, T) + a2Bevel(eartPoly(6, 30, 0), 0.6, T, { face: T.lo }) + a2Neon(a2D(hexv), T, 4.5) +
+        a2P('M-40 0 L-56 -12 L-50 0 L-56 12 Z', 'fill="#fbbf24" stroke="#fde68a"') +
+        a2P('M20 -26 L44 -12 M20 26 L44 12', 'stroke="#e0f2fe" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round"') + a2Eye(0, 0, T, 9);
+    }
+  },
+  // BASTION: scale armour of many small plates, so no single blow takes much
+  bastion: {
+    unit: 60, ext: 84, outline: eartPoly(16, 72, 0),
+    svg(T) {
+      let sc = '';
+      for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 16; i++) {
+        const R0 = ring ? 40 : 58, R1 = ring ? 56 : 72, a0 = i * Math.PI / 8 + (ring ? 0.2 : 0) + 0.03, a1 = a0 + Math.PI / 8 - 0.06;
+        const p = [a2Pt(R1, a0), a2Pt(R1, a1), a2Pt(R0, a1), a2Pt(R0, a0)], m = (a0 + a1) / 2;
+        sc += a2P(a2D(p), 'fill="' + T[eartShade(a2Lit([Math.cos(m), Math.sin(m)]))] + '" stroke="' + T.seam + '" stroke-width="1.2"');
+      }
+      return sc + a2Bevel(eartPoly(8, 38, Math.PI / 8), 0.6, T) + a2Neon(a2D(eartPoly(8, 72, 0.03)), T, 3) + a2Eye(0, 0, T, 11);
+    }
+  },
+  // LONGWATCH: a long rifle body braced on a bipod; its sight line is live (specDrawTells)
+  longwatch: {
+    unit: 60, ext: 104, outline: [[76, 0], [-44, -36], [-44, 36]],
+    svg(T) {
+      const tri = [[76, 0], [-44, -36], [-44, 36]];
+      return a2P('M-10 -20 L-36 -60 M-10 20 L-36 60', 'stroke="' + T.mh + '" stroke-width="5" stroke-linecap="round"') + a2Fan(tri, [-6, 0], T) + a2Neon(a2D(tri), T, 4) +
+        '<rect x="0" y="-4" width="96" height="8" rx="2" fill="' + T.lo + '" stroke="' + T.core + '" stroke-width="1.4"/>' +
+        a2Disc(-6, -22, 12, T, { fill: '#0b0614', w: 3 }) + '<circle cx="96" r="3" fill="#fff" filter="url(#g)"/>';
+    },
+    live(e, T) {            // the scope's lens: dim while it hunts, white when it has you
+      const on = e.state === 1;
+      ctx.fillStyle = on ? '#ffffff' : T.col;
+      ctx.globalAlpha *= on ? 1 : 0.8;
+      ctx.beginPath(); ctx.arc(-6, -22, on ? 6 : 5, 0, TAU); ctx.fill();
+    }
+  },
+  // LEGION: a core under a dome; its cells are bodies of their own
+  legion: {
+    unit: 60, ext: 70, outline: eartPoly(7, 40, 0).map(p => [p[0] * 1.45, p[1] * 1.45]),
+    svg(T) {
+      const hep = eartPoly(7, 58, 0);
+      return a2Bevel(hep, 0.6, T) + a2Neon(a2D(hep), T, 4) + '<circle r="42" fill="url(#domeG)"/><circle r="42" fill="none" stroke="' + T.core + '" stroke-width="1.6" stroke-dasharray="6 4"/>' + a2Eye(0, 0, T, 12);
+    }
+  },
+  // LEGION's cell: a small plate on its tether
+  cell: {
+    unit: 60, ext: 72, outline: eartPoly(4, 58, Math.PI / 4),
+    svg(T) {
+      const sq = eartPoly(4, 58, Math.PI / 4);
+      return a2Bevel(sq, 0.5, T) + a2Neon(a2D(sq), T, 5) + '<circle r="10" fill="' + T.core + '" filter="url(#g)"/>';
+    }
+  }
+});
+
+/* ------------------------------- the bosses -------------------------------
+   Boss units: a radius of 96 is the boss's own radius. What each fight draws
+   from its state (FORGEHEART's plates, THE OTHER's legs, THE BOOKKEEPER's
+   ledger and shields, THE SHOPKEEPER's counter and coin) is left to it. */
+const BOSS_ART = {
+  // THE WARDEN: built to stop you. Buttressed, one great lens, its rings racked to throw
+  warden: {
+    unit: 96, ext: 150, outline: eartPoly(8, 96, Math.PI / 8),
+    svg(T) {
+      const oct = eartPoly(8, 96, Math.PI / 8);
+      let fins = '';
+      for (let i = 0; i < 8; i++) fins += a2Bevel(a2Rot([[92, -16], [128, -10], [128, 10], [92, 16]], i * Math.PI / 4 + Math.PI / 8), 0.5, T);
+      return fins + a2Bevel(oct, 0.72, T) + a2Neon(a2D(oct), T, 6) + a2Bevel(eartPoly(8, 50, Math.PI / 8), 0.6, T, { face: T.lo }) +
+        [0, 1, 2].map(i => '<ellipse cx="' + (-112 - i * 9) + '" cy="0" rx="10" ry="30" fill="none" stroke="#fca5a5" stroke-width="5"/>').join('') +
+        '<circle r="30" fill="#1a0404" stroke="' + T.hi + '" stroke-width="3"/><circle r="22" fill="' + T.col + '" filter="url(#g)"/>' +
+        a2P('M-70 -24 L-60 -32 L-50 -24 M-70 24 L-60 32 L-50 24', 'fill="none" stroke="#fecaca" stroke-width="3"');
+    },
+    live(e, T, t) {         // the lens, with its glint where the light is
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.55 + Math.sin(t * 3) * 0.2).toFixed(2) + ')';
+      const c = Math.cos(-(e.ang || 0)), s = Math.sin(-(e.ang || 0)), gx = ART.L[0] * c - ART.L[1] * s, gy = ART.L[0] * s + ART.L[1] * c;
+      ctx.beginPath(); ctx.arc(gx * 8, gy * 8, 7, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  },
+  // FORGEHEART: THE CRUCIBLE. A hex of vented armour round a bowl of metal; the plates are the fight's
+  forgeheart: {
+    unit: 96, ext: 130, outline: eartPoly(6, 96, 0),
+    svg(T) {
+      const R = 96, hex = eartPoly(6, R, 0), inner = hex.map(p => [p[0] * 0.7, p[1] * 0.7]);
+      let s = '<circle r="160" fill="url(#heat)"/>';
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, c = a2Pt(R + 5, a), n = [Math.cos(a), Math.sin(a)], tg = [-n[1], n[0]], w = 5, l = 14;
+        const fin = [[c[0] + tg[0] * w, c[1] + tg[1] * w], [c[0] + tg[0] * w + n[0] * l, c[1] + tg[1] * w + n[1] * l], [c[0] - tg[0] * w + n[0] * l, c[1] - tg[1] * w + n[1] * l], [c[0] - tg[0] * w, c[1] - tg[1] * w]];
+        s += a2P(a2D(fin), 'fill="' + T[eartShade(a2Lit(n))] + '" stroke="' + T.seam + '" stroke-width="1.4"');
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = hex[i], b = hex[(i + 1) % 6], c2 = inner[(i + 1) % 6], d = inner[i], m = (i + 0.5) * Math.PI / 3, k = a2Lit([Math.cos(m), Math.sin(m)]);
+        s += a2P(a2D([a, b, c2, d]), 'fill="' + T[eartShade(k)] + '"');
+        if (k > 0.25) s += a2P('M' + a.map(v => a2f(v * 0.97)).join(' ') + ' L' + b.map(v => a2f(v * 0.97)).join(' '), 'stroke="#fff" stroke-opacity="' + (0.12 + 0.3 * k).toFixed(2) + '" stroke-width="2" stroke-linecap="round"');
+        const mid = [(a[0] + b[0] + c2[0] + d[0]) / 4, (a[1] + b[1] + c2[1] + d[1]) / 4], tg = [-Math.sin(m), Math.cos(m)];
+        for (const o of [-12, 0, 12]) s += a2P('M' + a2f(mid[0] + tg[0] * o - Math.cos(m) * 5) + ' ' + a2f(mid[1] + tg[1] * o - Math.sin(m) * 5) + ' L' + a2f(mid[0] + tg[0] * o + Math.cos(m) * 5) + ' ' + a2f(mid[1] + tg[1] * o + Math.sin(m) * 5), 'stroke="#fb923c" stroke-width="3" stroke-linecap="round" filter="url(#g)"');
+        for (const q of [0.15, 0.85]) { const p = [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; s += '<circle cx="' + a2f(p[0] * 0.93) + '" cy="' + a2f(p[1] * 0.93) + '" r="2.4" fill="' + T.lo + '" stroke="' + T.hi + '" stroke-width="1"/>'; }
+      }
+      const CR = R * 0.56;
+      s += a2P(a2D(inner), 'fill="' + T.face + '"') + a2P(a2D(inner), 'fill="none" stroke="' + T.seam + '" stroke-width="2"');
+      s += '<circle r="' + a2f(CR + 7) + '" fill="' + T.lo + '"/>' + a2Disc(0, 0, CR + 3, T, { fill: T.lo, w: 4 });
+      s += '<circle r="' + a2f(CR) + '" fill="url(#melt)"/>';
+      for (const [x, y, rx, ry, r] of [[-21, -11, 12, 8, 20], [13, -18, 10, 6, -30], [20, 12, 11, 7, 40], [-10, 20, 9, 5.5, 10], [-28, 10, 6.5, 4.4, -20], [4, 2, 5.5, 4, 60]])
+        s += '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" transform="rotate(' + r + ' ' + x + ' ' + y + ')" fill="#2a1206" stroke="#fdba74" stroke-opacity=".7" stroke-width="1.2"/>';
+      s += '<circle r="' + a2f(CR) + '" fill="none" stroke="#fde68a" stroke-width="2" filter="url(#g)"/>';
+      return s + a2Neon(a2D(hex), T, 5.5);
+    },
+    live(e, T, t) {         // the metal breathes
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(253,224,71,' + (0.14 + Math.sin(t * 2.2) * 0.08).toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(0, 0, 50, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  },
+  // BROODMOTHER: a carapace with its egg sacs behind, mandibles, and the brood round the rim
+  broodmother: {
+    unit: 96, ext: 150, outline: eartPoly(7, 82, 0),
+    svg(T) {
+      const hep = eartPoly(7, 82, 0);
+      return [0, 1, 2].map(i => a2P(a2Ell(-110 - i * 30, 0, 40 - i * 8, 48 - i * 10), 'fill="' + [T.mh, T.mid, T.lo][i] + '" stroke="' + T.col + '" stroke-width="2" stroke-opacity=".6"')).reverse().join('') +
+        a2Bevel(hep, 0.66, T) + a2Neon(a2D(hep), T, 5.5) +
+        a2P('M78 -24 C112 -40 124 -16 104 -4 M78 24 C112 40 124 16 104 4', 'fill="none" stroke="#bbf7d0" stroke-width="7" stroke-linecap="round"') +
+        a2P('M78 -24 C112 -40 124 -16 104 -4 M78 24 C112 40 124 16 104 4', 'fill="none" stroke="' + T.col + '" stroke-width="2"') +
+        eartPoly(7, 64, 0.45).map(p => a2Disc(p[0], p[1], 11, T, { fill: '#0f2d19', w: 3 }) + '<circle cx="' + a2f(p[0]) + '" cy="' + a2f(p[1]) + '" r="5" fill="' + T.col + '" filter="url(#g)"/>').join('') +
+        a2Eye(30, -14, T, 9) + a2Eye(30, 14, T, 9);
+    },
+    live(e, T, t) {         // the brood stirs in its sacs
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 7; i++) {
+        const p = a2Pt(64, 0.45 + i * TAU / 7), a = 0.25 + 0.25 * Math.sin(t * 2.6 + i * 1.7);
+        ctx.fillStyle = 'rgba(187,247,208,' + a.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, TAU); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  },
+  // THE ARCHIVIST: a lectern with the ledger open, the quill out; its index cards circle live
+  archivist: {
+    unit: 96, ext: 140, outline: eartPoly(5, 84, 0),
+    svg(T) {
+      const pent = eartPoly(5, 84, 0);
+      return a2Bevel(pent, 0.7, T) + a2Neon(a2D(pent), T, 5.5) +
+        '<g transform="rotate(-8)"><path d="M0 -40 C-20 -46 -44 -42 -52 -36 L-52 34 C-44 28 -20 26 0 32 Z" fill="#ede9fe"/><path d="M0 -40 C20 -46 44 -42 52 -36 L52 34 C44 28 20 26 0 32 Z" fill="#ddd6fe"/><path d="M0 -40 V32" stroke="#8b5cf6" stroke-width="2"/>' +
+        [-26, -16, -6, 4, 14].map(y => '<path d="M-44 ' + y + ' h36 M8 ' + y + ' h36" stroke="#7c3aed" stroke-opacity=".5" stroke-width="1.4"/>').join('') + '</g>' +
+        a2P('M30 -60 L80 -110', 'stroke="#f5f3ff" stroke-width="4" stroke-linecap="round"') +
+        a2P('M80 -110 C96 -120 106 -112 100 -98 C92 -100 86 -104 80 -110 Z', 'fill="#c4b5fd" stroke="#f5f3ff" stroke-width="1.4"');
+    },
+    live(e, T, t) {         // the index, filed round it, turning whichever way it faces
+      for (let i = 0; i < 10; i++) {
+        const a = t * 0.45 + i * TAU / 10 - (e.ang || 0), p = a2Pt(128, a);
+        ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(a + Math.PI / 2);
+        ctx.fillStyle = '#1c1236'; ctx.fillRect(-13, -9, 26, 18);
+        ctx.strokeStyle = T.col; ctx.lineWidth = 1.6; ctx.strokeRect(-13, -9, 26, 18);
+        ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-8, -3); ctx.lineTo(6, -3); ctx.moveTo(-8, 2); ctx.lineTo(2, 2); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  },
+  // THE NULL: a hole in the room with an accretion ring and twelve shards turning
+  nullcore: {
+    unit: 96, ext: 160, outline: eartPoly(12, 92, Math.PI / 12),
+    svg(T) {
+      let petals = '';
+      for (let i = 0; i < 12; i++) { const p = a2Rot([[100, -9], [146, 0], [100, 9], [88, 0]], i * Math.PI / 6); petals += a2Fan(p, eartCen(p), T) + a2Neon(a2D(p), T, 2.5); }
+      return a2Bevel(eartPoly(12, 92, Math.PI / 12), 0.88, T, { face: '#08020c' }) + petals +
+        '<circle r="54" fill="url(#voidG)"/><circle r="38" fill="#000"/>' + a2Neon(a2D(eartPoly(12, 92, Math.PI / 12)), T, 4);
+    },
+    live(e, T, t) {         // the ring, tilted and turning, passing behind the dark and in front of it
+      ctx.save(); ctx.rotate(t * 0.7 - (e.ang || 0));
+      ctx.strokeStyle = T.col; ctx.lineWidth = 6; ctx.globalAlpha *= 0.85;
+      ctx.beginPath(); ctx.ellipse(0, 0, 74, 26, 0, Math.PI, TAU); ctx.stroke();
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, 36, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 0, 74, 26, 0, 0, Math.PI); ctx.stroke();
+      ctx.strokeStyle = T.col; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.ellipse(0, 0, 74, 26, 0, 0, Math.PI); ctx.stroke();
+      ctx.restore();
+    }
+  },
+  // THE CURATOR: a plinth with a glass on its face, and the room it keeps roped off
+  curator: {
+    unit: 96, ext: 150, outline: eartPoly(5, 74, 0),
+    svg(T) {
+      const pent = eartPoly(5, 74, 0), items = ['#f472b6', '#fbbf24', '#4ade80', '#38bdf8', '#c084fc', '#fb923c'];
+      let cases = '', rope = '';
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + 0.3, p = a2Pt(118, a), q = a2Pt(118, a + Math.PI / 3);
+        cases += '<g transform="translate(' + a2f(p[0]) + ' ' + a2f(p[1]) + ')"><rect x="-15" y="-15" width="30" height="30" fill="#11141c" stroke="#94a3b8" stroke-width="2"/><rect x="-11" y="-11" width="22" height="22" fill="#e2e8f0" fill-opacity=".06" stroke="#f8fafc" stroke-opacity=".6"/><path d="M0 -7 L7 5 L-7 5 Z" fill="none" stroke="' + items[i] + '" stroke-width="2" filter="url(#g)"/></g>';
+        rope += a2P('M' + a2f(p[0]) + ' ' + a2f(p[1]) + ' Q' + a2f((p[0] + q[0]) / 2 * 0.84) + ' ' + a2f((p[1] + q[1]) / 2 * 0.84) + ' ' + a2f(q[0]) + ' ' + a2f(q[1]), 'fill="none" stroke="#b91c1c" stroke-width="4"');
+      }
+      return rope + cases + a2Bevel(pent, 0.66, T) + a2Neon(a2D(pent), T, 5) +
+        '<circle cx="16" cy="-10" r="18" fill="#e2e8f0" fill-opacity=".12" stroke="#f8fafc" stroke-width="3"/>' + a2P('M30 2 L40 30', 'stroke="#cbd5e1" stroke-width="1.6"') + a2Eye(16, -10, T, 7);
+    }
+  },
+  // THE OTHER: your hull, huge, in mirror glass; the legs it grows are the fight's
+  theother: {
+    unit: 96, ext: 130, outline: [[110, 0], [-50, -76], [-24, -20], [-62, 0], [-24, 20], [-50, 76]],
+    svg(T) {
+      const hull = [[110, 0], [-50, -76], [-24, -20], [-62, 0], [-24, 20], [-50, 76]];
+      return a2Fan(hull, [10, 0], T) + '<path d="M110 0 L-50 -76 L-24 -20 Z" fill="url(#mirr)" opacity=".8"/>' + a2Neon(a2D(hull), T, 6) +
+        a2P('M-10 -50 L40 -10 M-4 50 L46 10', 'stroke="#fff" stroke-opacity=".5" stroke-width="3"') + a2Eye(16, 0, T, 12);
+    }
+  },
+  // THE BOOKKEEPER: a desk-body, the ledger open, an abacus beside it
+  keeper: {
+    unit: 96, ext: 110, outline: eartPoly(7, 76, 0),
+    svg(T) {
+      const hep = eartPoly(7, 76, 0);
+      return a2Bevel(hep, 0.7, T) + a2Neon(a2D(hep), T, 5) +
+        '<rect x="-40" y="-26" width="64" height="44" rx="3" fill="#fef9c3"/><path d="M-8 -26 V18" stroke="#a16207" stroke-width="2"/>' +
+        [-16, -8, 0, 8].map(y => '<path d="M-34 ' + y + ' h20 M-2 ' + y + ' h20" stroke="#a16207" stroke-opacity=".6" stroke-width="1.4"/>').join('') +
+        [-56, -46, -36].map((x, i) => '<path d="M' + x + ' -36 V30" stroke="#78350f" stroke-width="2"/>' +
+          [-24, -8, 8, 22].map((y, j) => '<circle cx="' + x + '" cy="' + (y + ((i + j) % 2) * 6) + '" r="4" fill="' + ((i + j) % 3 ? '#fcd34d' : '#ef4444') + '"/>').join('')).join('') +
+        a2Eye(40, 0, T, 9);
+    }
+  },
+  // THE SHOPKEEPER: the till open on his front, the shutter half down; his counter and coin are the fight's
+  shopkeeper: {
+    unit: 96, ext: 110, outline: eartPoly(6, 70, 0),
+    svg(T) {
+      const hexv = eartPoly(6, 70, 0);
+      return a2Bevel(hexv, 0.66, T) + a2Neon(a2D(hexv), T, 5) +
+        '<rect x="-30" y="-44" width="60" height="40" fill="#1c1404" stroke="' + T.hi + '" stroke-width="2"/>' +
+        [-38, -30, -22, -14].map(y => '<path d="M-28 ' + y + ' h56" stroke="' + T.mh + '" stroke-width="3"/>').join('') + a2Eye(0, 14, T, 9) +
+        '<g transform="translate(-60 -64) rotate(-15)"><path d="M0 0 h30 l8 8 -8 8 h-30 Z" fill="#fef3c7"/><circle cx="6" cy="8" r="2.4" fill="#78350f"/></g>';
+    }
+  }
+};
+
+/* What a built body still has to say over itself: the tells the old inner
+   details carried, and only those (drawEnemiesBody, in its own save). */
+function eartOver(e, ea) {
+  if (e.type === 'healer') {
+    ctx.strokeStyle = rgba('#a7f3d0', 0.95); ctx.lineWidth = 2;
+    ctx.globalAlpha = ea * (0.12 + Math.sin(uiTime * 3) * 0.05);
+    ctx.beginPath(); ctx.arc(e.x, e.y, 270, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = ea;
+  } else if (e.type === 'revenant') {
+    if (!(e.gen > 0)) {
+      // the spare life: a ring it wears until it has spent it
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248,250,252,0.7)'; ctx.lineWidth = 2;
+      ctx.setLineDash([e.r * 0.62, e.r * 0.16]); ctx.lineDashOffset = -uiTime * 18;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 1.3, 0, TAU); ctx.stroke();
+      ctx.restore();
+    } else {
+      // and the ghost that got up: its outline trembling, so this one reads as the last
+      ctx.strokeStyle = rgba('#f8fafc', 0.95); ctx.lineWidth = 1.6;
+      ctx.globalAlpha = ea * (0.3 + Math.sin(uiTime * 6) * 0.15);
+      poly(e.x, e.y, e.r * 1.35, 5, e.ang); ctx.stroke();
+      ctx.globalAlpha = ea;
+    }
+  } else if (e.type === 'redactor') {
+    const mine = e.hacked;
+    ctx.save();
+    ctx.globalAlpha = ea * (e.redacting ? 0.2 : 0.05);
+    ctx.fillStyle = e.redacting ? (mine ? HACK_COL : '#ef4444') : '#64748b';
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, 330, e.ang - 0.55, e.ang + 0.55); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = ea * (e.redacting ? 0.6 : 0.25);
+    ctx.strokeStyle = e.redacting ? (mine ? '#d9f99d' : '#f87171') : '#475569';
+    ctx.lineWidth = e.redacting ? 2.2 : 1.2;
+    ctx.setLineDash(e.redacting ? [] : [12, 9]); ctx.lineDashOffset = -uiTime * 20;
+    ctx.stroke();
+    ctx.restore();
+  } else if (e.type === 'prism') {
+    // the mirrored half, as a band of glass: the open half is the way in
+    const a0 = e.plateAng - 1.3, a1 = e.plateAng + 1.3, R = e.r + 7;
+    ctx.save();
+    ctx.globalAlpha = ea * 0.45; ctx.strokeStyle = '#a5f3fc'; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.arc(e.x, e.y, R, a0, a1); ctx.stroke();
+    ctx.globalAlpha = ea; ctx.strokeStyle = '#ecfeff'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(e.x, e.y, R + 4.5, a0, a1); ctx.stroke();
+    ctx.strokeStyle = 'rgba(196,181,253,0.8)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(e.x, e.y, R - 4.5, a0, a1); ctx.stroke();
+    ctx.strokeStyle = 'rgba(236,254,255,0.55)';
+    for (let k = 1; k < 6; k++) {
+      const a = a0 + (a1 - a0) * k / 6;
+      ctx.beginPath(); ctx.moveTo(e.x + Math.cos(a) * (R - 5), e.y + Math.sin(a) * (R - 5)); ctx.lineTo(e.x + Math.cos(a) * (R + 5), e.y + Math.sin(a) * (R + 5)); ctx.stroke();
+    }
+    ctx.restore();
+  } else if (e.type === 'egg') {
+    const pulse = 0.5 + Math.sin(e.atkT * 7) * 0.5;
+    ctx.strokeStyle = rgba('#bbf7d0', 0.5 + pulse * 0.5); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.3 + pulse * 0.3), 0, TAU); ctx.stroke();
+  }
+}
+
+/* ---- THE REWORK: deaths and blasts with an anatomy (the canvas's EFFECTS).
+   A kill: the burst and ring it always had, then the body breaks along its
+   own facets, which tumble out lit by the key light and fade, and a mark is
+   left on the floor for a few seconds. A blast: a fireball under its ring,
+   soot rolling out of it, and a scorch that outlasts the smoke. All of it is
+   cosmetic: rolled on rnd, kept in these lists (never in the run), aged where
+   the corpses are, and capped, oldest first. FXO.art switches it off. */
+const EFX = { shards: [], scorch: [], smoke: [], fire: [], sprites: null };
+// four scorch marks baked once (soot and the scoring round it), drawn scaled: no gradient per mark per frame
+function efxScorchSprites() {
+  if (EFX.sprites) return EFX.sprites;
+  EFX.sprites = [0, 1, 2, 3].map(v => {
+    const S = 128, c = makeBuf(S, S), g = c.getContext('2d'), h = S / 2;
+    const gr = g.createRadialGradient(h, h, 0, h, h, h);
+    gr.addColorStop(0, 'rgba(0,0,0,0.62)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.34)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    g.strokeStyle = 'rgba(0,0,0,0.42)'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath();
+    const n = 5 + v, r0 = v * 1.7;
+    for (let k = 0; k < n; k++) { const a = r0 + k * TAU / n + Math.sin(k * 7.3 + v) * 0.3, a0 = h * 0.45, a1 = h * (0.92 + 0.08 * Math.sin(k * 3.1 + v));
+      g.moveTo(h + Math.cos(a) * a0, h + Math.sin(a) * a0); g.lineTo(h + Math.cos(a) * a1, h + Math.sin(a) * a1); }
+    g.stroke();
+    return c;
+  });
+  return EFX.sprites;
+}
+const EFX_MAX = { shards: 70, scorch: 90, smoke: 160, fire: 24 };   // shards: kills, each one its pieces
+function efxPush(list, o) { const L = EFX[list]; L.push(o); if (L.length > EFX_MAX[list]) L.splice(0, L.length - EFX_MAX[list]); }
+function eartKillFx(e, ang) {
+  if (!FXO.art || typeof e.col !== 'string' || e.col.length !== 7 || e.col[0] !== '#' || !inView(e.x, e.y, e.r * 4 + 60)) return;
+  const boss = e.type === 'boss', A = boss ? BOSS_ART[e.boss] : ENEMY_ART[e.type];
+  const sc = e.r / ((A && A.unit) || 60), a0 = e.ang || 0, ca = Math.cos(a0), sa = Math.sin(a0);
+  // the hull it was built with, or its polygon: the pieces are its own facets
+  let vs = A && A.outline ? A.outline.map(p => [(p[0] * ca - p[1] * sa) * sc, (p[0] * sa + p[1] * ca) * sc])
+                          : eartPoly(clamp(e.sides || 5, 3, 9), e.r, a0);
+  if (boss) {                                 // a boss comes apart in more, smaller pieces
+    const v2 = [];
+    for (let i = 0; i < vs.length; i++) { const a = vs[i], b = vs[(i + 1) % vs.length]; v2.push(a, [(a[0] + b[0]) / 2 * 1.04, (a[1] + b[1]) / 2 * 1.04]); }
+    vs = v2;
+  }
+  /* One kill's pieces go together (one life, one glow), so a kill is a few
+     paths a frame, not a few per piece: a fill for each tone, and the edges. */
+  const T = eartTones(e.col), kx = Math.cos(ang), ky = Math.sin(ang), life = rnd(boss ? 1.3 : 0.85, boss ? 0.95 : 0.6);
+  const K = { x: e.x, y: e.y, life, max: life, col: e.col, T, pc: [] };
+  for (let i = 0; i < vs.length; i++) {
+    const a = vs[i], b = vs[(i + 1) % vs.length], cx = (a[0] + b[0]) / 3, cy = (a[1] + b[1]) / 3;
+    const l = Math.hypot(cx, cy) || 1, sp = rnd(boss ? 340 : 250, boss ? 140 : 100);
+    // lit by how its outer edge faced the light as it broke
+    let nx = b[1] - a[1], ny = -(b[0] - a[0]); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    if (nx * cx + ny * cy < 0) { nx = -nx; ny = -ny; }
+    K.pc.push({ x: e.x + cx, y: e.y + cy, a: 0, spin: rnd(10, -10),
+      p: [-cx, -cy, a[0] - cx, a[1] - cy, b[0] - cx, b[1] - cy],
+      vx: cx / l * sp + kx * 110, vy: cy / l * sp + ky * 110, tone: eartShade(nx * ART.L[0] + ny * ART.L[1]) });
+  }
+  efxPush('shards', K);
+  efxPush('scorch', { x: e.x, y: e.y, r: e.r * (boss ? 2.4 : 1.7), life: boss ? 6 : 3, max: boss ? 6 : 3, col: e.col, rot: rnd(TAU), n: boss ? 9 : 5 });
+}
+function eartBlastFx(x, y, radius, color) {
+  if (!FXO.art || !inView(x, y, radius + 60)) return;
+  const col = typeof color === 'string' && color.length === 7 && color[0] === '#' ? color : '#f97316';
+  efxPush('fire', { x, y, r: radius, life: 0.32, max: 0.32, col });
+  efxPush('scorch', { x, y, r: radius * 0.85, life: 4.5, max: 4.5, col, rot: rnd(TAU), n: 8 });
+  for (let i = 0; i < 9; i++) {
+    const a = rnd(TAU), s = rnd(radius * 0.9, radius * 0.25), life = rnd(1.5, 0.8);
+    efxPush('smoke', { x: x + Math.cos(a) * radius * 0.2, y: y + Math.sin(a) * radius * 0.2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 14,
+      r: radius * rnd(0.32, 0.18), gr: radius * 0.4, life, max: life });
+  }
+}
+function eartFxTick(dt) {
+  const S = EFX.shards, k = Math.pow(0.06, dt), ks = Math.pow(0.4, dt);
+  for (let i = S.length - 1; i >= 0; i--) {
+    const K = S[i]; K.life -= dt;
+    if (K.life <= 0) { S.splice(i, 1); continue; }
+    for (const s of K.pc) { s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= k; s.vy *= k; s.a += s.spin * dt; s.spin *= ks; }
+  }
+  for (const L of [EFX.scorch, EFX.fire]) for (let i = L.length - 1; i >= 0; i--) { L[i].life -= dt; if (L[i].life <= 0) L.splice(i, 1); }
+  const M = EFX.smoke;
+  for (let i = M.length - 1; i >= 0; i--) {
+    const s = M[i]; s.life -= dt;
+    if (s.life <= 0) { M.splice(i, 1); continue; }
+    const k = Math.pow(0.2, dt);
+    s.x += s.vx * dt; s.y += s.vy * dt; s.r += s.gr * dt * (s.life / s.max); s.vx *= k; s.vy *= k;
+  }
+}
+// on the floor, under everything that stands on it: the marks
+function eartFxFloor() {
+  if (!FXO.art || !EFX.scorch.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  for (const s of EFX.scorch) {
+    if (!inView(s.x, s.y, s.r)) continue;
+    const t = s.life / s.max, f = Math.min(1, (s.max - s.life) / 0.12);   // it burns in, then fades
+    // the soot and its scoring, from a baked mark; the colour of what burned at its edge, cooling first
+    ctx.globalAlpha = t * f;
+    ctx.drawImage(efxScorchSprites()[(s.n + Math.floor(s.rot * 3)) & 3], s.x - s.r * 1.1, s.y - s.r * 1.1, s.r * 2.2, s.r * 2.2);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = rgba(s.col, 0.5 * t * Math.sqrt(t) * f); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.62, 0, TAU); ctx.stroke();
+    // and an ember in the middle of it, cooling: on a dark floor that is what the eye finds
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(s.x, s.y, s.r * 0.85, s.col, 0.2 * t * t * f);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.restore();
+}
+// over the floor and under the bodies: the fire, the soot, the pieces
+function eartFxDraw() {
+  if (!FXO.art) return;
+  ctx.save();
+  for (const s of EFX.smoke) {
+    if (!inView(s.x, s.y, s.r)) continue;
+    const t = s.life / s.max;
+    ctx.fillStyle = 'rgba(14,13,18,' + (0.38 * t).toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  for (const f of EFX.fire) {
+    if (!inView(f.x, f.y, f.r)) continue;
+    const t = 1 - f.life / f.max, r = f.r * (0.22 + 0.45 * Math.sqrt(t)), a = 1 - t;
+    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+    g.addColorStop(0, 'rgba(255,251,235,' + (0.85 * a).toFixed(3) + ')');
+    g.addColorStop(0.35, 'rgba(253,224,71,' + (0.6 * a).toFixed(3) + ')');
+    g.addColorStop(0.7, rgba(f.col, 0.45 * a));
+    g.addColorStop(1, rgba(f.col, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.fill();
+  }
+  ctx.lineJoin = 'round';
+  const corner = (s, i) => { const c = Math.cos(s.a), sn = Math.sin(s.a), px = s.p[i * 2], py = s.p[i * 2 + 1]; return [s.x + px * c - py * sn, s.y + px * sn + py * c]; };
+  for (const K of EFX.shards) {
+    if (!inView(K.x, K.y, 260)) continue;
+    const t = clamp(K.life / K.max, 0, 1);
+    if (t > 0.55) {                       // one glow for the lot, while it is still hot
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(K.x, K.y, 46, K.col, 0.45 * (t - 0.55));
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalAlpha = Math.min(1, t * 1.8);
+    for (const tone of ['hi', 'mh', 'mid', 'lo']) {
+      let any = false;
+      ctx.beginPath();
+      for (const s of K.pc) { if (s.tone !== tone) continue; any = true;
+        const a = corner(s, 0), b = corner(s, 1), d = corner(s, 2);
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(d[0], d[1]); ctx.closePath(); }
+      if (any) { ctx.fillStyle = K.T[tone]; ctx.fill(); }
+    }
+    ctx.beginPath();
+    for (const s of K.pc) { const b = corner(s, 1), d = corner(s, 2); ctx.moveTo(b[0], b[1]); ctx.lineTo(d[0], d[1]); }
+    ctx.strokeStyle = K.col; ctx.lineWidth = 2; ctx.stroke();
+    ctx.globalAlpha = t * 0.8; ctx.strokeStyle = K.T.core; ctx.lineWidth = 0.8; ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+/* ---- THE REWORK: the other sectors' floors. Each is drawn as SVG in 512px
+   chunks, three of them, rasterised once by the browser (A2's way) and laid
+   by a hash of each chunk's place, as THE GRID's are. Every chunk tiles with
+   every other: what crosses an edge is the same in all three (plate seams, the
+   comb's lattice, inlays on the 128 lines), and what varies sits inside. Set
+   pieces stay dim and soft-edged: on the floor nothing may look like a round
+   or a body. Until a sector's chunks land, its old floor is drawn. */
+const EFL = { sets: new Map(), live: [] };
+function eflRng(seed) { let a = seed >>> 0; return (hi = 1, lo = 0) => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return lo + (((t ^ (t >>> 14)) >>> 0) / 4294967296) * (hi - lo); }; }
+const eflMix = (a, b, t) => { const p = eartRGB(a), q = eartRGB(b); return a2Hex(p.map((v, i) => v + (q[i] - v) * t)); };
+// a recessed plate with a lit lip on the light's side and a dark one away from it
+function eflPlate(x, y, w, h, fill, lit, dark, lw) {
+  return '<rect x="' + a2f(x) + '" y="' + a2f(y) + '" width="' + a2f(w) + '" height="' + a2f(h) + '" fill="' + fill + '"/>' +
+    a2P('M' + a2f(x + 1) + ' ' + a2f(y + h - 1) + ' V' + a2f(y + 1) + ' H' + a2f(x + w - 1), 'fill="none" stroke="' + lit + '" stroke-width="' + (lw || 2.2) + '"') +
+    a2P('M' + a2f(x + w - 1) + ' ' + a2f(y + 1) + ' V' + a2f(y + h - 1) + ' H' + a2f(x + 1), 'fill="none" stroke="' + dark + '" stroke-width="' + (lw || 2.2) + '"');
+}
+const eflBlob = (x, y, r, col, a) => '<circle cx="' + a2f(x) + '" cy="' + a2f(y) + '" r="' + a2f(r) + '" fill="' + col + '" opacity="' + a2f(a * 100) / 100 + '" filter="url(#fb)"/>';
+const eflDefs = () => '<filter id="fb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>' +
+  '<filter id="fg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+  '<filter id="fs" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>';
+
+const FLOOR_ART = {
+  /* Cast iron deck: 128px plates with a lit lip and rivets, tread worn in, scorch
+     on some; a seam that glows where the heat gets through; one set piece a
+     chunk: a grate over the melt, a hazard plate, or a plate cracked hot. */
+  'THE FOUNDRY': (v, R, live) => {
+    let s = '<rect width="512" height="512" fill="#0a0604"/>';
+    for (let i = 0; i < 7; i++) s += eflBlob(R(400, 112), R(400, 112), R(90, 40), '#33200d', R(0.5, 0.25));
+    for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 4; gy++) {
+      const x = gx * 128 + 3, y = gy * 128 + 3, w = 122;
+      s += eflPlate(x, y, w, w, eflMix('#130a04', '#21120a', R(0.6)), '#35200d', '#050201', 2.4);
+      for (const [ix, iy] of [[10, 10], [w - 10, 10], [10, w - 10], [w - 10, w - 10]])
+        s += '<circle cx="' + (x + ix) + '" cy="' + (y + iy) + '" r="3.4" fill="#2a170a" stroke="#4d2e12"/><circle cx="' + a2f(x + ix - 0.9) + '" cy="' + a2f(y + iy - 0.9) + '" r="1" fill="#6b4220"/>';
+      if (R() < 0.35) { // diamond tread, worn smooth in the middle
+        let d = ''; for (let k = 0; k < 7; k++) for (let j = 0; j < 7; j++) { const px = x + 18 + k * 14, py = y + 18 + j * 14; if (Math.hypot(px - x - 61, py - y - 61) < 26) continue; d += 'M' + px + ' ' + (py - 3) + ' l3 3 -3 3 -3 -3 Z'; }
+        s += a2P(d, 'fill="#3a220e" opacity=".7"');
+      }
+      if (R() < 0.45) s += '<circle cx="' + a2f(x + R(90, 32)) + '" cy="' + a2f(y + R(90, 32)) + '" r="' + a2f(R(30, 14)) + '" fill="#000" opacity="' + a2f(R(0.45, 0.25)) + '" filter="url(#fs)"/>';
+      for (let k = 0; k < 3; k++) { const sx = x + R(w - 20, 10), sy = y + R(w - 12, 10); s += a2P('M' + a2f(sx) + ' ' + a2f(sy) + ' l' + a2f(R(24, 8)) + ' ' + a2f(R(5, -5)), 'stroke="#5c3a1c" stroke-opacity=".5" stroke-width="1"'); }
+      if (R() < 0.2) s += '<text x="' + (x + 12) + '" y="' + (y + w - 12) + '" fill="#3a2410" font-size="11" font-family="monospace">F-' + Math.floor(R(90, 10)) + '</text>';
+    }
+    // a seam the heat gets through
+    const sy = 128 * (1 + Math.floor(R(3))), sx = 128 * (1 + Math.floor(R(3)));
+    s += a2P('M' + a2f(R(140, 20)) + ' ' + sy + ' H' + a2f(R(490, 360)) + ' M' + sx + ' ' + a2f(R(140, 20)) + ' V' + a2f(R(490, 360)), 'stroke="#fb923c" stroke-opacity=".35" stroke-width="2" filter="url(#fg)"');
+    const px = 128 * (1 + Math.floor(R(2))) + 3, py = 128 * (1 + Math.floor(R(2))) + 3;
+    if (v === 0) {         // a grate over the melt
+      s += '<rect x="' + (px + 16) + '" y="' + (py + 16) + '" width="90" height="90" fill="#7c2d12"/><rect x="' + (px + 22) + '" y="' + (py + 22) + '" width="78" height="78" fill="#fb923c" opacity=".55" filter="url(#fs)"/><circle cx="' + (px + 61) + '" cy="' + (py + 61) + '" r="26" fill="#fde68a" opacity=".35" filter="url(#fs)"/>';
+      for (let k = 0; k < 7; k++) s += '<rect x="' + (px + 18 + k * 13) + '" y="' + (py + 14) + '" width="6" height="94" fill="#1c0f06" stroke="#3f250f"/>';
+      s += '<rect x="' + (px + 14) + '" y="' + (py + 14) + '" width="94" height="94" fill="none" stroke="#4d2e12" stroke-width="3"/>';
+      live.push({ x: px + 61, y: py + 61, r: 70, col: '#fb923c', a: 0.16, f: 2.3 });
+    } else if (v === 1) {  // a hazard plate
+      let d = ''; for (let k = -6; k < 8; k++) d += 'M' + (px + 8 + k * 16) + ' ' + (py + 114) + ' l16 0 l60 -106 l-16 0 Z';
+      s += '<g clip-path="url(#hz)"><path d="' + d + '" fill="#a16207" opacity=".16"/></g><clipPath id="hz"><rect x="' + (px + 8) + '" y="' + (py + 8) + '" width="106" height="106"/></clipPath>';
+      s += '<rect x="' + (px + 8) + '" y="' + (py + 8) + '" width="106" height="106" fill="none" stroke="#a16207" stroke-opacity=".28" stroke-width="2"/>';
+    } else {               // a plate cracked through, still hot
+      const cx = px + 61, cy = py + 61; let d = '';
+      for (let k = 0; k < 5; k++) { let x = cx, y = cy, a = k * TAU / 5 + R(0.5, -0.5); d += 'M' + a2f(x) + ' ' + a2f(y); for (let j = 0; j < 4; j++) { a += R(0.6, -0.6); x += Math.cos(a) * R(18, 9); y += Math.sin(a) * R(18, 9); d += ' L' + a2f(x) + ' ' + a2f(y); } }
+      s += a2P(d, 'fill="none" stroke="#050201" stroke-width="4" stroke-linejoin="round"') + a2P(d, 'fill="none" stroke="#fb923c" stroke-width="1.6" stroke-opacity=".8" filter="url(#fg)"');
+      live.push({ x: cx, y: cy, r: 48, col: '#f97316', a: 0.12, f: 1.4 });
+    }
+    return s;
+  },
+  /* The comb: a lattice cut so 512 holds exactly nine cells across and ten rows
+     down, so it never shows a seam. Cells are bevelled to the key light; the
+     inner ones are capped, filled with honey, or broken in, chunk by chunk. */
+  'THE HIVE': (v, R, live) => {
+    const HW = 512 / 9, HR = 512 / 15, L = ART.L;
+    const sx = HW / (HR * Math.sqrt(3));   // a hair narrower than regular, so the rows land on 512
+    const hx = (cx, cy, r) => [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 6 + i * Math.PI / 3; return [cx + Math.cos(a) * r * sx, cy + Math.sin(a) * r]; });
+    let s = '<rect width="512" height="512" fill="#040a06"/><radialGradient id="hn"><stop offset="0" stop-color="#bbf7d0" stop-opacity=".42"/><stop offset=".45" stop-color="#4ade80" stop-opacity=".3"/><stop offset="1" stop-color="#14532d" stop-opacity=".34"/></radialGradient>';
+    const tone = k => k > 0.4 ? '#12331f' : k > 0 ? '#0d2617' : k > -0.4 ? '#091d11' : '#06130b';
+    for (let r = -1; r <= 10; r++) for (let c = -1; c <= 9; c++) {
+      const cx = c * HW + (r % 2 ? HW / 2 : 0), cy = r * HR * 1.5;
+      const out = hx(cx, cy, HR - 1.5), inn = hx(cx, cy, HR - 9);
+      for (let i = 0; i < 6; i++) { const m = Math.PI / 6 + (i + 0.5) * Math.PI / 3; s += a2P(a2D([out[i], out[(i + 1) % 6], inn[(i + 1) % 6], inn[i]]), 'fill="' + tone(Math.cos(m) * L[0] + Math.sin(m) * L[1]) + '"'); }
+      const inside = cx - HW / 2 > 2 && cx + HW / 2 < 510 && cy - HR > 2 && cy + HR < 510, q = inside ? R() : 1;
+      if (q < 0.07) s += a2P(a2D(hx(cx, cy, HR + 0.5)), 'fill="#020503"');
+      else if (q < 0.2) { s += a2P(a2D(inn), 'fill="url(#hn)"') + '<ellipse cx="' + a2f(cx - 6) + '" cy="' + a2f(cy - 8) + '" rx="7" ry="4" fill="#ecfdf5" opacity=".22"/>'; if (R() < 0.3) live.push({ x: cx, y: cy, r: 30, col: '#4ade80', a: 0.06, f: 1.1 }); }
+      else if (q < 0.42) s += a2P(a2D(inn), 'fill="#0f2c1a"') + a2P('M' + a2f(cx - 16) + ' ' + a2f(cy + 4) + ' A20 20 0 0 1 ' + a2f(cx + 10) + ' ' + a2f(cy - 14), 'fill="none" stroke="#24553a" stroke-width="3" stroke-linecap="round"');
+      else s += a2P(a2D(inn), 'fill="#030805"') + a2P(a2D(hx(cx + 2, cy + 3, HR - 13)), 'fill="#020503"');
+    }
+    for (let i = 0; i < 4; i++) s += eflBlob(R(400, 112), R(400, 112), R(80, 40), '#14351f', R(0.5, 0.2));
+    for (let i = 0; i < 10; i++) s += '<circle cx="' + a2f(R(500, 12)) + '" cy="' + a2f(R(500, 12)) + '" r="' + a2f(R(2.2, 1)) + '" fill="#86efac" opacity="' + a2f(R(0.45, 0.15)) + '"/>';
+    return s;
+  },
+  /* Polished plate under a sheen, inlaid on the 128 lines in violet; seals
+     engraved here and there; and one chunk in three is the door of the vault. */
+  'THE VAULT': (v, R, live) => {
+    let s = '<rect width="512" height="512" fill="#07050d"/><linearGradient id="sh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#ddd6fe" stop-opacity=".09"/><stop offset=".54" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>';
+    for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 4; gy++) {
+      const x = gx * 128 + 2, y = gy * 128 + 2;
+      s += eflPlate(x, y, 124, 124, eflMix('#0d0a1a', '#151029', R()), '#2a2148', '#030208', 1.5) + '<rect x="' + x + '" y="' + y + '" width="124" height="124" fill="url(#sh)"/>';
+      if (v !== 0 && R() < 0.22) { const cx = x + 62, cy = y + 62; s += '<circle cx="' + cx + '" cy="' + cy + '" r="30" fill="none" stroke="#2a2148" stroke-width="3"/><circle cx="' + cx + '" cy="' + cy + '" r="22" fill="none" stroke="#3b3066" stroke-dasharray="2 4"/>' + a2P('M' + (cx - 10) + ' ' + cy + ' h20 M' + cx + ' ' + (cy - 10) + ' v20', 'stroke="#3b3066" stroke-width="2"'); }
+    }
+    let inl = ''; for (let k = 0; k <= 512; k += 128) inl += 'M' + k + ' 0 V512 M0 ' + k + ' H512';
+    s += a2P(inl, 'stroke="#a78bfa" stroke-opacity=".3" stroke-width="1.5"') + a2P(inl, 'stroke="#ddd6fe" stroke-opacity=".08" stroke-width="5" filter="url(#fg)"');
+    if (v === 0) {         // the door
+      const cx = 256, cy = 256;
+      s += '<circle cx="' + cx + '" cy="' + cy + '" r="176" fill="#000" opacity=".45" filter="url(#fs)"/><circle cx="' + cx + '" cy="' + cy + '" r="166" fill="#0b0816" stroke="#2a2148" stroke-width="6"/>';
+      s += '<path d="M' + (cx - 160) + ' ' + (cy + 40) + ' A166 166 0 0 1 ' + (cx + 40) + ' ' + (cy - 160) + '" fill="none" stroke="#3b3066" stroke-width="5" stroke-linecap="round"/>';
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, x = cx + Math.cos(a) * 150, y = cy + Math.sin(a) * 150; s += '<rect x="' + a2f(x - 9) + '" y="' + a2f(y - 5) + '" width="18" height="10" rx="2" transform="rotate(' + a2f(a * 180 / Math.PI) + ' ' + a2f(x) + ' ' + a2f(y) + ')" fill="#1c1636" stroke="#4c3f86"/>'; }
+      for (const [r, w, dash, col, o] of [[128, 10, '2 7', '#2a2148', 1], [104, 3, '', '#a78bfa', 0.5], [96, 8, '14 6', '#1c1636', 1], [70, 2, '4 4', '#a78bfa', 0.45]])
+        s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + col + '" stroke-opacity="' + o + '" stroke-width="' + w + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>';
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; s += a2P('M' + a2f(cx + Math.cos(a) * 28) + ' ' + a2f(cy + Math.sin(a) * 28) + ' L' + a2f(cx + Math.cos(a) * 92) + ' ' + a2f(cy + Math.sin(a) * 92), 'stroke="#1c1636" stroke-width="12" stroke-linecap="round"'); }
+      for (let i = 0; i < 60; i++) { const a = i * Math.PI / 30, r0 = i % 5 ? 112 : 108; s += a2P('M' + a2f(cx + Math.cos(a) * r0) + ' ' + a2f(cy + Math.sin(a) * r0) + ' L' + a2f(cx + Math.cos(a) * 118) + ' ' + a2f(cy + Math.sin(a) * 118), 'stroke="#c4b5fd" stroke-opacity="' + (i % 5 ? '.22' : '.5') + '" stroke-width="' + (i % 5 ? 1 : 2) + '"'); }
+      s += '<circle cx="' + cx + '" cy="' + cy + '" r="30" fill="#110d22" stroke="#4c3f86" stroke-width="3"/>';
+      live.push({ x: cx, y: cy, r: 40, col: '#a78bfa', a: 0.16, f: 0.8 });
+    } else if (v === 2) {  // deposit boxes, a wall of them laid flat
+      const x0 = 128 * (1 + Math.floor(R(2))) + 10, y0 = 128 * (1 + Math.floor(R(2))) + 10;
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 6; j++) s += '<rect x="' + (x0 + i * 26) + '" y="' + (y0 + j * 17) + '" width="22" height="13" rx="1.5" fill="#151029" stroke="#2a2148"/><circle cx="' + (x0 + i * 26 + 11) + '" cy="' + (y0 + j * 17 + 6.5) + '" r="1.6" fill="#7c6bbd"/>';
+    }
+    return s;
+  },
+  /* Deep space under a glass deck: nebula held inside each chunk, a dust of
+     stars, the brightest few twinkling (live), and a raft of glass tiles. */
+  'THE VOID': (v, R, live) => {
+    let s = '<rect width="512" height="512" fill="#080410"/>';
+    for (let i = 0; i < 3; i++) s += eflBlob(R(370, 142), R(370, 142), R(120, 60), ['#7e22ce', '#be185d', '#6d28d9', '#a21caf'][Math.floor(R(4))], R(0.38, 0.18));
+    for (let i = 0; i < 150; i++) s += '<circle cx="' + a2f(R(510, 2)) + '" cy="' + a2f(R(510, 2)) + '" r="' + a2f(R(0.9, 0.35)) + '" fill="#fff" opacity="' + a2f(R(0.55, 0.15)) + '"/>';
+    for (let i = 0; i < 30; i++) s += '<circle cx="' + a2f(R(505, 7)) + '" cy="' + a2f(R(505, 7)) + '" r="' + a2f(R(1.6, 0.9)) + '" fill="#fae8ff" opacity="' + a2f(R(0.8, 0.4)) + '"/>';
+    for (let i = 0; i < 4; i++) live.push({ x: R(490, 22), y: R(490, 22), r: 9, col: '#fae8ff', a: 0.5, f: R(3, 1.2), star: true });
+    const S = 48, ix = Math.floor(R(3, 1)) * 64, iy = Math.floor(R(3, 1)) * 64, cw = 2 + Math.floor(R(3)), ch = 2 + Math.floor(R(2));
+    s += '<rect x="' + (ix + 8) + '" y="' + (iy + 12) + '" width="' + cw * S + '" height="' + ch * S + '" fill="#000" opacity=".4" filter="url(#fs)"/>';
+    for (let i = 0; i < cw; i++) for (let j = 0; j < ch; j++) { if (R() < 0.12) continue; const x = ix + i * S, y = iy + j * S; s += '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="' + (S - 4) + '" height="' + (S - 4) + '" fill="#2d1a47" fill-opacity=".38" stroke="#f0abfc" stroke-opacity=".22"/>' + a2P('M' + (x + 3) + ' ' + (y + S - 3) + ' V' + (y + 3) + ' H' + (x + S - 3), 'fill="none" stroke="#fae8ff" stroke-opacity=".28" stroke-width="1.2"'); }
+    s += '<rect x="' + ix + '" y="' + iy + '" width="' + cw * S + '" height="' + ch * S + '" fill="none" stroke="#f0abfc" stroke-opacity=".38" stroke-width="1.6" filter="url(#fg)"/>';
+    return s;
+  },
+  /* THE ARCHIVE: the floor is a card catalogue, drawers in rows with their
+     labels; where a record was deleted there is a hole with a dashed edge. */
+  'THE ARCHIVE': (v, R) => {
+    let s = '<rect width="512" height="512" fill="#0a0a0c"/>';
+    const holes = new Set();
+    for (let k = 0; k < 2 + v; k++) holes.add(Math.floor(R(3, 1)) + ',' + Math.floor(R(7, 1)));
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) {
+      const x = i * 128, y = j * 64;
+      if (holes.has(i + ',' + j)) { s += '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="124" height="60" fill="#020203"/><rect x="' + (x + 4) + '" y="' + (y + 4) + '" width="120" height="56" fill="none" stroke="#e2e8f0" stroke-opacity=".28" stroke-dasharray="3 4"/>'; continue; }
+      s += eflPlate(x + 2, y + 2, 124, 60, '#16161b', '#3a3a46', '#040405', 1.5);
+      s += '<rect x="' + (x + 50) + '" y="' + (y + 12) + '" width="28" height="14" fill="#0d0d10" stroke="#4a4a58"/>' + a2P('M' + (x + 53) + ' ' + (y + 17) + ' h' + a2f(R(18, 8)) + ' M' + (x + 53) + ' ' + (y + 21) + ' h' + a2f(R(16, 6)), 'stroke="#6b6b7a" stroke-width="1"') +
+        a2P('M' + (x + 56) + ' ' + (y + 42) + ' a8 6 0 0 0 16 0', 'fill="none" stroke="#5a5a68" stroke-width="2.4"');
+    }
+    s += '<rect x="' + a2f(R(300, 120)) + '" y="-40" width="70" height="600" fill="#e2e8f0" opacity=".035" transform="rotate(28 256 256)" filter="url(#fs)"/>';
+    return s;
+  },
+  /* THE MIRROR: glass tiles with a reflection streaking each, the room's own
+     grid faint inside them, and a sheen that moves as you do (live). */
+  'THE MIRROR': (v, R, live) => {
+    let s = '<rect width="512" height="512" fill="#04090c"/>';
+    for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 4; gy++) {
+      const x = gx * 128, y = gy * 128;
+      s += '<rect x="' + (x + 3) + '" y="' + (y + 3) + '" width="122" height="122" fill="#0a1a20" fill-opacity=".7" stroke="#153742" stroke-width="1.2"/>' +
+        a2P('M' + (x + 10) + ' ' + (y + 64) + ' L' + (x + 64) + ' ' + (y + 10), 'stroke="#5eead4" stroke-opacity=".07" stroke-width="12"') +
+        a2P('M' + (x + 30) + ' ' + (y + 96) + ' L' + (x + 96) + ' ' + (y + 30), 'stroke="#ccfbf1" stroke-opacity=".05" stroke-width="4"') +
+        a2P('M' + (x + 4) + ' ' + (y + 124) + ' V' + (y + 4) + ' H' + (x + 124), 'fill="none" stroke="#2a6a74" stroke-opacity=".6" stroke-width="1.2"');
+      if (R() < 0.15) s += a2P('M' + (x + 20) + ' ' + (y + 30) + ' l40 30 l-12 20 l50 18', 'fill="none" stroke="#99f6e4" stroke-opacity=".22" stroke-width="1"');
+    }
+    return s;
+  },
+  /* THE LEAK: corroded plate pitted and riveted; the seams weep (two a chunk,
+     inside it), and a pool of it eats a plate or two. */
+  'THE LEAK': (v, R, live) => {
+    let s = '<rect width="512" height="512" fill="#060806"/><radialGradient id="ac"><stop offset="0" stop-color="#d9f99d" stop-opacity=".6"/><stop offset=".5" stop-color="#84cc16" stop-opacity=".45"/><stop offset="1" stop-color="#365314" stop-opacity=".4"/></radialGradient>';
+    for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 4; gy++) {
+      const x = gx * 128 + 3, y = gy * 128 + 3;
+      s += eflPlate(x, y, 122, 122, eflMix('#0f170f', '#141f14', R()), '#2a3a26', '#020302', 2.4);
+      for (const [ix, iy] of [[10, 10], [112, 10], [10, 112], [112, 112]]) s += '<circle cx="' + (x + ix) + '" cy="' + (y + iy) + '" r="3" fill="#1c2a1a" stroke="#3a4c30"/>';
+      for (let k = 0; k < 3; k++) s += '<circle cx="' + a2f(x + R(108, 14)) + '" cy="' + a2f(y + R(108, 14)) + '" r="' + a2f(R(4.5, 1.4)) + '" fill="#030503" stroke="#4d7c0f" stroke-opacity=".45"/>';
+    }
+    const sy = 128 * (1 + Math.floor(R(3))), sx = 128 * (1 + Math.floor(R(3)));
+    s += a2P('M' + a2f(R(120, 20)) + ' ' + sy + ' H' + a2f(R(490, 380)) + ' M' + sx + ' ' + a2f(R(120, 20)) + ' V' + a2f(R(490, 380)), 'stroke="#84cc16" stroke-opacity=".4" stroke-width="2.4" filter="url(#fg)"');
+    for (let i = 0; i < 7; i++) s += a2P('M' + a2f(R(470, 40)) + ' ' + sy + ' v' + a2f(R(22, 6)), 'stroke="#84cc16" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"');
+    if (v !== 1) {
+      const x = R(380, 130), y = R(380, 130), r = R(52, 34), pts = [];
+      for (let i = 0; i < 9; i++) { const a = i * TAU / 9, rr = r * R(1.18, 0.8); pts.push([x + Math.cos(a) * rr * 1.25, y + Math.sin(a) * rr]); }
+      let d = 'M' + a2f((pts[0][0] + pts[1][0]) / 2) + ' ' + a2f((pts[0][1] + pts[1][1]) / 2);
+      for (let i = 1; i <= 9; i++) { const a = pts[i % 9], b = pts[(i + 1) % 9]; d += ' Q' + a2f(a[0]) + ' ' + a2f(a[1]) + ' ' + a2f((a[0] + b[0]) / 2) + ' ' + a2f((a[1] + b[1]) / 2); }
+      s += '<circle cx="' + a2f(x) + '" cy="' + a2f(y) + '" r="' + a2f(r * 1.5) + '" fill="#84cc16" opacity=".1" filter="url(#fs)"/>' + a2P(d + ' Z', 'fill="url(#ac)"') + a2P(d + ' Z', 'fill="none" stroke="#ecfccb" stroke-opacity=".35" stroke-width="1.6"');
+      live.push({ x, y, r: r * 1.4, col: '#84cc16', a: 0.1, f: 1.6 });
+    }
+    return s;
+  },
+  /* THE RECURSION: the room drawn into itself; every chunk is a room's floor
+     with its frame, and a smaller copy of it further in. */
+  'THE RECURSION': (v, R) => {
+    let s = '<rect width="512" height="512" fill="#05060a"/>';
+    const room = (x, y, w, o) => { let g = ''; for (let k = 1; k < 4; k++) g += 'M' + a2f(x + w * k / 4) + ' ' + a2f(y) + ' V' + a2f(y + w) + ' M' + a2f(x) + ' ' + a2f(y + w * k / 4) + ' H' + a2f(x + w);
+      return '<g opacity="' + a2f(o) + '"><rect x="' + a2f(x) + '" y="' + a2f(y) + '" width="' + a2f(w) + '" height="' + a2f(w) + '" fill="#070912"/>' + a2P(g, 'stroke="#151a2b" stroke-width="1.2"') +
+        a2P('M' + a2f(x + w * 0.12) + ' ' + a2f(y + w * 0.25) + ' H' + a2f(x + w * 0.45) + ' V' + a2f(y + w * 0.42) + ' M' + a2f(x + w * 0.62) + ' ' + a2f(y + w * 0.7) + ' H' + a2f(x + w * 0.88), 'fill="none" stroke="#2b3466" stroke-width="' + a2f(Math.max(1, w / 110)) + '"') +
+        '<rect x="' + a2f(x + 2) + '" y="' + a2f(y + 2) + '" width="' + a2f(w - 4) + '" height="' + a2f(w - 4) + '" fill="none" stroke="#818cf8" stroke-opacity=".32" stroke-width="' + a2f(Math.max(1, w / 128)) + '"/></g>'; };
+    s += room(0, 0, 512, 1);
+    const fx = R(0.7, 0.3), fy = R(0.7, 0.3);
+    for (let k = 1; k <= 4; k++) { const sc = Math.pow(0.62, k), w = 512 * sc; s += room(fx * 512 - fx * w, fy * 512 - fy * w, w, Math.pow(0.84, k)); }
+    s += '<circle cx="' + a2f(fx * 512) + '" cy="' + a2f(fy * 512) + '" r="16" fill="#818cf8" opacity=".25" filter="url(#fs)"/>';
+    return s;
+  },
+  /* THE HALT: brushed plate, everything on it stopped: dust held in the air,
+     one tile gone to dead pixels, and the clock the room stopped on. */
+  'THE HALT': (v, R) => {
+    let s = '<rect width="512" height="512" fill="#050505"/>';
+    for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 4; gy++) {
+      const x = gx * 128 + 2, y = gy * 128 + 2; let d = '';
+      for (let k = 4; k < 124; k += 3) d += 'M' + (x + 2) + ' ' + (y + k) + ' h' + a2f(R(120, 60));
+      s += eflPlate(x, y, 124, 124, '#121212', '#3a3a3a', '#020202', 1.6) + a2P(d, 'stroke="#2a2a2a" stroke-opacity=".5" stroke-width="1"');
+    }
+    if (v === 0) {
+      const cx = 256, cy = 256;
+      s += '<circle cx="' + cx + '" cy="' + cy + '" r="200" fill="none" stroke="#1f1f1f" stroke-width="14"/>';
+      for (let i = 0; i < 60; i++) { const a = i * Math.PI / 30, r0 = i % 5 ? 190 : 180; s += a2P('M' + a2f(cx + Math.cos(a) * r0) + ' ' + a2f(cy + Math.sin(a) * r0) + ' L' + a2f(cx + Math.cos(a) * 202) + ' ' + a2f(cy + Math.sin(a) * 202), 'stroke="#d4d4d4" stroke-opacity="' + (i % 5 ? '.14' : '.32') + '" stroke-width="' + (i % 5 ? 1 : 2.4) + '"'); }
+      s += a2P('M' + cx + ' ' + cy + ' L' + (cx + 110) + ' ' + (cy - 126) + ' M' + cx + ' ' + cy + ' L' + (cx - 60) + ' ' + (cy + 30), 'stroke="#a3a3a3" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"');
+    } else if (v === 1) {
+      const x = 128 * (1 + Math.floor(R(2))) + 2, y = 128 * (1 + Math.floor(R(2))) + 2;
+      s += '<rect x="' + x + '" y="' + y + '" width="124" height="124" fill="#000"/>';
+      for (let i = 0; i < 40; i++) s += '<rect x="' + a2f(x + R(120, 2)) + '" y="' + a2f(y + R(120, 2)) + '" width="2" height="1" fill="#555"/>';
+      s += '<rect x="' + x + '" y="' + y + '" width="124" height="124" fill="none" stroke="#d4d4d4" stroke-opacity=".3" stroke-dasharray="3 4"/>';
+    }
+    for (let i = 0; i < 26; i++) s += '<rect x="' + a2f(R(506, 6)) + '" y="' + a2f(R(506, 6)) + '" width="2" height="2" fill="#9a9a9a" opacity="' + a2f(R(0.5, 0.2)) + '"/>';
+    return s;
+  }
+};
+// one chunk: rasterised once, at most a screen and a half's pixels to the CSS pixel
+function eflChunk(name, v) {
+  const o = { c: null, live: [] }, res = Math.min(1.5, DPR), w = Math.round(512 * res);
+  if (!A2.ok) return o;
+  const R = eflRng(((name.length * 977) ^ (name.charCodeAt(4) * 131) ^ (v * 7919)) + 1);
+  let body;
+  try { body = FLOOR_ART[name](v, R, o.live); } catch (err) { o.bad = true; return o; }
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + w + '" viewBox="0 0 512 512"><defs>' + eflDefs() + '</defs>' + body + '</svg>';
+  let url;
+  try { url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); } catch (err) { o.bad = true; return o; }
+  const img = new Image();
+  img.onload = () => { URL.revokeObjectURL(url); const c = makeBuf(w, w); c.getContext('2d').drawImage(img, 0, 0, w, w); o.c = c; };
+  img.onerror = () => { URL.revokeObjectURL(url); o.bad = true; };
+  img.src = url;
+  return o;
+}
+function eartSvgFloor(name, ox, oy) {
+  if (!FLOOR_ART[name]) return false;
+  let set = EFL.sets.get(name);
+  if (!set) {
+    EFL.sets.clear();                       // one sector's floor held at a time
+    set = [0, 1, 2].map(v => eflChunk(name, v));
+    EFL.sets.set(name, set);
+  }
+  if (!set[0].c || !set[1].c || !set[2].c) return false;
+  const S = 512, x0 = -ox, y0 = -oy, vw = W / camZoom, vh = H / camZoom;
+  const hash = (cx, cy) => ((cx * 73856093) ^ (cy * 19349663)) >>> 0;
+  const cx0 = Math.floor(x0 / S), cy0 = Math.floor(y0 / S), cx1 = Math.floor((x0 + vw) / S), cy1 = Math.floor((y0 + vh) / S);
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) ctx.drawImage(set[hash(cx, cy) % 3].c, cx * S, cy * S, S, S);
+  // what moves on it: the melt breathing, honey catching the light, stars
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    const hh = hash(cx, cy);
+    for (const L of set[hh % 3].live) {
+      const k = L.star ? Math.max(0, Math.sin(uiTime * L.f + (hh % 31))) : 0.6 + 0.4 * Math.sin(uiTime * L.f + (hh % 17));
+      drawGlow(cx * S + L.x, cy * S + L.y, L.r, L.col, L.a * k);
+    }
+  }
+  ctx.restore();
+  return true;
+}
+
+/* ---- THE REWORK: the hub's floor, under everything the hub already does.
+   Worn plate in place of the plain grid: bevelled to the key light, worn pale
+   where people have stood (at each socket, and down the lane from the way you
+   came), with the spokes cut into it as grooves and a cold inlay in each. Then,
+   live, the one cold source: a shaft from the way back with dust turning in
+   it. The plinths, their rise and their doors, him, and the rings are the
+   hub's own and are untouched. */
+const EHUB = { floor: null };
+function eartHubBake() {
+  const o = { c: null }, res = Math.min(1.5, DPR), Wd = 1280, Ht = 940;
+  if (!A2.ok) return o;
+  const cx = 640, cy = 470, R = eflRng(4242);
+  let s = '<defs><radialGradient id="hm" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="hk"><ellipse cx="' + cx + '" cy="' + cy + '" rx="620" ry="455" fill="url(#hm)"/></mask>' +
+    '<radialGradient id="hw"><stop offset="0" stop-color="#22314d" stop-opacity=".75"/><stop offset="1" stop-color="#22314d" stop-opacity="0"/></radialGradient>' + eflDefs() + '</defs><g mask="url(#hk)">';
+  for (let x = 0; x < Wd; x += 64) for (let y = 6; y < Ht; y += 64) {
+    const t = R();
+    s += eflPlate(x + 1.5, y + 1.5, 61, 61, eflMix('#0d1420', '#131c2b', t), 'rgba(148,163,184,0.13)', 'rgba(0,0,0,0.55)', 1.4);
+    if (R() < 0.18) s += a2P('M' + a2f(x + R(50, 8)) + ' ' + a2f(y + R(50, 8)) + ' l' + a2f(R(18, 6)) + ' ' + a2f(R(4, -4)), 'stroke="#2a3850" stroke-opacity=".55" stroke-width="1"');
+  }
+  // worn where people stood, and down the lane from the way in
+  const P = HUB_PLINTHS.map(p => [cx + p.x, cy + p.y + 40 + 34]);
+  for (const [x, y] of P) s += '<ellipse cx="' + x + '" cy="' + (y + 10) + '" rx="110" ry="46" fill="url(#hw)"/>';
+  s += '<ellipse cx="' + cx + '" cy="' + (cy + 190) + '" rx="90" ry="220" fill="url(#hw)" opacity=".7"/><ellipse cx="' + cx + '" cy="' + cy + '" rx="130" ry="90" fill="url(#hw)" opacity=".8"/>';
+  // the spokes, cut in, each with its cold inlay
+  for (const [x, y] of P) s += a2P('M' + cx + ' ' + cy + ' L' + x + ' ' + y, 'stroke="#03050a" stroke-width="6" stroke-linecap="round"') + a2P('M' + (cx - 1) + ' ' + (cy - 1) + ' L' + (x - 1) + ' ' + (y - 1), 'stroke="#3a5478" stroke-opacity=".7" stroke-width="1.2"');
+  // the sockets, ringed into the plate
+  for (const [x, y] of P) s += '<ellipse cx="' + x + '" cy="' + y + '" rx="' + (HUB_R * 0.95 + 14) + '" ry="34" fill="none" stroke="#03050a" stroke-width="5"/><ellipse cx="' + (x - 1) + '" cy="' + (y - 1) + '" rx="' + (HUB_R * 0.95 + 14) + '" ry="34" fill="none" stroke="#2a3a55" stroke-width="1.2"/>';
+  // the centre: nothing stands here, and the floor says so
+  s += [58, 42, 26].map((r, i) => '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#2a4466" stroke-opacity="' + (0.6 - i * 0.15) + '" stroke-width="1.4"/>').join('');
+  s += '</g>';
+  const w = Math.round(Wd * res), h = Math.round(Ht * res);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + Wd + ' ' + Ht + '">' + s + '</svg>';
+  let url;
+  try { url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); } catch (err) { o.bad = true; return o; }
+  const img = new Image();
+  img.onload = () => { URL.revokeObjectURL(url); const c = makeBuf(w, h); c.getContext('2d').drawImage(img, 0, 0, w, h); o.c = c; };
+  img.onerror = () => { URL.revokeObjectURL(url); o.bad = true; };
+  img.src = url;
+  return o;
+}
+function eartHubFloor(c) {
+  if (!EHUB.floor) EHUB.floor = eartHubBake();
+  if (!EHUB.floor.c) return false;
+  ctx.drawImage(EHUB.floor.c, c.x - 640, c.y - 470, 1280, 940);
+  // the shaft from the way back, and the dust turning in it
+  const ox = c.x, oy = c.y + 340, t = uiTime;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createLinearGradient(ox, oy + 40, ox, c.y - 120);
+  g.addColorStop(0, 'rgba(186,230,253,0.10)'); g.addColorStop(1, 'rgba(186,230,253,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(ox - 70, oy + 30); ctx.lineTo(ox + 70, oy + 30); ctx.lineTo(ox + 190, c.y - 120); ctx.lineTo(ox - 190, c.y - 120); ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 46; i++) {
+    const u = ((i * 0.618034) % 1), v = (((i * 0.7548777) + t * (0.018 + (i % 5) * 0.004)) % 1);
+    const y = oy + 20 - v * 470, half = 70 + (oy + 30 - y) * (120 / 490);
+    const x = ox + (u * 2 - 1) * half + Math.sin(t * 0.7 + i) * 8;
+    const a = Math.sin(v * Math.PI) * (0.35 + 0.3 * Math.sin(t * 1.3 + i * 2.1));
+    if (a <= 0.02) continue;
+    ctx.fillStyle = 'rgba(224,242,254,' + a.toFixed(3) + ')';
+    ctx.fillRect(x, y, 1.6, 1.6);
+  }
+  ctx.restore();
+  return true;
 }
 
 /* ---------------------------------- audio --------------------------------
@@ -8093,6 +9616,7 @@ function explode(x, y, radius, dmg, color = '#f97316', hurtsPlayer = false, quie
   if (hackBy) { hurtsPlayer = false; dmg = hackDmg(dmg); color = hackBy.stitch || hackBy.stKin ? ST.SEAM : HACK_COL; }
   ringFx(x, y, radius * 0.18, radius, color, 0.34, 5);
   burst(x, y, 24, color, 320, 4, 0.55);
+  eartBlastFx(x, y, radius, color);      // THE REWORK: a fireball, soot, and a scorch that stays
   // only blooms you can actually see are allowed to flash or shake the camera
   const vis = onScreen(x, y, radius);
   if (vis > 0) drawFlashT = Math.max(drawFlashT, 0.05 * vis);
@@ -8183,8 +9707,10 @@ function killBody(e, ang) {
     ringFx(e.x, e.y, e.r * 0.3, e.r * 2.1, '#7f1d1d', 0.45, 2);
     shatterBody(e);
   } else {
-    burst(e.x, e.y, e.type === 'boss' ? 90 : (12 + e.r), e.col, e.type === 'boss' ? 520 : 260, e.r * 0.22 + 2, 0.7);
+    // (with THE REWORK's pieces, a thinner spray: the moment is in them, and nothing clips to white)
+    burst(e.x, e.y, e.type === 'boss' ? 90 : Math.round((12 + e.r) * (FXO.art ? 0.4 : 1)), e.col, e.type === 'boss' ? 520 : 260, (e.r * 0.22 + 2) * (FXO.art ? 0.7 : 1), 0.7);
     ringFx(e.x, e.y, e.r * 0.4, e.r * 3.2, e.col, 0.4, 3);
+    eartKillFx(e, ang);                  // THE REWORK: it breaks along its own facets, and leaves a mark
   }
   /* A volatile kill leaves a body with a fuse in it rather than detonating on
      the spot. It keeps the momentum of whatever killed it and can be shoved
@@ -8866,7 +10392,7 @@ function specDrawTells() {
   }
 }
 
-function specDraw(e, ea) {
+function specDraw(e, ea, built) {
   const lit = e.hacked ? HACK_COL : e.col;
   ctx.save();
   ctx.globalAlpha = ea;
@@ -8903,7 +10429,8 @@ function specDraw(e, ea) {
       ctx.globalCompositeOperation = 'source-over';
     }
   } else if (e.type === 'longwatch') {
-    // the scope
+    // the scope (a built LONGWATCH carries its own, and lights its lens: ENEMY_ART)
+    if (!built) {
     ctx.strokeStyle = '#fdf4ff'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 0.5, 0, TAU); ctx.stroke();
     for (let k = 0; k < 4; k++) {
@@ -8915,6 +10442,7 @@ function specDraw(e, ea) {
     }
     ctx.fillStyle = e.state === 1 ? '#ffffff' : lit;
     ctx.beginPath(); ctx.arc(e.x, e.y, 2.6, 0, TAU); ctx.fill();
+    }
   } else if (e.type === 'legion') {
     ctx.strokeStyle = rgba('#d9f99d', 0.3); ctx.lineWidth = 1.2;
     for (const o of enemies) {
@@ -68501,6 +70029,7 @@ function updateParticles(dt) {
     if (r.life <= 0) rings.splice(i, 1);
   }
   updateCorpses(dt);
+  eartFxTick(dt);                        // THE REWORK's pieces, soot and marks (cosmetic)
   if (PVP) PVP.as(null);
 }
 
@@ -68578,6 +70107,8 @@ function render() {
 
   drawFloorMat(ox, oy);
   drawGrid(ox, oy);
+  if (FXO.light && fxLevel) eartFloorLight();   // THE REWORK: the fight lights the floor
+  eartFxFloor();                                // and is marked by it
   drawArena();
   fsDrawWorldUnder();       // THE FIRST SNOW: snow on the floor, and the pear tree
   hlDrawFloor();              // ALL HALLOWS: an area's floor
@@ -68643,6 +70174,7 @@ function render() {
     drawHubTutDim(P);
   }
   pilotsDraw(drawSuUnderBodies);   // SUPERUSER: shadows under the bodies the mane has lifted
+  eartFxDraw();               // THE REWORK: the fire, the soot, and the pieces of the dead
   drawCorpses();
   drawAfxWorld();             // VOIDRUNNER 2.0: the covens' threads, the chains, EXECUTION's mark (AFFLICTIONS)
   drawEnemies();
@@ -80226,6 +81758,7 @@ function drawHubWorld(P) {
   ctx.fillStyle = fg;
   ctx.beginPath(); ctx.ellipse(c.x, c.y, 640, 470, 0, 0, TAU); ctx.fill();
 
+  if (!(FXO.art && eartHubFloor(c))) {      // THE REWORK: worn plate with the spokes cut in, and the shaft from the way back
   ctx.save();
   ctx.beginPath(); ctx.ellipse(c.x, c.y, 600, 440, 0, 0, TAU); ctx.clip();
   ctx.strokeStyle = 'rgba(148,163,184,0.075)';
@@ -80237,6 +81770,7 @@ function drawHubWorld(P) {
     ctx.beginPath(); ctx.moveTo(c.x - 640, c.y + y); ctx.lineTo(c.x + 640, c.y + y); ctx.stroke();
   }
   ctx.restore();
+  }
 
   ctx.strokeStyle = rgba(COLD_COL, 0.22); ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(c.x, c.y, 430, 0, TAU); ctx.stroke();
@@ -82942,17 +84476,29 @@ function drawCages() {
 }
 
 function drawMortars() {
+  /* THE REWORK: an edge, and a ring closing on it; when they meet, it lands.
+     It used to be a filled disc up to 40% opaque, and several of them stacked
+     hid whatever stood inside them. */
   for (const m of mortars) {
     const t = 1 - m.t / m.max;
     ctx.save();
-    ctx.globalAlpha = 0.3 + t * 0.5;
-    ctx.strokeStyle = m.col; ctx.lineWidth = m.big ? 4 : 2.4;
-    ctx.setLineDash([9, 8]); ctx.lineDashOffset = -uiTime * 20;
-    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 0.14 + t * 0.26;
+    ctx.globalAlpha = 0.04 + t * 0.08;
     ctx.fillStyle = m.col;
-    ctx.beginPath(); ctx.arc(m.x, m.y, m.r * t, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.6 + t * 0.4;
+    ctx.strokeStyle = m.col; ctx.lineWidth = m.big ? 2.6 : 1.7;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 0.95; ctx.lineWidth = m.big ? 3 : 2.2;
+    ctx.strokeStyle = t > 0.8 ? '#fff7ed' : m.col;
+    ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1, m.r * t), 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 0.8; ctx.lineWidth = 2; ctx.strokeStyle = m.col;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = i * TAU / 4 + Math.PI / 4;
+      ctx.moveTo(m.x + Math.cos(a) * (m.r - 8), m.y + Math.sin(a) * (m.r - 8));
+      ctx.lineTo(m.x + Math.cos(a) * (m.r + 6), m.y + Math.sin(a) * (m.r + 6));
+    }
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -83420,16 +84966,19 @@ function drawEnemiesBody() {
     ctx.lineWidth = e.type === 'boss' ? 4 : 2.2;
     // flash brightens the fill but never erases the silhouette — a boss under
     // continuous fire has to stay legible
-    ctx.fillStyle = rgba(e.col, 0.16 + e.flash * 0.46);
-    ctx.strokeStyle = e.flash > 0.5 ? '#ffffff' : e.col;
-    poly(e.x, e.y, e.r, e.sides, e.ang);
-    ctx.fill();
-    // plates for anything big enough to read them; the rest keep one stroke
-    if (FXO.mat && e.r >= 14) platedBody(e, e.flash > 0.5);
-    else ctx.stroke();
+    const built = eartDraw(e, ea);        // THE REWORK: a built body, where its type has one
+    if (!built) {
+      ctx.fillStyle = rgba(e.col, 0.16 + e.flash * 0.46);
+      ctx.strokeStyle = e.flash > 0.5 ? '#ffffff' : e.col;
+      poly(e.x, e.y, e.r, e.sides, e.ang);
+      ctx.fill();
+      // plates for anything big enough to read them; the rest keep one stroke
+      if (FXO.mat && e.r >= 14) platedBody(e, e.flash > 0.5);
+      else ctx.stroke();
+    }
     // and then what the lance has taken out of it
     if (e.eaten > 0.01) drawBurnWear(e, ea);
-    if (e.spec) specDraw(e, ea);           // LONG RUNS: a specialist's face, plates, scope or ring
+    if (e.spec) specDraw(e, ea, built);    // LONG RUNS: a specialist's face, plates, scope or ring
     if (e.afx) afxDraw(e, ea);             // VOIDRUNNER 2.0: an afflicter's mark, and its tell (AFFLICTIONS)
 
     /* THE SHOPKEEPER. His health bar IS the till, so the till is drawn: the
@@ -83671,8 +85220,9 @@ function drawEnemiesBody() {
       poly(e.x, e.y, e.r * 0.6, 6, e.t * 2);
       ctx.stroke();
     }
-    // inner detail
-    if (e.type === 'boss') {
+    // inner detail; a built body has its own, and keeps only what it tells (eartOver)
+    if (built) eartOver(e, ea);
+    else if (e.type === 'boss') {
       ctx.strokeStyle = rgba('#fca5a5', 0.8); ctx.lineWidth = 2;
       poly(e.x, e.y, e.r * 0.62, 3, -e.ang * 1.7); ctx.stroke();
       poly(e.x, e.y, e.r * 0.36, 3, e.ang * 2.4 + 1); ctx.stroke();
@@ -83859,7 +85409,7 @@ function drawCorpses() {
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.r * 1.5, -Math.PI / 2, -Math.PI / 2 + TAU * t);
       ctx.stroke();
-    } else {
+    } else if (!FXO.art) {             // (THE REWORK breaks it into pieces instead: eartKillFx)
       ctx.globalAlpha = t * 0.7;
       ctx.strokeStyle = c.col; ctx.lineWidth = 2;
       poly(c.x, c.y, c.r * (1 + (1 - t) * 1.5), c.sides, c.ang + (1 - t) * 2);
@@ -84647,6 +86197,15 @@ function drawBullets() {
    nothing about what is coming at you; these are shaped so you can read the
    threat by silhouette alone, before you have registered the colour. */
 function drawEBullets() {
+  // THE REWORK: a dark keyline under every round first, so none of them sinks into a floor or a body
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(3,4,10,0.8)';
+  for (const b of ebullets) {
+    if (b.hlKind || b.fsKind || !inView(b.x, b.y, b.r * 4)) continue;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 1.7 + 2.5, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
   for (const b of ebullets) {
     if (!inView(b.x, b.y, b.r * 4)) continue;
     if (b.hlKind) { b.hlPiece ? hlQuietDraw(b.hlPiece, drawHlEBullet, b) : hlDrawEBullet(b); continue; }   // ALL HALLOWS: its rounds draw themselves
@@ -92794,10 +94353,14 @@ function gfxToggle(i) {
 }
 
 function gfxRects() {
-  const w = Math.min(560, W - 60), x = (W - w) / 2;
-  const top = Math.max(96, H / 2 - 220);
-  const rows = FX_ROWS.map((r, i) => ({ x, y: top + 62 + i * 34, w, h: 30, i }));
-  const by = top + 62 + FX_ROWS.length * 34 + 16;
+  const w = Math.min(560, W - 60), x = (W - w) / 2, n = FX_ROWS.length;
+  /* Twelve rows since THE REWORK. On a short screen the panel rises and its rows
+     close up, rather than push MEASURE HERE and DONE off the bottom (at 720
+     high they were under the edge; at the 600 minimum, even with ten). */
+  const top = Math.max(60, Math.min(H / 2 - 220, H - 16 - (190 + n * 34)));
+  const pitch = clamp((H - 16 - top - 190) / n, 26, 34);
+  const rows = FX_ROWS.map((r, i) => ({ x, y: top + 62 + i * pitch, w, h: pitch - 4, i }));
+  const by = top + 62 + n * pitch + 16;
   const bw = (w - 20) / 3;
   return { rows, w, x, top,
     presets: [
@@ -92822,7 +94385,8 @@ function drawGfx() {
   ctx.fillStyle = '#94a3b8';
   ctx.fillText(gfxFirstRun
     ? 'Turn off anything your machine would rather not draw.'
-    : (Save.profile.gfxCosts ? 'Measured here. Good at finding the expensive one; rough below a ms.'
+    // a sweep from before a row was added is not loaded (fxApply), so it isn't claimed either
+    : (Save.profile.gfxCosts && Save.profile.gfxCosts.length === FX_ROWS.length ? 'Measured here. Good at finding the expensive one; rough below a ms.'
                              : 'Estimates. Press MEASURE HERE to time them on your machine.'),
     W / 2, g.top + 34);
 
