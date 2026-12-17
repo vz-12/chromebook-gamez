@@ -1477,11 +1477,14 @@ function eartDraw(e, ea) {
   const ang = A.fixed ? 0 : Q.a;
   const n = ART.HEAD, hb0 = A.fixed ? 0 : ((Math.round(ang / (TAU / n)) % n) + n) % n;
   let hb = hb0, b = eartBake(e, A, T, hb0, hb0 * TAU / n);
-  if (!b && A.svg && !A.fixed) {          // its heading is still being drawn: wear the nearest that is not
-    const res = eartRes();
-    for (let d = 1; d <= n / 2 && !b; d++) for (const s of [1, -1]) {
-      const o = ART.cache.get(eartKey(e, T, ((hb0 + s * d) % n + n) % n, res));
-      if (o && o.c) { b = o; hb = ((hb0 + s * d) % n + n) % n; break; }
+  if (!b && A.svg) {                      // still being drawn: wear the nearest heading that is not, at this
+    const r0 = eartRes();                 // sharpness, or failing that at any (a zoom asks for new ones)
+    for (const res of [r0, 1, 1.5, 2, 2.5, 3]) {
+      if (b || (res === r0 && res !== eartRes())) break;
+      for (let d = res === r0 ? 1 : 0; d <= (A.fixed ? 0 : n / 2) && !b; d++) for (const s of [1, -1]) {
+        const h2 = ((hb0 + s * d) % n + n) % n, o = ART.cache.get(eartKey(e, T, h2, res));
+        if (o && o.c) { b = o; hb = h2; break; }
+      }
     }
   }
   if (!b) return false;                   // none yet: the old polygon, for a frame or two
@@ -1498,9 +1501,8 @@ function eartDraw(e, ea) {
     ctx.translate(Q.x - Q.vel.x.v * 0.011 * k, Q.y - Q.vel.y.v * 0.011 * k); ctx.rotate(ang - h);
     ctx.drawImage(b.c, -b.s / 2, -b.s / 2, b.s, b.s); ctx.restore();
   }
-  ctx.globalAlpha = ea;
+  ctx.globalAlpha = ea * Q.vis;          // (it fades in where it is made, rather than growing)
   ctx.translate(Q.x, Q.y);
-  eanimDeform(Q);
   ctx.save(); ctx.rotate(ang - h); ctx.drawImage(b.c, -b.s / 2, -b.s / 2, b.s, b.s); ctx.restore();
   ctx.rotate(Q.a); ctx.scale(sc, sc);
   // hurt: the facets flash white, never the neon; and the body gives a little
@@ -1512,10 +1514,16 @@ function eartDraw(e, ea) {
   // what moves inside it trails its travel and swings past when it stops (follow-through)
   const cl = Math.cos(-Q.a), sl = Math.sin(-Q.a);
   ctx.translate((Q.lag.x.v * cl - Q.lag.y.v * sl) / sc, (Q.lag.x.v * sl + Q.lag.y.v * cl) / sc);
-  if (A.live) A.live(e, T, uiTime);
-  const fg = EANIM_FIDGET[e.type === 'boss' ? 'boss:' + e.boss : e.type];
-  if (fg) fg(e, T, uiTime, A, Q);
+  // its working parts, each body its own (EMOTION); its drawn ones where it has them
+  const mo = EMOTION[e.type === 'boss' ? 'boss:' + e.boss : e.type], live = () => { if (A.live) A.live(e, T, uiTime); };
+  if (mo) mo(e, T, Q, uiTime, A, live); else live();
   eanimEyes(e, Q, T);
+  if (Q.vis < 1) {                        // made: a ring of light closing on it as it fills in
+    const k = 1 - Q.vis;
+    ctx.globalAlpha = ea * k; ctx.strokeStyle = T.core; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, (A.unit || 60) * (1 + k * 1.2), 0, TAU); ctx.stroke();
+    ctx.globalAlpha = ea;
+  }
   ctx.restore();
   return true;
 }
@@ -1856,8 +1864,7 @@ Object.assign(ENEMY_ART, {
     svg(T) {
       const tri = [[76, 0], [-44, -36], [-44, 36]];
       return a2P('M-10 -20 L-36 -60 M-10 20 L-36 60', 'stroke="' + T.mh + '" stroke-width="5" stroke-linecap="round"') + a2Fan(tri, [-6, 0], T) + a2Neon(a2D(tri), T, 4) +
-        '<rect x="0" y="-4" width="96" height="8" rx="2" fill="' + T.lo + '" stroke="' + T.core + '" stroke-width="1.4"/>' +
-        a2Disc(-6, -22, 12, T, { fill: '#0b0614', w: 3 }) + '<circle cx="96" r="3" fill="#fff" filter="url(#g)"/>';
+        a2Disc(-6, -22, 12, T, { fill: '#0b0614', w: 3 });   // (the barrel is live: it kicks back)
     },
     live(e, T) {            // the scope's lens: dim while it hunts, white when it has you
       const on = e.state === 1;
@@ -1951,8 +1958,7 @@ const BOSS_ART = {
       const hep = eartPoly(7, 82, 0);
       return [0, 1, 2].map(i => a2P(a2Ell(-110 - i * 30, 0, 40 - i * 8, 48 - i * 10), 'fill="' + [T.mh, T.mid, T.lo][i] + '" stroke="' + T.col + '" stroke-width="2" stroke-opacity=".6"')).reverse().join('') +
         a2Bevel(hep, 0.66, T) + a2Neon(a2D(hep), T, 5.5) +
-        a2P('M78 -24 C112 -40 124 -16 104 -4 M78 24 C112 40 124 16 104 4', 'fill="none" stroke="#bbf7d0" stroke-width="7" stroke-linecap="round"') +
-        a2P('M78 -24 C112 -40 124 -16 104 -4 M78 24 C112 40 124 16 104 4', 'fill="none" stroke="' + T.col + '" stroke-width="2"') +
+        // (the mandibles are live: they work)
         eartPoly(7, 64, 0.45).map(p => a2Disc(p[0], p[1], 11, T, { fill: '#0f2d19', w: 3 }) + '<circle cx="' + a2f(p[0]) + '" cy="' + a2f(p[1]) + '" r="5" fill="' + T.col + '" filter="url(#g)"/>').join('') +
         a2Eye(30, -14, T, 9) + a2Eye(30, 14, T, 9);
     },
@@ -2596,68 +2602,44 @@ function eartHubFloor(c) {
   return true;
 }
 
-/* ---- THE REWORK: the animation layer. Every body on the floor is put
-   through a small rig of springs (MOTION's, exact at any frame rate) that
-   plays the old principles over what the game already tells it:
-     weight       a facing that turns with mass and settles, never snaps;
-                  heavy bodies on slow, damped springs, light ones quick and bouncy
-     squash and   stretched along its travel and squashed along its facing,
-     stretch      always keeping its area; the big ones last a few frames only,
-                  so the drawing never wanders far from what can be hit
-     anticipation it gathers before it fires or charges (the windups are the
-                  game's own: this only shows them), and the longer the
-                  gather, the harder what follows
-     slow out     a shot kicks it back at once and it eases home
-     reaction     a hit shoves it away from the shot with a squash and a twist
-                  that rebound on their own (a nudge to a spring, not a clip)
-     follow-      its eyes and cores lag when it sets off and swing past when
-     through      it stops; a fast mover leaves a smear of itself
-     idle life    it breathes, hovers or buzzes by its kind, glances at you and
-                  blinks; a new one grows in past its size and settles
-   Drawing only: the rigs live in a WeakMap of their own, nothing is written to
-   a body, and the clock is uiTime. FXO.art switches it off with the rest. */
+/* ---- THE REWORK: how they move. A body is a machine (or, here and there, a
+   living thing in a shell), so it moves the way one does: rigid. It never
+   bends or swells; it is carried, turned, shoved and kicked, and all of its
+   life is in its working parts, each body its own: thrusters that flare with
+   the throttle and swing into a turn, barrels that kick back and run home,
+   muzzles that flash, vents that glow and cool after a shot, sensors that
+   sweep and then lock on, rotors that spin up, wings that beat, drones that
+   bank round their orbit, tendrils that trail along the way it actually went.
+   The rig (MOTION's springs, one per body, in a WeakMap) reads only what the
+   game already says: where it is, its facing, its flash, its cooldown, its
+   windup and a boss's move and phase. Drawing only: nothing is written to a
+   body, and the clock is uiTime. FXO.art switches it off with the rest. */
 const EANIM = { rigs: new WeakMap() };
-const EANIM_DEF = { turnHz: 5, turnZ: 0.6, sqHz: 5.5, sqZ: 0.38, recHz: 4.5, recZ: 0.55, mass: 1, flex: 1, maxSt: 0.12,
-  breathe: 0.8, amp: 0.025, hover: 0, buzz: 0, sway: 0, shoot: false, windup: 0.4, fireKick: 150, hitKick: 420,
-  growFrom: 0.3, growZ: 0.4 };
+const EANIM_DEF = { turnHz: 5, turnZ: 0.7, recHz: 4.5, recZ: 0.6, mass: 1, hover: 0, buzz: 0, sway: 0, lag: 0,
+  shoot: false, fireKick: 150, hitKick: 420, top: 140 };
 const eanimS = o => Object.assign({}, EANIM_DEF, o);
 const EANIM_STYLE = {
-  grunt:     eanimS({ flex: 1.1, breathe: 1.1 }),
-  brute:     eanimS({ turnHz: 2.6, turnZ: 0.8, sqHz: 3.6, recHz: 3, mass: 2.4, flex: 0.55, breathe: 0.45, amp: 0.03 }),
-  spitter:   eanimS({ shoot: true, windup: 0.45, breathe: 1.2, fireKick: 190 }),
-  dasher:    eanimS({ turnHz: 7, flex: 1.5, maxSt: 0.16 }),
-  splitter:  eanimS({ sqHz: 3.8, sqZ: 0.28, flex: 1.6, breathe: 1.3, amp: 0.05 }),
-  bomber:    eanimS({ breathe: 1.5, amp: 0.035, flex: 1.2 }),
-  swarmer:   eanimS({ turnHz: 10, sqHz: 9, flex: 1.3, buzz: 1, breathe: 3, amp: 0.03, hitKick: 600 }),
-  sentinel:  eanimS({ turnHz: 3, turnZ: 0.85, mass: 1.9, flex: 0.45, breathe: 0.5 }),
-  turret:    eanimS({ mass: 3, flex: 0.25, shoot: true, windup: 0.35, fireKick: 120, breathe: 0.4, amp: 0.012 }),
-  artillery: eanimS({ turnHz: 2.8, mass: 2.2, flex: 0.5, shoot: true, windup: 0.8, fireKick: 260, breathe: 0.5 }),
-  phaser:    eanimS({ hover: 1, breathe: 0.7, shoot: true, windup: 0.35, sway: 0.5 }),
-  healer:    eanimS({ hover: 1, breathe: 0.55, amp: 0.04 }),
-  wraith:    eanimS({ turnHz: 3.5, turnZ: 0.45, hover: 1.4, sway: 1, breathe: 0.5 }),
-  egg:       eanimS({ mass: 3, flex: 0.2, breathe: 0.45, amp: 0.035 }),
-  revenant:  eanimS({ flex: 1.1, breathe: 0.9 }),
-  redactor:  eanimS({ turnHz: 3.5, mass: 1.6, flex: 0.6, breathe: 0.6 }),
-  mimic:     eanimS({ turnHz: 8, flex: 1.2, shoot: true, windup: 0.3 }),
-  prism:     eanimS({ turnHz: 3, mass: 1.6, flex: 0.5, breathe: 0.6, hover: 0.5 }),
-  aegis:     eanimS({ turnHz: 2.4, turnZ: 0.8, mass: 3, flex: 0.4, breathe: 0.4 }),
-  bastion:   eanimS({ turnHz: 2.2, turnZ: 0.85, mass: 3.5, flex: 0.45, breathe: 0.35, amp: 0.02 }),
-  longwatch: eanimS({ turnHz: 2.6, mass: 2.2, flex: 0.5, shoot: true, windup: 0.6, fireKick: 320 }),
-  legion:    eanimS({ turnHz: 2, mass: 3, flex: 0.4, hover: 0.6, breathe: 0.45 }),
-  cell:      eanimS({ turnHz: 8, flex: 1.2, breathe: 1.6, amp: 0.05 }),
-  _:         eanimS({})
+  grunt: eanimS({ top: 120 }), brute: eanimS({ turnHz: 2.4, turnZ: 0.85, recHz: 3, mass: 2.4, top: 80 }),
+  spitter: eanimS({ shoot: true, fireKick: 190, top: 90 }), dasher: eanimS({ turnHz: 7, top: 160 }),
+  splitter: eanimS({ lag: 0.6, top: 90 }), bomber: eanimS({ top: 110 }),
+  swarmer: eanimS({ turnHz: 10, buzz: 0.8, hitKick: 600, top: 170 }),
+  sentinel: eanimS({ turnHz: 3, turnZ: 0.85, mass: 1.9, top: 70 }), turret: eanimS({ mass: 3, shoot: true, fireKick: 60, turnHz: 3.2, turnZ: 0.55 }),
+  artillery: eanimS({ turnHz: 2.8, mass: 2.2, shoot: true, fireKick: 240, top: 60 }),
+  phaser: eanimS({ hover: 1, shoot: true, top: 100 }), healer: eanimS({ hover: 1, top: 80 }),
+  wraith: eanimS({ turnHz: 3.5, turnZ: 0.5, hover: 1.4, sway: 1, lag: 1, top: 110 }),
+  egg: eanimS({ mass: 3, lag: 0.4 }), revenant: eanimS({ top: 118 }), redactor: eanimS({ turnHz: 3.5, mass: 1.6, top: 46 }),
+  mimic: eanimS({ turnHz: 8, shoot: true, top: 120 }), prism: eanimS({ turnHz: 3, mass: 1.6, hover: 0.5, top: 38 }),
+  aegis: eanimS({ turnHz: 2.4, turnZ: 0.85, mass: 3, top: 58 }), bastion: eanimS({ turnHz: 2.2, turnZ: 0.9, mass: 3.5, top: 62 }),
+  longwatch: eanimS({ turnHz: 2.6, mass: 2.2, shoot: true, fireKick: 320, top: 96 }), legion: eanimS({ turnHz: 2, mass: 3, hover: 0.6, top: 44 }),
+  cell: eanimS({ turnHz: 8, top: 120 }), _: eanimS({})
 };
-// a boss: heavy, slow to turn, a long breath; each its own grain
-const eanimB = o => eanimS(Object.assign({ turnHz: 1.8, turnZ: 0.85, sqHz: 3, sqZ: 0.45, recHz: 2.6, recZ: 0.7, mass: 5,
-  flex: 0.4, maxSt: 0.07, breathe: 0.32, amp: 0.022, hitKick: 300, growFrom: 0.72, growZ: 0.6 }, o));   // a boss arrives with weight, no pop
+const eanimB = o => eanimS(Object.assign({ turnHz: 1.8, turnZ: 0.85, recHz: 2.6, recZ: 0.75, mass: 5, hitKick: 300, top: 60 }, o));
 const EANIM_BOSS = {
-  warden: eanimB({}), forgeheart: eanimB({ mass: 6, breathe: 0.45, amp: 0.018 }),
-  broodmother: eanimB({ mass: 4, breathe: 0.5, amp: 0.035, sqZ: 0.35 }), archivist: eanimB({ mass: 3, hover: 0.8, sway: 0.3 }),
-  nullcore: eanimB({ mass: 6, breathe: 0.25, amp: 0.03 }), curator: eanimB({ mass: 4.5 }),
-  theother: eanimB({ turnHz: 5, turnZ: 0.6, mass: 2, flex: 1.1, maxSt: 0.14, sqHz: 5 }),
+  warden: eanimB({}), forgeheart: eanimB({ mass: 6 }), broodmother: eanimB({ mass: 4 }), archivist: eanimB({ mass: 3, hover: 0.8, sway: 0.3 }),
+  nullcore: eanimB({ mass: 6 }), curator: eanimB({ mass: 4.5 }), theother: eanimB({ turnHz: 5, turnZ: 0.65, mass: 2, top: 210 }),
   keeper: eanimB({ mass: 3.5, hover: 0.6 }), shopkeeper: eanimB({ mass: 3.5 }), _: eanimB({})
 };
-// where each drawn body's eyes are (body units): they glance at you and blink
+// where a drawn body's eyes are (body units): they glance at you and blink
 const EANIM_EYES = {
   revenant: [[18, 0, 8]], mimic: [[6, 0, 7]], prism: [[-6, 0, 8]], aegis: [[0, 0, 9]], bastion: [[0, 0, 11]], legion: [[0, 0, 12]],
   'boss:broodmother': [[30, -14, 9], [30, 14, 9]], 'boss:curator': [[16, -10, 7]], 'boss:theother': [[16, 0, 12]],
@@ -2668,99 +2650,95 @@ function eanimRig(e, S) {
   let R = EANIM.rigs.get(e);
   if (R && R.id === e.id) return R;
   R = { id: e.id, t: uiTime, px: e.x, py: e.y, vel: moSpring2(0, 0, 3.2, 1),
-        ang: moSpringAng(e.ang || 0, S.turnHz, S.turnZ), sq: moSpring(1, S.sqHz, S.sqZ), rec: moSpring2(0, 0, S.recHz, S.recZ),
-        roll: moSpring(0, S.recHz * 1.2, 0.42), lag: moSpring2(0, 0, 3.6, 0.42), look: moSpring2(0, 0, 4, 0.7),
-        grow: moSpring((e.t || 0) < 0.35 ? S.growFrom : 1, 3, S.growZ), flash: e.flash || 0, cd: e.cd, atk: e.atk, phase: e.phase,
+        ang: moSpringAng(e.ang || 0, S.turnHz, S.turnZ), rec: moSpring2(0, 0, S.recHz, S.recZ), roll: moSpring(0, S.recHz * 1.2, 0.5),
+        lag: moSpring2(0, 0, 3.6, 0.42), look: moSpring2(0, 0, 4, 0.7), jolt: moSpring2(0, 0, 9, 0.35),
+        flash: e.flash || 0, cd: e.cd, atk: e.atk, phase: e.phase,
         ph: ((e.id || 0) * 2.399963) % TAU, blinkAt: uiTime + 1.2 + ((e.id || 0) * 0.731) % 3, blink: 0,
-        x: e.x, y: e.y, a: e.ang || 0, va: 0, st: 1, s: 1, u: 1, lift: 0, smear: 0, tremble: 0 };
-  R.grow.to = 1;
+        born: (e.t || 0) < 0.35 ? uiTime : -9, x: e.x, y: e.y, a: e.ang || 0, va: 0, lift: 0, smear: 0, tremble: 0, vis: 1, u: 1,
+        spd: 0, fwd: 0, acc: 0, turn: 0, thr: 0, fireT: 9, fires: 0, hitT: 9, hitA: 0, wind: 0, draw: 0, trail: [], trailT: 0, dist: 0, near: 0, spin: 0 };
   EANIM.rigs.set(e, R);
   return R;
 }
-// step the rig to now and work out this frame's pose (once a frame: a second call finds no time passed)
 function eanimPose(e) {
   const S = eanimStyle(e), R = eanimRig(e, S), dt = clamp(uiTime - R.t, 0, 0.1);
   R.t = uiTime;
-  const ang = e.ang || 0, ca = Math.cos(ang), sa = Math.sin(ang);
   if (dt > 0) {
     let vx = (e.x - R.px) / dt, vy = (e.y - R.py) / dt;
-    if (Math.hypot(e.x - R.px, e.y - R.py) > 260) { vx = vy = 0; R.vel.snap(0, 0); }   // a blink or a teleport, not a run
+    if (Math.hypot(e.x - R.px, e.y - R.py) > 260) { vx = vy = 0; R.vel.snap(0, 0); R.trail.length = 0; }
     R.px = e.x; R.py = e.y;
     R.vel.step(dt, vx, vy);
-    // its insides trail its travel, and swing past when it stops
-    R.lag.step(dt, clamp(-R.vel.x.v * 0.016, -7, 7), clamp(-R.vel.y.v * 0.016, -7, 7));
-    R.ang.to = ang; R.ang.step(dt);
-    // struck: shoved away from where the shot came, squashed, twisted
+    const a0 = R.ang.v; R.ang.to = e.ang || 0; R.ang.step(dt);
+    R.turn = moDecay(R.turn, moWrap(R.ang.v - a0) / dt, 0.08, dt);
+    const ca = Math.cos(R.ang.v), sa = Math.sin(R.ang.v), fwd = R.vel.x.v * ca + R.vel.y.v * sa;
+    R.acc = moDecay(R.acc, (fwd - R.fwd) / dt, 0.1, dt); R.fwd = fwd;
+    R.spd = Math.hypot(R.vel.x.v, R.vel.y.v);
+    R.thr = moDecay(R.thr, clamp(fwd / S.top * 0.8 + R.acc / 500, 0, 1.4), 0.07, dt);
+    // its insides trail its travel (only the soft ones: a machine is one piece)
+    if (S.lag) R.lag.step(dt, clamp(-R.vel.x.v * 0.016 * S.lag, -7, 7), clamp(-R.vel.y.v * 0.016 * S.lag, -7, 7));
+    // struck: shoved away from the shot and spun a little; what is inside jolts; it sparks on that side
+    R.hitT += dt; R.fireT += dt;
     if ((e.flash || 0) > R.flash + 0.15 && P) {
       let dx = e.x - P.x, dy = e.y - P.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
       const k = S.hitKick / S.mass;
-      R.rec.kick(dx * k, dy * k); R.sq.kick(-4.5 / Math.sqrt(S.mass)); R.roll.kick((R.ph > Math.PI ? 1 : -1) * 3.2 / S.mass);
+      R.rec.kick(dx * k, dy * k); R.roll.kick((R.ph > Math.PI ? 1 : -1) * 2.6 / S.mass);
+      R.hitT = 0; R.hitA = Math.atan2(-dy, -dx) - R.ang.v;       // the side the shot came in on
+      R.jolt.kick(-Math.cos(R.hitA) * 160, -Math.sin(R.hitA) * 160);
     }
     R.flash = e.flash || 0;
-    // a shot leaves it: kicked back along its facing at once, eased home (fast in, slow out)
-    if (S.shoot && e.cd != null && R.cd != null && e.cd > R.cd + 0.3) { R.rec.kick(-ca * S.fireKick / S.mass * 2, -sa * S.fireKick / S.mass * 2); R.sq.kick(3.5); }
+    // a shot leaves it: kicked back along its facing at once, and it settles
+    if (S.shoot && e.cd != null && R.cd != null && e.cd > R.cd + 0.3) { R.rec.kick(-ca * S.fireKick / S.mass * 2, -sa * S.fireKick / S.mass * 2); R.fireT = 0; R.fires++; }
     R.cd = e.cd;
-    // a boss starting a move gathers itself; a new phase goes through all of it
     if (e.type === 'boss') {
-      if (e.atk !== R.atk) { R.sq.kick(-2.6); R.atk = e.atk; }
-      if (e.phase !== R.phase) { if (R.phase != null) { R.grow.kick(-2.4); R.roll.kick(1.4); } R.phase = e.phase; }
+      if (e.atk !== R.atk) { R.atk = e.atk; R.fireT = 0; R.fires++; }
+      if (e.phase !== R.phase) { if (R.phase != null) { R.roll.kick(1.4); R.hitT = 0; } R.phase = e.phase; }
     }
-    // the gather: how far into a windup it is, held as a crouch along its facing
-    let sqTo = 1, trem = 0;
-    if (e.type === 'dasher') {
-      if (e.state === 1) { const k = 1 - clamp(e.atkT / 0.62, 0, 1); sqTo = 1 - 0.2 * k; trem = k; }
-      else if (e.state === 2) sqTo = 1.22;                                       // and the lunge, drawn out
-    } else if (e.type === 'longwatch' && e.state === 1) { sqTo = 0.93; trem = 0.4; }
-    else if (e.type === 'bastion' && e.state === 1) { sqTo = 0.86; trem = 0.6; }
-    else if (S.shoot && e.cd > 0 && e.cd < S.windup) sqTo = 1 - 0.1 * S.flex * (1 - e.cd / S.windup);
-    R.sq.to = sqTo; R.sq.step(dt); R.tremble = moDecay(R.tremble, trem, 0.06, dt);
-    R.rec.step(dt, 0, 0); R.roll.step(dt); R.grow.step(dt);
-    // the eyes: they find you, the way a head turns, and now and then they close
+    // the windup it is in, from the game's own clocks
+    let wind = 0, trem = 0;
+    if (e.type === 'dasher') { if (e.state === 1) { wind = 1 - clamp(e.atkT / 0.62, 0, 1); trem = wind; } else if (e.state === 2) wind = -1; }
+    else if (e.type === 'longwatch' && e.state === 1) { wind = 1 - clamp(e.atkT / LW_AIM, 0, 1); trem = 0.35; }
+    else if (e.type === 'bastion' && e.state === 1) { wind = 1; trem = 0.6; }
+    else if (S.shoot && e.cd > 0 && e.cd < 0.5) wind = 1 - e.cd / 0.5;
+    R.wind = wind;
+    R.draw = moDecay(R.draw, e.type === 'dasher' ? Math.max(0, wind) : 0, 0.05, dt);   // the lance drawn back before it goes
+    R.tremble = moDecay(R.tremble, trem, 0.06, dt);
+    R.dist += R.spd * dt;                                          // how far it has run, for what turns with it
+    R.near = eaNear(e, 70, 290);
+    R.spin += (0.6 + R.near * 9) * dt;                             // a rotor that spools up as you come close
+    R.rec.step(dt, 0, 0); R.roll.step(dt); R.jolt.step(dt, 0, 0);
     if (P) { const rel = Math.atan2(P.y - e.y, P.x - e.x) - R.ang.v; R.look.step(dt, Math.cos(rel), Math.sin(rel)); }
     if (uiTime > R.blinkAt) { R.blink = 0.13; R.blinkAt = uiTime + 2.4 + ((R.ph * 7.3 + uiTime) % 3.2); }
     R.blink = Math.max(0, R.blink - dt);
+    // where it has been, for whatever it trails
+    R.trailT += dt;
+    if (R.trailT > 0.03) { R.trailT = 0; R.trail.unshift([e.x, e.y]); if (R.trail.length > 14) R.trail.length = 14; }
   }
-  const sp = Math.hypot(R.vel.x.v, R.vel.y.v), t = uiTime;
+  const t = uiTime, ca = Math.cos(R.ang.v), sa = Math.sin(R.ang.v);
   R.va = Math.atan2(R.vel.y.v, R.vel.x.v);
-  R.st = 1 + Math.min(S.maxSt, sp / 900) * S.flex;
-  R.s = clamp(R.sq.v, 0.72, 1.38);
   R.lift = S.hover ? S.hover * (0.5 + 0.5 * Math.sin(t * TAU * 0.42 + R.ph)) : 0;
-  R.u = (1 + S.amp * Math.sin(t * TAU * S.breathe + R.ph)) * clamp(R.grow.v, 0.2, 1.3) * (1 + R.lift * 0.035);
-  if (e.type === 'bomber' && e.atkT > 0) R.u *= 1 + 0.06 * (0.5 + 0.5 * Math.sin(t * 34));   // swelling on its fuse
+  R.vis = R.born > 0 ? clamp((t - R.born) / 0.28, 0, 1) : 1;
   let bx = 0, by = 0;
   if (S.buzz) { bx = (Math.sin(t * 41 + R.ph) + Math.sin(t * 67 + R.ph * 2) * 0.6) * S.buzz; by = (Math.cos(t * 47 + R.ph) + Math.sin(t * 59 + R.ph * 3) * 0.6) * S.buzz; }
-  if (R.tremble > 0.02) { bx += Math.sin(t * 90 + R.ph) * R.tremble * 1.4; by += Math.cos(t * 83 + R.ph) * R.tremble * 1.4; }
-  R.x = e.x + R.rec.x.v + bx;
-  R.y = e.y + R.rec.y.v + by - R.lift * 2.5;
-  R.a = R.ang.v + R.roll.v * 0.35 + (S.sway ? Math.sin(t * 1.3 + R.ph) * 0.14 * S.sway : 0);
-  R.smear = clamp((sp - 380) / 520, 0, 1);
+  if (R.tremble > 0.02) { bx += Math.sin(t * 90 + R.ph) * R.tremble * 1.2; by += Math.cos(t * 83 + R.ph) * R.tremble * 1.2; }
+  R.x = e.x + R.rec.x.v + bx - ca * R.draw * 7;
+  R.y = e.y + R.rec.y.v + by - sa * R.draw * 7 - R.lift * 2.5;
+  R.a = R.ang.v + R.roll.v * 0.35 + (S.sway ? Math.sin(t * 1.3 + R.ph) * 0.12 * S.sway : 0);
+  R.smear = clamp((R.spd - 420) / 520, 0, 1);
   return R;
 }
-// the pose's deformation, in a frame already moved to its centre: stretched along
-// its travel, squashed along its facing, both keeping area; then its breath
-function eanimDeform(R) {
-  if (R.st !== 1) { ctx.rotate(R.va); ctx.scale(R.st, 1 / R.st); ctx.rotate(-R.va); }
-  if (Math.abs(R.s - 1) > 0.002) { ctx.rotate(R.a); ctx.scale(R.s, 1 / R.s); ctx.rotate(-R.a); }
-  ctx.scale(R.u, R.u);
-}
+const eanimDeform = R => {};              // (a machine keeps its shape: nothing to do)
 /* A body drawn by someone else's hook (an event's art, THE WAY UP's, the old
-   polygon) gets the same rig round it: moved, deformed and breathing about its
-   centre. Its facing stays its own (some of that art stands upright). */
+   polygon) is carried by the same rig: shoved, kicked, hovering, faded in.
+   Its facing and its drawing stay its own. */
 function eanimWrap(e, fn) {
   if (!FXO.art) return fn();
   const R = eanimPose(e);
   ctx.save();
-  ctx.translate(R.x, R.y);
-  if (R.st !== 1) { ctx.rotate(R.va); ctx.scale(R.st, 1 / R.st); ctx.rotate(-R.va); }
-  const a = e.ang || 0;
-  if (Math.abs(R.s - 1) > 0.002) { ctx.rotate(a); ctx.scale(R.s, 1 / R.s); ctx.rotate(-a); }
-  ctx.scale(R.u, R.u);
-  ctx.translate(-e.x, -e.y);
+  ctx.translate(R.x - e.x, R.y - e.y);
+  if (R.vis < 1) ctx.globalAlpha *= R.vis;
   let r;
   try { r = fn(); } finally { ctx.restore(); }
   return r;
 }
-// the eyes over a drawn body (in its own frame, body units): the hot core turned toward you, and a lid
 function eanimEyes(e, R, T) {
   const E = EANIM_EYES[e.type === 'boss' ? 'boss:' + e.boss : e.type];
   if (!E) return;
@@ -2768,54 +2746,375 @@ function eanimEyes(e, R, T) {
   for (const [x, y, r] of E) {
     ctx.fillStyle = T.col; ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, TAU); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + R.look.x.v * r * 0.3, y + R.look.y.v * r * 0.3, r * 0.4, 0, TAU); ctx.fill();
-    if (shut > 0.02) {
-      ctx.fillStyle = T.lo;
-      ctx.beginPath(); ctx.ellipse(x, y - r * (1 - shut) * 0.9, r * 1.05, r * shut, 0, 0, TAU); ctx.fill();
-    }
+    if (shut > 0.02) { ctx.fillStyle = T.lo; ctx.beginPath(); ctx.ellipse(x, y - r * (1 - shut) * 0.9, r * 1.05, r * shut, 0, 0, TAU); ctx.fill(); }
   }
 }
 
-/* Idle fidgets (EANIM): what a still body does with itself, in its own frame
-   and units, over its drawing. Glass has a light run across it now and then;
-   rings turn; what is curled up in a pod stirs; beads slide. */
+/* ---- the parts' kit, in a body's own frame and units (+x is its nose) ---- */
+const eaNoise = (t, s) => Math.sin(t * 31 + s) * 0.5 + Math.sin(t * 57 + s * 1.7) * 0.3 + Math.sin(t * 89 + s * 2.3) * 0.2;
+// an exhaust plume out of a nozzle at (x, y) pointing back along ang: its length is the throttle
+function eaPlume(x, y, ang, len, w, col, core, t, s) {
+  const L = len * (0.86 + 0.14 * eaNoise(t, s)), c = Math.cos(ang), sn = Math.sin(ang), nx = -sn, ny = c;
+  const tip = [x + c * L, y + sn * L];
+  eartGlowAt(x + c * L * 0.4, y + sn * L * 0.4, w * 2.2 + L * 0.35, col, 0.35 + 0.25 * Math.min(1, len / 40));
+  ctx.fillStyle = col; ctx.globalAlpha *= 0.85;
+  ctx.beginPath(); ctx.moveTo(x + nx * w, y + ny * w); ctx.quadraticCurveTo(x + c * L * 0.45 + nx * w * 0.9, y + sn * L * 0.45 + ny * w * 0.9, tip[0], tip[1]);
+  ctx.quadraticCurveTo(x + c * L * 0.45 - nx * w * 0.9, y + sn * L * 0.45 - ny * w * 0.9, x - nx * w, y - ny * w); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha /= 0.85;
+  ctx.fillStyle = core;
+  ctx.beginPath(); ctx.moveTo(x + nx * w * 0.45, y + ny * w * 0.45); ctx.lineTo(x + c * L * 0.55, y + sn * L * 0.55); ctx.lineTo(x - nx * w * 0.45, y - ny * w * 0.45); ctx.closePath(); ctx.fill();
+}
+// a muzzle's flash, a few hundredths of a second: a star and its light
+function eaFlash(x, y, ang, k, col, size) {
+  if (k <= 0) return;
+  eartGlowAt(x, y, size * 2.4, col, 0.9 * k);
+  ctx.fillStyle = '#fff'; ctx.globalAlpha *= k;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = ang + i * TAU / 8, r = i % 2 ? size * 0.35 : size * (i === 0 ? 1.6 : 0.9); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+  ctx.closePath(); ctx.fill();
+  ctx.globalAlpha /= k;
+}
+// heat in a vent: a slot that glows and cools
+function eaVent(x, y, ang, len, k, col) {
+  if (k <= 0.02) return;
+  const c = Math.cos(ang) * len / 2, s = Math.sin(ang) * len / 2;
+  eartGlowAt(x, y, len * 0.9, col, 0.5 * k);
+  ctx.strokeStyle = k > 0.6 ? '#fff7ed' : col; ctx.globalAlpha *= Math.min(1, k * 1.4); ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - c, y - s); ctx.lineTo(x + c, y + s); ctx.stroke();
+  ctx.globalAlpha /= Math.min(1, k * 1.4);
+}
+// struck: sparks thrown off the side the shot came in on, for a moment
+function eaSparks(R, r, col) {
+  const k = 1 - R.hitT / 0.22;
+  if (k <= 0) return;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  const bx = Math.cos(R.hitA) * r, by = Math.sin(R.hitA) * r;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = R.hitA + (i - 2) * 0.35 + Math.sin(R.ph * 3 + i) * 0.2, d0 = R.hitT * 220 * (0.6 + i * 0.1), d1 = d0 + 10 * k;
+    ctx.moveTo(bx + Math.cos(a) * d0, by + Math.sin(a) * d0); ctx.lineTo(bx + Math.cos(a) * d1, by + Math.sin(a) * d1);
+  }
+  ctx.globalAlpha *= k; ctx.stroke(); ctx.globalAlpha /= k;
+  eartGlowAt(bx, by, 16, col, 0.7 * k);
+}
+// a scanner: a bright dot running a slot (from a to b), stopping at the middle once it has you
+function eaScan(ax, ay, bx, by, t, lock, col, s) {
+  const k = lock > 0.5 ? 0.5 : 0.5 + 0.5 * Math.sin(t * 3.1 + s);
+  const x = ax + (bx - ax) * k, y = ay + (by - ay) * k;
+  eartGlowAt(x, y, 9, col, 0.9);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, TAU); ctx.fill();
+}
+const eaNear = (e, d0, d1) => P ? clamp(1 - (Math.hypot(P.x - e.x, P.y - e.y) - d0) / (d1 - d0), 0, 1) : 0;
+// a light run across glass, now and then
 function eanimSheen(A, t, per, ph, w) {
   const k = ((t + ph) % per) / per;
-  if (k > 0.35) return;                       // most of the time, nothing: then one pass of light
+  if (k > 0.35) return;
   const x = -90 + k / 0.35 * 180;
-  ctx.save();
-  eartPath(ctx, A.outline); ctx.clip();
+  ctx.save(); eartPath(ctx, A.outline); ctx.clip();
   const g = ctx.createLinearGradient(x - w, -x * 0.3, x + w, x * 0.3);
   g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.32)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g; ctx.fillRect(-120, -120, 240, 240);
   ctx.restore();
 }
-function eanimRing(r, n, t, spd, col, w) {
-  ctx.save(); ctx.rotate(t * spd);
+function eanimRing(r, n, ang, col, w) {
+  ctx.save(); ctx.rotate(ang);
   ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash([TAU * r / n * 0.55, TAU * r / n * 0.45]);
   ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
   ctx.restore();
 }
-const EANIM_FIDGET = {
-  mimic: (e, T, t, A, R) => eanimSheen(A, t, 3.2, R.ph, 26),
-  prism: (e, T, t, A, R) => eanimSheen(A, t, 2.6, R.ph, 22),
-  'boss:theother': (e, T, t, A, R) => eanimSheen(A, t, 3.6, R.ph, 40),
-  aegis: (e, T, t) => eanimRing(22, 6, t, 1.1, T.core, 1.6),
-  legion: (e, T, t) => { eanimRing(36, 8, t, -0.7, T.core, 1.4); eanimRing(26, 5, t, 1.3, T.col, 1.2); },
-  'boss:warden': (e, T, t) => { eanimRing(40, 8, t, 0.6, T.col, 2.4); eanimRing(34, 16, t, -1.1, T.core, 1.2); },
-  egg: (e, T, t, A, R) => {                   // it turns over in there, now and then
-    const k = Math.sin(t * 1.7 + R.ph) * 0.5 + Math.sin(t * 4.1 + R.ph * 2) * 0.15;
-    ctx.save(); ctx.rotate(k * 0.5); ctx.scale(1 + k * 0.08, 1 - k * 0.08);
-    ctx.globalAlpha *= 0.55; ctx.strokeStyle = T.col; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(14, -2); ctx.lineTo(-12, -14); ctx.lineTo(-6, -2); ctx.lineTo(-12, 10); ctx.closePath(); ctx.stroke();
-    ctx.restore();
+
+/* ---- each body's own. (e, T, R, t, A, live): live() is its drawn moving parts,
+   for the ones that keep them. In its own frame and units. */
+const EMOTION = {
+  // SHARD: the notched tail is a thruster; it flares with the throttle and swings into a turn,
+  // and the fin on the outside of the turn lights as it banks
+  grunt: (e, T, R, t) => {
+    const thr = clamp(R.thr, 0.15, 1.4), vec = clamp(-R.turn * 0.18, -0.4, 0.4);
+    eaPlume(-36, 0, Math.PI + vec, 30 + thr * 44, 8, T.col, '#fdf2f8', t, R.ph);
+    const bank = clamp(R.turn * 0.5, -1, 1);
+    eartGlowAt(-46, -46, 10, T.col, 0.25 + Math.max(0, -bank) * 0.7); eartGlowAt(-46, 46, 10, T.col, 0.25 + Math.max(0, bank) * 0.7);
+    eartEye(24, 0, 9, T.col, 1 + e.flash);
+    eaSparks(R, 50, T.col);
   },
-  'boss:keeper': (e, T, t) => {               // the abacus, being worked
-    for (let i = 0; i < 3; i++) {
-      const x = [-56, -46, -36][i], y = -24 + ((Math.sin(t * 2.3 + i * 1.9) * 0.5 + 0.5) * 46);
-      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, y, 4.4, 0, TAU); ctx.fill();
+  // HULK: a turbine in the hub that spools with its speed; heat out of two vents at the back;
+  // struck, the hub jolts in its plates and throws sparks
+  brute: (e, T, R, t) => {
+    ctx.save(); ctx.translate(R.jolt.x.v * 0.04, R.jolt.y.v * 0.04);
+    ctx.strokeStyle = T.col; ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) { const a = t * 0.8 + R.dist * 0.04 + i * TAU / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10); ctx.lineTo(Math.cos(a + 0.5) * 24, Math.sin(a + 0.5) * 24); ctx.stroke(); }
+    eartEye(0, 0, 14, T.col, 1 + e.flash);
+    ctx.restore();
+    const h = clamp(R.thr, 0.1, 1);
+    eaVent(-56, -18, Math.PI / 2, 14, h, T.col); eaVent(-56, 18, Math.PI / 2, 14, h, T.col);
+    eaSparks(R, 66, T.col);
+  },
+  // SPITTER: the iris opens before a volley (its own), flashes as the shot leaves and snaps shut;
+  // the gills along its sides glow and cool after
+  spitter: (e, T, R, t, A, live) => {
+    live();
+    eaFlash(52, 0, 0, 1 - R.fireT / 0.07, T.col, 12);
+    const cool = clamp(1 - R.fireT / 0.9, 0, 1);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) eaVent(-14 + i * 10, s * 34, s * 0.4, 9, cool * (1 - i * 0.2), T.col);
+    eaSparks(R, 52, T.col);
+  },
+  // LANCER: drawn back as the rail fills (its own), its side vanes opening; on the lunge a long
+  // burn out of its tail
+  dasher: (e, T, R, t, A, live) => {
+    const open = e.state === 1 ? R.wind : e.state === 2 ? 1 : 0;
+    ctx.fillStyle = T.mh; ctx.strokeStyle = T.col; ctx.lineWidth = 1.4;
+    for (const s of [-1, 1]) { ctx.save(); ctx.translate(-6, s * 30); ctx.rotate(s * open * 0.9);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-22, s * 8); ctx.lineTo(-18, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    if (e.state === 2) eaPlume(-52, 0, Math.PI, 60 + 20 * eaNoise(t, R.ph), 9, T.col, '#fffbeb', t, R.ph);
+    else eaPlume(-52, 0, Math.PI, 8 + R.thr * 18, 5, T.col, '#fffbeb', t, R.ph);
+    live();
+    eaSparks(R, 50, T.col);
+  },
+  // SPLITTER: alive, the one soft thing here: its pods swell and ebb one after another,
+  // and what it will become runs out along its seams from the core
+  splitter: (e, T, R, t) => {
+    const P4 = [[27, 27], [-27, 27], [-27, -27], [27, -27]];
+    for (let i = 0; i < 4; i++) {
+      const k = 0.5 + 0.5 * Math.sin(t * 3.2 - i * 1.57 + R.ph), p = P4[i];
+      eartGlowAt(p[0], p[1], 12 + k * 6, T.col, 0.35 + k * 0.45);
+      const f = ((t * 0.9 + i * 0.25) % 1);
+      eartGlowAt(p[0] * f, p[1] * f, 6, T.core, 0.6 * (1 - f));
     }
-  }
+    ctx.fillStyle = T.seam; ctx.strokeStyle = T.core; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.fill(); ctx.stroke();
+    eaSparks(R, 60, T.col);
+  },
+  // BOMBER: its three fins are a rotor round the reactor; it spools up as you come close,
+  // and arcs jump the gap once it is hot (its fuse and eye are its own)
+  bomber: (e, T, R, t, A, live) => {
+    const near = R.near;
+    ctx.save(); ctx.rotate(R.spin); live(); ctx.restore();
+    if (near > 0.55) {
+      ctx.strokeStyle = '#fff7ed'; ctx.lineWidth = 1.4; ctx.globalAlpha *= 0.85;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) { const a = R.spin + i * TAU / 3 + 0.5; let x = Math.cos(a) * 22, y = Math.sin(a) * 22; ctx.moveTo(x, y);
+        for (let j = 1; j <= 4; j++) { const r = 22 + j * 3.5, b = a + Math.sin(t * 70 + i * 3 + j) * 0.25; ctx.lineTo(Math.cos(b) * r, Math.sin(b) * r); } }
+      ctx.stroke(); ctx.globalAlpha /= 0.85;
+    }
+    eaSparks(R, 50, T.col);
+  },
+  // MITE: two pairs of wings beating out of step, a blur at the ends of the stroke
+  swarmer: (e, T, R, t) => {
+    for (const s of [-1, 1]) for (const [x, len, ph] of [[2, 36, 0], [-12, 28, 1.4]]) {
+      const a = s * (0.35 + 0.45 * Math.sin(t * 62 + ph + R.ph));
+      ctx.save(); ctx.translate(x, s * 6); ctx.rotate(-s * Math.PI / 2 + a * -1);
+      ctx.fillStyle = T.col; ctx.globalAlpha *= 0.6;
+      ctx.beginPath(); ctx.ellipse(len / 2, 0, len / 2, 8, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha /= 0.6; ctx.strokeStyle = T.core; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+    }
+    eartGlowAt(14, 0, 8, T.col, 0.8);
+  },
+  // SENTINEL: a scanner runs its slit until it finds you, then holds; the shield's emitters at
+  // its front corners hum
+  sentinel: (e, T, R, t) => {
+    const lock = Math.abs(Math.atan2(R.look.y.v, R.look.x.v)) < 0.6 ? 1 : 0;
+    ctx.fillStyle = '#0b1220'; ctx.fillRect(4, -14, 6, 28);
+    eaScan(7, -12, 7, 12, t, lock, T.col, R.ph);
+    for (const s of [-1, 1]) eartGlowAt(36, s * 40, 9, '#bae6fd', 0.5 + 0.3 * Math.sin(t * 9 + s));
+    eaSparks(R, 50, T.col);
+  },
+  // EMPLACEMENT: the head traverses on its servo and settles; its two barrels fire in turn,
+  // each kicking back into the housing and running out again
+  turret: (e, T, R, t) => {
+    const which = R.fires % 2, k = R.fireT < 0.25 ? Math.pow(1 - R.fireT / 0.25, 2) : 0;
+    ctx.fillStyle = T.mid; ctx.strokeStyle = T.col; ctx.lineWidth = 1.6;
+    for (const [y, i] of [[-12, 0], [4, 1]]) { const back = i === which ? k * 16 : 0; ctx.fillRect(16 - back, y, 68, 8); ctx.strokeRect(16 - back, y, 68, 8); }
+    ctx.fillStyle = T.face; ctx.beginPath(); ctx.arc(0, 0, 28, 0, TAU); ctx.fill();
+    ctx.strokeStyle = T.hi; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 28, 2.79 - R.a, 5.06 - R.a); ctx.stroke();
+    ctx.strokeStyle = T.col; ctx.lineWidth = 2; ctx.setLineDash([10, 6]); ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    eaFlash(88, which ? 8 : -8, 0, 1 - R.fireT / 0.06, '#bfdbfe', 10);
+    if (R.fireT > 0.06) { eartGlowAt(84, -8, 8, '#bfdbfe', 0.6); eartGlowAt(84, 8, 8, '#bfdbfe', 0.6); }
+    eartEye(0, 0, 8, T.col, 1 + e.flash);
+    eaSparks(R, 30, T.col);
+  },
+  // ARTILLERY: the bore glows as it loads (its own), the tube drops back as the shell goes,
+  // a ring of smoke rolls off the muzzle, and the reload creeps round the bore again
+  artillery: (e, T, R, t, A, live) => {
+    const back = R.fireT < 0.5 ? Math.sin(Math.min(1, R.fireT / 0.08) * Math.PI / 2) * (1 - R.fireT / 0.5) * 10 : 0;
+    ctx.save(); ctx.translate(-back, 0); live(); ctx.restore();
+    if (R.fireT < 0.7) { const k = R.fireT / 0.7; ctx.strokeStyle = 'rgba(180,170,160,' + (0.5 * (1 - k)).toFixed(3) + ')'; ctx.lineWidth = 4 * (1 - k) + 1; ctx.beginPath(); ctx.arc(12 + k * 18, 0, 10 + k * 26, 0, TAU); ctx.stroke(); }
+    eaFlash(12, 0, 0, 1 - R.fireT / 0.08, '#fed7aa', 16);
+    const re = e.cd != null ? clamp(1 - e.cd / 2.2, 0, 1) : 0;
+    ctx.strokeStyle = T.core; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(12, 0, 33, -Math.PI / 2, -Math.PI / 2 + TAU * re); ctx.stroke();
+    eaSparks(R, 60, T.col);
+  },
+  // PHASER: never quite here: its ghosts jump in hard digital steps, not drift, and a bar of
+  // interference rolls through it
+  phaser: (e, T, R, t, A) => {
+    const step = Math.floor(t * 9 + R.ph * 3), j = (Math.abs(Math.sin(step * 12.9898) * 43758.5453) % 1) * 10 - 5;
+    ctx.lineWidth = 2.5;
+    for (const [dx, dy, c, a] of [[8 + j, -5, '#67e8f9', 0.4], [-8 - j, 5, '#f472b6', 0.35]]) {
+      ctx.globalAlpha *= a; ctx.strokeStyle = c; ctx.beginPath(); A.outline.forEach((p, i) => i ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy)); ctx.closePath(); ctx.stroke(); ctx.globalAlpha /= a;
+    }
+    const y = ((t * 70 + R.ph * 20) % 140) - 70;
+    ctx.save(); eartPath(ctx, A.outline); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(-80, y, 160, 7); ctx.restore();
+    eartGlowAt(0, 0, 14, '#fff', 0.7);
+    eaFlash(58, 0, 0, 1 - R.fireT / 0.06, T.col, 10);
+  },
+  // MENDER: its two drones bank round the orbit, leaning into it, and a tether of light
+  // runs from each to the cradle with every pulse
+  healer: (e, T, R, t) => {
+    ctx.strokeStyle = T.col; ctx.globalAlpha *= 0.35; ctx.lineWidth = 1.6; ctx.setLineDash([2, 6]); ctx.lineDashOffset = t * 10;
+    ctx.beginPath(); ctx.arc(0, 0, 80, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha /= 0.35;
+    const pulse = Math.pow(Math.max(0, Math.sin(t * 3)), 6);
+    for (let i = 0; i < 2; i++) {
+      const a = t * 1.3 - R.a + i * Math.PI, x = Math.cos(a) * 80, y = Math.sin(a) * 80;
+      if (pulse > 0.05) { ctx.strokeStyle = '#a7f3d0'; ctx.globalAlpha *= pulse; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(0, 0); ctx.stroke(); ctx.globalAlpha /= pulse; }
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2); ctx.scale(1, 0.75);     // banked into the orbit
+      ctx.fillStyle = T.lo; ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(7, 0); ctx.lineTo(0, 9); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      eartGlowAt(x, y, 12, T.col, 0.5 + pulse * 0.4);
+      eaPlume(x - Math.cos(a + Math.PI / 2) * 8, y - Math.sin(a + Math.PI / 2) * 8, a - Math.PI / 2, 9, 2.5, T.col, '#ecfdf5', t, i);
+    }
+    eartGlowAt(0, 0, 18, '#a7f3d0', 0.3 + pulse * 0.5);
+  },
+  // WRAITH: tendrils that trail along the way it actually went, and its own afterimages
+  wraith: (e, T, R, t, A) => {
+    const c = Math.cos(-R.a), s = Math.sin(-R.a), sc = e.r / 60;
+    const pts = R.trail.map(p => { const dx = (p[0] - e.x) / sc, dy = (p[1] - e.y) / sc; return [dx * c - dy * s, dx * s + dy * c]; });
+    ctx.lineCap = 'round';
+    for (const o of [-14, 0, 14]) {
+      ctx.strokeStyle = T.col; ctx.globalAlpha *= 0.5; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-40, o);
+      pts.forEach((p, i) => { if (i < 2) return; const w = Math.sin(t * 4 + i * 0.7 + o) * (3 + i); ctx.lineTo(p[0] - 40, p[1] + o * (1 - i / 16) + w); });
+      ctx.stroke(); ctx.globalAlpha /= 0.5;
+    }
+    ctx.strokeStyle = T.col; ctx.lineWidth = 2;
+    for (const [k, a] of [[3, 0.3], [6, 0.18], [9, 0.09]]) { const p = pts[k]; if (!p) continue; ctx.globalAlpha *= a; ctx.beginPath(); A.outline.forEach((q, i) => i ? ctx.lineTo(q[0] + p[0], q[1] + p[1]) : ctx.moveTo(q[0] + p[0], q[1] + p[1])); ctx.closePath(); ctx.stroke(); ctx.globalAlpha /= a; }
+    eartGlowAt(22, 0, 14, T.col, 0.8); ctx.fillStyle = '#fff'; ctx.fillRect(14, -1, 16, 2);
+  },
+  // CLUTCH: what is curled in the pod turns over now and then, harder as the hatch nears
+  egg: (e, T, R, t) => {
+    const k = Math.sin(t * 1.7 + R.ph) * 0.5 + Math.sin(t * 4.1 + R.ph * 2) * 0.15;
+    ctx.save(); ctx.rotate(k * 0.5); ctx.globalAlpha *= 0.6; ctx.strokeStyle = T.col; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(14, -2); ctx.lineTo(-12, -14); ctx.lineTo(-6, -2); ctx.lineTo(-12, 10); ctx.closePath(); ctx.stroke(); ctx.restore();
+  },
+  // REVENANT: the hull's two vents breathe out as it runs; the ghost that got up flickers
+  revenant: (e, T, R, t, A) => {
+    const h = clamp(R.thr, 0, 1);
+    eaVent(-30, -26, 0.7, 12, h, T.col); eaVent(-30, 26, -0.7, 12, h, T.col);
+    if (e.gen > 0 && Math.sin(t * 23 + R.ph) > 0.6) { ctx.save(); eartPath(ctx, A.outline); ctx.clip(); ctx.globalAlpha *= 0.5; ctx.fillStyle = '#05060a'; ctx.fillRect(-60, -60, 120, 120); ctx.restore(); }
+    eaSparks(R, 56, T.col);
+  },
+  // REDACTOR: a print head runs its bars; the lens shutters open while it is striking things out
+  redactor: (e, T, R, t) => {
+    const x = -34 + ((t * 60 + R.ph * 30) % 46);
+    ctx.fillStyle = T.col; ctx.fillRect(x, -28, 2, 46);
+    eartGlowAt(x, -2, 10, T.col, 0.5);
+    const o = e.redacting ? 1 : 0.25 + 0.15 * Math.sin(t * 2);
+    eartGlowAt(36, 0, 16 * o + 6, T.col, 0.5 + 0.5 * o);
+    ctx.fillStyle = '#fff'; ctx.fillRect(33, -11 * o, 4, 22 * o);
+    eaSparks(R, 50, T.col);
+  },
+  // MIMIC: your hull's engine and your gun, flashing as it copies you; and its glass catches light
+  mimic: (e, T, R, t, A) => {
+    eaPlume(-30, -22, Math.PI, 8 + R.thr * 22, 4, T.col, '#f0fdfa', t, R.ph);
+    eaPlume(-30, 22, Math.PI, 8 + R.thr * 22, 4, T.col, '#f0fdfa', t, R.ph + 1);
+    eaFlash(64, 0, 0, 1 - R.fireT / 0.06, T.col, 10);
+    eanimSheen(A, t, 3.2, R.ph, 26);
+    eaSparks(R, 50, T.col);
+  },
+  // PRISM: light refracted round its facets, one after another, in the colours it splits
+  prism: (e, T, R, t, A) => {
+    const cols = ['#f472b6', '#fbbf24', '#4ade80', '#60a5fa', '#c084fc', '#a5f3fc'];
+    for (let i = 0; i < 6; i++) { const k = Math.pow(0.5 + 0.5 * Math.sin(t * 2.4 - i * 1.05 + R.ph), 3), a = i * TAU / 6 + Math.PI / 6; eartGlowAt(Math.cos(a) * 26, Math.sin(a) * 26, 10, cols[i], 0.6 * k); }
+    eanimSheen(A, t, 2.6, R.ph, 22);
+  },
+  // AEGIS: its core rings turn against each other, and the fin at its back burns as it pushes
+  aegis: (e, T, R, t) => {
+    eanimRing(22, 6, t * 1.1, T.core, 1.6); eanimRing(30, 12, -t * 0.6, T.col, 1.2);
+    eaPlume(-56, 0, Math.PI, 6 + R.thr * 16, 5, '#fbbf24', '#fffbeb', t, R.ph);
+    eaSparks(R, 58, T.col);
+  },
+  // BASTION: twin burners at its back, quiet until the charge, then roaring
+  bastion: (e, T, R, t) => {
+    const k = e.state === 1 ? 1 : clamp(R.thr, 0.1, 1);
+    eaPlume(-70, -16, Math.PI, 8 + k * 34, 6, T.col, '#fffbeb', t, R.ph); eaPlume(-70, 16, Math.PI, 8 + k * 34, 6, T.col, '#fffbeb', t, R.ph + 2);
+    eaSparks(R, 72, T.col);
+  },
+  // LONGWATCH: the bolt cycles and the barrel kicks back into the stock with each round; the
+  // lens is its own (dim hunting, white when it has you)
+  longwatch: (e, T, R, t, A, live) => {
+    const back = R.fireT < 0.4 ? (1 - R.fireT / 0.4) * 14 : 0;
+    ctx.fillStyle = T.lo; ctx.strokeStyle = T.core; ctx.lineWidth = 1.4;
+    ctx.fillRect(0 - back, -4, 96, 8); ctx.strokeRect(0 - back, -4, 96, 8);
+    ctx.fillStyle = T.col; ctx.fillRect(-10 + (R.fireT < 0.4 ? Math.sin(R.fireT / 0.4 * Math.PI) * -10 : 0), -8, 8, 4);
+    eaFlash(98 - back, 0, 0, 1 - R.fireT / 0.07, '#fdf4ff', 13);
+    live();
+    eaSparks(R, 50, T.col);
+  },
+  // LEGION: its rings turn against each other under the dome
+  legion: (e, T, R, t) => { eanimRing(36, 8, -t * 0.7, T.core, 1.4); eanimRing(26, 5, t * 1.3, T.col, 1.2); eaSparks(R, 60, T.col); },
+  cell: (e, T, R, t) => { eartGlowAt(0, 0, 14, T.core, 0.4 + 0.3 * Math.sin(t * 5 + R.ph)); }
 };
+/* the bosses: heavy and slow on the rig, busy in their parts */
+Object.assign(EMOTION, {
+  // THE WARDEN: its iris closes down before a move and opens after; its inner rings turn
+  'boss:warden': (e, T, R, t, A, live) => {
+    eanimRing(40, 8, t * 0.6, T.col, 2.4); eanimRing(34, 16, -t * 1.1, T.core, 1.2);
+    const close = R.fireT < 0.6 ? Math.sin(R.fireT / 0.6 * Math.PI) : 0;
+    ctx.fillStyle = '#1a0404';
+    for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate(i * TAU / 6 + t * 0.2); ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(22 - close * 16, -8); ctx.lineTo(22, -14); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    live();
+    eaSparks(R, 96, T.col);
+  },
+  // FORGEHEART: the metal churns, its crust drifting round the bowl; the vents breathe with it
+  'boss:forgeheart': (e, T, R, t, A, live) => {
+    live();
+    for (const [r0, s, w] of [[18, 0.5, 10], [34, -0.3, 8], [44, 0.2, 6]]) { const a = t * s + r0; ctx.fillStyle = '#2a1206'; ctx.globalAlpha *= 0.7; ctx.beginPath(); ctx.ellipse(Math.cos(a) * r0, Math.sin(a) * r0, w, w * 0.6, a, 0, TAU); ctx.fill(); ctx.globalAlpha /= 0.7; }
+    eaSparks(R, 100, T.col);
+  },
+  // BROODMOTHER: the mandibles work; the sacs behind heave in turn (its brood is its own)
+  'boss:broodmother': (e, T, R, t, A, live) => {
+    live();
+    const m = Math.sin(t * 5 + R.ph) * 0.25 + (R.fireT < 0.4 ? 0.4 : 0);
+    ctx.strokeStyle = '#bbf7d0'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (const s of [-1, 1]) { ctx.save(); ctx.translate(78, s * 24); ctx.rotate(s * m); ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(30, s * -12, 26, s * 16); ctx.stroke(); ctx.restore(); }
+    for (let i = 0; i < 3; i++) { const k = 0.5 + 0.5 * Math.sin(t * 2 - i * 1.2); eartGlowAt(-110 - i * 30, 0, 26 - i * 5, T.col, 0.12 + 0.18 * k); }
+    eaSparks(R, 90, T.col);
+  },
+  // THE ARCHIVIST: its cards are its own; the quill writes, in little hooks and a stroke
+  'boss:archivist': (e, T, R, t, A, live) => {
+    live();
+    const qx = 80 + Math.sin(t * 6) * 4 + ((t * 0.8) % 1) * -10, qy = -110 + Math.abs(Math.sin(t * 9)) * 5;
+    ctx.strokeStyle = '#f5f3ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(qx - 5, qy + 9); ctx.stroke();
+    eaSparks(R, 90, T.col);
+  },
+  // THE NULL: the ring is its own; round the hole, the room itself spirals in
+  'boss:nullcore': (e, T, R, t, A, live) => {
+    ctx.strokeStyle = T.col; ctx.lineWidth = 1.6; ctx.globalAlpha *= 0.4;
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let i = 0; i < 24; i++) { const a = t * 0.9 + k * TAU / 3 + i * 0.22, r = 62 - i * 1.0; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke(); }
+    ctx.globalAlpha /= 0.4;
+    live();
+  },
+  // THE CURATOR: a glint crosses its glass while its eye goes from case to case
+  'boss:curator': (e, T, R, t) => {
+    const k = ((t * 0.5 + R.ph) % 2.2) / 2.2;                  // a glint crossing its glass, now and then
+    if (k < 0.3) { const g = -14 + k / 0.3 * 28; eartGlowAt(16 + g * 0.7, -10 + g * 0.5, 7, '#fff', 0.7 * Math.sin(k / 0.3 * Math.PI)); }
+    eaSparks(R, 80, T.col);
+  },
+  // THE OTHER: your engines, huge; and its glass catching the light
+  'boss:theother': (e, T, R, t, A) => {
+    eaPlume(-50, -40, Math.PI, 14 + R.thr * 46, 8, T.col, '#f0fdfa', t, R.ph); eaPlume(-50, 40, Math.PI, 14 + R.thr * 46, 8, T.col, '#f0fdfa', t, R.ph + 1);
+    eanimSheen(A, t, 3.6, R.ph, 40);
+    eaSparks(R, 90, T.col);
+  },
+  // THE BOOKKEEPER: the abacus, worked bead by bead, as it adds you up
+  'boss:keeper': (e, T, R, t) => {
+    for (let i = 0; i < 3; i++) { const x = [-56, -46, -36][i], y = -24 + ((Math.sin(t * 2.3 + i * 1.9) * 0.5 + 0.5) * 46); ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, y, 4.4, 0, TAU); ctx.fill(); }
+    eaSparks(R, 80, T.col);
+  },
+  // THE SHOPKEEPER: the till's drawer runs out and back, and the light on it counts
+  'boss:shopkeeper': (e, T, R, t) => {
+    const out = Math.max(0, Math.sin(t * 1.1 + R.ph)) * 10;
+    ctx.fillStyle = '#2a1f05'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.4; ctx.fillRect(-26, -8 + out * 0.2, 52, 10 + out); ctx.strokeRect(-26, -8 + out * 0.2, 52, 10 + out);
+    eartGlowAt(20, -36, 5, '#fde047', 0.5 + 0.5 * Math.sin(t * 7));
+    eaSparks(R, 80, T.col);
+  }
+});
 
 /* ---------------------------------- audio --------------------------------
    Tiny WebAudio synth: all SFX are oscillator/noise blips, plus a scheduled
