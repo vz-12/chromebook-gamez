@@ -349,6 +349,13 @@ function play(sc) {
   const kills = at === undefined
     ? { host: H.g.run('pilotP(0).kills'), wing: H.g.run('pilotP(1) ? pilotP(1).kills : 0'), hostRecords: H.g.run('coopMine().kills'), guestRecords: G.g.run('coopMine().kills') }
     : { host: kh.get(at)[0], wing: kh.get(at)[1], hostRecords: kh.get(at)[2], guestRecords: kg.get(at)[2] };
+  /* What each side has counted and recorded, read while the session is still
+     on: after it ends, the one who stays plays on alone, and a run that ends
+     then is recorded but no longer counted (__life ticks in LS.after, which is
+     the session's). Read after, the two disagreed only because the host died
+     in the epilogue (THE REWORK's boss pass moved 'lifecycle' there). */
+  const lifeAt = [JSON.parse(H.g.run('JSON.stringify(__life)')), JSON.parse(G.g.run('JSON.stringify(__life)'))];
+  const recAt = [H.g.run('(Save.profile.runs || 0) - __life.runs0'), G.g.run('(Save.profile.runs || 0) - __life.runs0')];
   let ending = null;
   if (sc.end) {
     const [goes, stays] = sc.end === 'guest leaves' ? [G, H] : [H, G];
@@ -377,8 +384,8 @@ function play(sc) {
     resyncs: [H.g.run('LS.resyncs'), G.g.run('LS.resyncs')],
     replayed: G.g.run('LS.replayed'),
     ending, restarts,
-    life: [JSON.parse(H.g.run('JSON.stringify(__life)')), JSON.parse(G.g.run('JSON.stringify(__life)'))],
-    runsRecorded: [H.g.run('(Save.profile.runs || 0) - __life.runs0'), G.g.run('(Save.profile.runs || 0) - __life.runs0')],
+    life: lifeAt,
+    runsRecorded: recAt,
     // each player's own kills: the host's ship and the wingman, and what each machine would record
     kills,
     wave: H.g.run('__stat.waves'), bosses: H.g.run('[...__stat.bosses]'),

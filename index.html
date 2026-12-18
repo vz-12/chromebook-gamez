@@ -1488,13 +1488,13 @@ function eartDraw(e, ea) {
     }
   }
   if (!b) return false;                   // none yet: the old polygon, for a frame or two
-  const h = hb * TAU / n;
+  const h = hb * TAU / n, U = Q.U || 1, hg = Q.hgt || 0;
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
-  // its shadow stays on the floor as it lifts, further off and softer
-  const lf = 1 + Q.lift * 0.8, sw = e.r * 2.4 * Q.u * (1 - Q.lift * 0.08), sh = e.r * 2.1 * Q.u * (1 - Q.lift * 0.08);
-  ctx.globalAlpha = ea * 0.6 * (1 - Q.lift * 0.25);
-  ctx.drawImage(eartShadow(), Q.x + e.r * 0.15 * lf - sw / 2, Q.y + Q.lift * 2.5 + e.r * 0.22 * lf - sh / 2, sw, sh);
+  // its shadow stays on the floor as it lifts, further off and softer (and smaller, under a boss thrown up off it: BFX)
+  const lf = 1 + Q.lift * 0.8, hs = 1 - hg / 260, sw = e.r * 2.4 * Q.u * (1 - Q.lift * 0.08) * hs, sh = e.r * 2.1 * Q.u * (1 - Q.lift * 0.08) * hs;
+  ctx.globalAlpha = ea * 0.6 * (1 - Q.lift * 0.25) * (1 - hg / 120) * (1 - (Q.sink || 0));
+  ctx.drawImage(eartShadow(), Q.x + e.r * 0.15 * lf + hg * 0.4 - sw / 2, Q.y + Q.lift * 2.5 + hg * 1.25 + e.r * 0.22 * lf - sh / 2, sw, sh);
   // a fast mover leaves a smear of itself, the way a drawn frame would
   if (Q.smear > 0.02 && !A.fixed) for (let k = 3; k >= 1; k--) {
     ctx.save(); ctx.globalAlpha = ea * 0.2 * Q.smear / k;
@@ -1503,8 +1503,13 @@ function eartDraw(e, ea) {
   }
   ctx.globalAlpha = ea * Q.vis;          // (it fades in where it is made, rather than growing)
   ctx.translate(Q.x, Q.y);
-  ctx.save(); ctx.rotate(ang - h); ctx.drawImage(b.c, -b.s / 2, -b.s / 2, b.s, b.s); ctx.restore();
-  ctx.rotate(Q.a); ctx.scale(sc, sc);
+  Q.ea = ea; Q.bk = b; Q.bh = h;          // (kept for what it leaves behind: a ghost, a wreck)
+  const mk = e.type === 'boss' ? 'boss:' + e.boss : e.type, un = EMOTION_UNDER[mk];
+  if (un) { ctx.save(); ctx.rotate(Q.a); ctx.scale(sc * U, sc * U); un(e, T, Q, uiTime, A); ctx.restore(); }   // what its hull covers the roots of
+  ctx.save(); ctx.rotate(ang - h);
+  if (Q.glitch > 0 && rnd() < Q.glitch) bfxSliced(b, U, Q.glitch); else ctx.drawImage(b.c, -b.s / 2 * U, -b.s / 2 * U, b.s * U, b.s * U);
+  ctx.restore();
+  ctx.rotate(Q.a); ctx.scale(sc * U, sc * U);
   // hurt: the facets flash white, never the neon; and the body gives a little
   if (e.flash > 0.05) {
     ctx.globalAlpha = ea * Math.min(0.62, e.flash * 0.75);
@@ -1515,10 +1520,10 @@ function eartDraw(e, ea) {
   const cl = Math.cos(-Q.a), sl = Math.sin(-Q.a);
   ctx.translate((Q.lag.x.v * cl - Q.lag.y.v * sl) / sc, (Q.lag.x.v * sl + Q.lag.y.v * cl) / sc);
   // its working parts, each body its own (EMOTION); its drawn ones where it has them
-  const mo = EMOTION[e.type === 'boss' ? 'boss:' + e.boss : e.type], live = () => { if (A.live) A.live(e, T, uiTime); };
+  const mo = EMOTION[mk], live = () => { if (A.live) A.live(e, T, uiTime); };
   if (mo) mo(e, T, Q, uiTime, A, live); else live();
   eanimEyes(e, Q, T);
-  if (Q.vis < 1) {                        // made: a ring of light closing on it as it fills in
+  if (Q.vis < 1 && e.type !== 'boss') {   // made: a ring of light closing on it as it fills in (a built boss has its own: bfxIntro)
     const k = 1 - Q.vis;
     ctx.globalAlpha = ea * k; ctx.strokeStyle = T.core; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(0, 0, (A.unit || 60) * (1 + k * 1.2), 0, TAU); ctx.stroke();
@@ -1901,9 +1906,8 @@ const BOSS_ART = {
     unit: 96, ext: 150, outline: eartPoly(8, 96, Math.PI / 8),
     svg(T) {
       const oct = eartPoly(8, 96, Math.PI / 8);
-      let fins = '';
-      for (let i = 0; i < 8; i++) fins += a2Bevel(a2Rot([[92, -16], [128, -10], [128, 10], [92, 16]], i * Math.PI / 4 + Math.PI / 8), 0.5, T);
-      return fins + a2Bevel(oct, 0.72, T) + a2Neon(a2D(oct), T, 6) + a2Bevel(eartPoly(8, 50, Math.PI / 8), 0.6, T, { face: T.lo }) +
+      // (its eight fins are live: they coil and slam out, EMOTION_UNDER)
+      return a2Bevel(oct, 0.72, T) + a2Neon(a2D(oct), T, 6) + a2Bevel(eartPoly(8, 50, Math.PI / 8), 0.6, T, { face: T.lo }) +
         [0, 1, 2].map(i => '<ellipse cx="' + (-112 - i * 9) + '" cy="0" rx="10" ry="30" fill="none" stroke="#fca5a5" stroke-width="5"/>').join('') +
         '<circle r="30" fill="#1a0404" stroke="' + T.hi + '" stroke-width="3"/><circle r="22" fill="' + T.col + '" filter="url(#g)"/>' +
         a2P('M-70 -24 L-60 -32 L-50 -24 M-70 24 L-60 32 L-50 24', 'fill="none" stroke="#fecaca" stroke-width="3"');
@@ -2153,6 +2157,10 @@ const EFX_MAX = { shards: 70, scorch: 90, smoke: 160, fire: 24 };   // shards: k
 function efxPush(list, o) { const L = EFX[list]; L.push(o); if (L.length > EFX_MAX[list]) L.splice(0, L.length - EFX_MAX[list]); }
 function eartKillFx(e, ang) {
   if (!FXO.art || typeof e.col !== 'string' || e.col.length !== 7 || e.col[0] !== '#' || !inView(e.x, e.y, e.r * 4 + 60)) return;
+  if (e.type === 'boss' && bfxWreck(e, ang)) return;   // a boss goes in stages, and comes apart at the end of them (BFX)
+  eartBreak(e, ang);
+}
+function eartBreak(e, ang) {
   const boss = e.type === 'boss', A = boss ? BOSS_ART[e.boss] : ENEMY_ART[e.type];
   const sc = e.r / ((A && A.unit) || 60), a0 = e.ang || 0, ca = Math.cos(a0), sa = Math.sin(a0);
   // the hull it was built with, or its polygon: the pieces are its own facets
@@ -2192,6 +2200,7 @@ function eartBlastFx(x, y, radius, color) {
   }
 }
 function eartFxTick(dt) {
+  bfxTick(dt);                           // the bosses' wrecks, and what they threw (BFX)
   const S = EFX.shards, k = Math.pow(0.06, dt), ks = Math.pow(0.4, dt);
   for (let i = S.length - 1; i >= 0; i--) {
     const K = S[i]; K.life -= dt;
@@ -2661,10 +2670,11 @@ function eanimRig(e, S) {
 }
 function eanimPose(e) {
   const S = eanimStyle(e), R = eanimRig(e, S), dt = clamp(uiTime - R.t, 0, 0.1);
-  R.t = uiTime;
+  R.t = uiTime; R.dt = dt;
   if (dt > 0) {
     let vx = (e.x - R.px) / dt, vy = (e.y - R.py) / dt;
-    if (Math.hypot(e.x - R.px, e.y - R.py) > 260) { vx = vy = 0; R.vel.snap(0, 0); R.trail.length = 0; }
+    // moved further than it could have in a frame: it was put there (where it was is kept, for whatever it leaves behind)
+    if (Math.hypot(e.x - R.px, e.y - R.py) > Math.max(e.type === 'boss' ? 110 : 260, 2600 * dt)) { R.jx = R.px; R.jy = R.py; R.ja = R.a; R.jT = uiTime; vx = vy = 0; R.vel.snap(0, 0); R.trail.length = 0; }
     R.px = e.x; R.py = e.y;
     R.vel.step(dt, vx, vy);
     const a0 = R.ang.v; R.ang.to = e.ang || 0; R.ang.step(dt);
@@ -2715,12 +2725,14 @@ function eanimPose(e) {
   const t = uiTime, ca = Math.cos(R.ang.v), sa = Math.sin(R.ang.v);
   R.va = Math.atan2(R.vel.y.v, R.vel.x.v);
   R.lift = S.hover ? S.hover * (0.5 + 0.5 * Math.sin(t * TAU * 0.42 + R.ph)) : 0;
-  R.vis = R.born > 0 ? clamp((t - R.born) / 0.28, 0, 1) : 1;
+  // (a boss is traced in before it is filled, and takes longer about it: bfxIntro; one under the floor barely shows: bfxBurrow)
+  R.vis = R.born > 0 ? (e.type === 'boss' && BOSS_ART[e.boss] ? clamp((t - R.born - 0.25) / 0.6, 0, 1) : clamp((t - R.born) / 0.28, 0, 1)) : 1;
+  if (R.sink) R.vis *= 1 - R.sink * 0.92;
   let bx = 0, by = 0;
   if (S.buzz) { bx = (Math.sin(t * 41 + R.ph) + Math.sin(t * 67 + R.ph * 2) * 0.6) * S.buzz; by = (Math.cos(t * 47 + R.ph) + Math.sin(t * 59 + R.ph * 3) * 0.6) * S.buzz; }
   if (R.tremble > 0.02) { bx += Math.sin(t * 90 + R.ph) * R.tremble * 1.2; by += Math.cos(t * 83 + R.ph) * R.tremble * 1.2; }
   R.x = e.x + R.rec.x.v + bx - ca * R.draw * 7;
-  R.y = e.y + R.rec.y.v + by - sa * R.draw * 7 - R.lift * 2.5;
+  R.y = e.y + R.rec.y.v + by - sa * R.draw * 7 - R.lift * 2.5 - (R.hgt || 0);
   R.a = R.ang.v + R.roll.v * 0.35 + (S.sway ? Math.sin(t * 1.3 + R.ph) * 0.12 * S.sway : 0);
   R.smear = clamp((R.spd - 420) / 520, 0, 1);
   return R;
@@ -3050,68 +3062,1174 @@ const EMOTION = {
   legion: (e, T, R, t) => { eanimRing(36, 8, -t * 0.7, T.core, 1.4); eanimRing(26, 5, t * 1.3, T.col, 1.2); eaSparks(R, 60, T.col); },
   cell: (e, T, R, t) => { eartGlowAt(0, 0, 14, T.core, 0.4 + 0.3 * Math.sin(t * 5 + R.ph)); }
 };
-/* the bosses: heavy and slow on the rig, busy in their parts */
+/* ---- THE REWORK: the bosses, as set pieces (BFX). A boss is the one body on
+   the floor the whole fight is about, so it is animated the way a set piece is,
+   every move in three beats (anticipation, action, recovery: the way a fighting
+   game's or a soulslike's attacks are cut, where the wind-up is the tell and is
+   as long as the promise it makes).
+   BEFORE a move it gathers, each its own way: THE WARDEN's fins coil in and its
+   iris closes while the lights on its fins count up; the crucible whitens and
+   its crust breaks up; the NULL draws the room in. Timed off the game's own
+   clock to the move (atkT), so the tell is exactly as long as the wait.
+   ON it: a flash where the move leaves, a light at every muzzle a shot comes out
+   of (eshoot tells the rig), and what it threw traced from where it threw it:
+   the forge's fissures to its fires, the brood's acid lobbed, the ledger's ink
+   to its lasers, a tear out of the NULL to each thing it calls up.
+   AFTER it the parts run home on springs.
+   And it wears the fight. Each phase cracks it open further, the cracks lit
+   from inside and beating like a pulse, armour flaking off as the phase turns
+   and current crawling over it; past the second it smokes. It arrives down a
+   column of light, traced before it is filled. It does not simply break when
+   it dies: for a moment and a half it is a wreck, shaking, going off in pieces,
+   faster and faster, until the core goes white and it comes apart.
+   Drawing only, on cosmetic rnd and uiTime, in each body's rig (EANIM) and in
+   these capped lists: nothing here is read by the run. FXO.art turns it off. */
+const BFX = { links: [], ghosts: [], wrecks: [], seen: new WeakSet(), cracks: new Map() };
+const BFX_MAX = { links: 48, ghosts: 6, wrecks: 6 };
+function bfxPush(list, o) { const L = BFX[list]; L.push(o); if (L.length > BFX_MAX[list]) L.splice(0, L.length - BFX_MAX[list]); }
+const bfxHr = x => { const s = Math.sin(x * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
+const bfxSc = (e, A, R) => e.r / ((A && A.unit) || 60) * (R.U || 1);
+// a point in its frame (its units, +x its nose) to the world, from the pose
+function bfxW(R, s, x, y) { const c = Math.cos(R.a), n = Math.sin(R.a); return [R.x + (x * c - y * n) * s, R.y + (x * n + y * c) * s]; }
+// the key light, in the frame of a body turned to a
+function bfxLight(a) { const c = Math.cos(-a), s = Math.sin(-a); return [ART.L[0] * c - ART.L[1] * s, ART.L[0] * s + ART.L[1] * c]; }
+const bfxLvl = e => e.boss === 'keeper' ? clamp(e.kp | 0, 0, 3) : clamp(e.phase | 0, 0, 2);
+function bfxLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
+// the first p of a polyline, onto the current path
+function bfxPoly(pts, p) {
+  let L = bfxLen(pts) * clamp(p, 0, 1);
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L >= l) { ctx.lineTo(b[0], b[1]); L -= l; } else { const f = L / (l || 1); ctx.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); break; }
+  }
+}
+
+/* ---- what the rig keeps for a boss: its move clock read, its phase, its springs.
+   A move is let go the moment its clock is wound back up (atkT jumps), which
+   also catches the same move twice running. */
+function bfxState(e, R) {
+  if (R.bStamp === uiTime && R.bId === e.id) return;
+  R.bStamp = uiTime;
+  const dt = R.dt || 0;
+  if (R.bId !== e.id) {
+    R.bId = e.id; R.bAT = e.atkT || 0; R.bAtk = e.atk; R.bFrom = R.bTo = null; R.bT = 9; R.relN = 0;
+    R.chg = 0; R.gp = 0; R.shots = []; R.lvl0 = bfxLvl(e); R.lvlFrom = R.lvl0; R.phT = 9; R.chipLv = R.lvl0;
+    R.hgt = 0; R.U = 1; R.sink = 0; R.glitch = 0; R.k = {};
+    R.fin = moSpring(0, 5, 0.3); R.cardR = moSpring(128, 2.4, 0.55); R.drawer = moSpring(0, 6, 0.38);
+  }
+  R.bT += dt; R.phT += dt;
+  const at = e.atkT || 0;
+  if (at > R.bAT + 0.2) { R.bFrom = R.bAtk; R.bTo = e.atk; R.bT = 0; R.relN++; }
+  R.bAT = at; R.bAtk = e.atk;
+  const lv = bfxLvl(e);
+  if (lv !== R.lvl0) { if (lv > R.lvl0) { R.lvlFrom = R.lvl0; R.phT = 0; } R.lvl0 = lv; }
+}
+// once per move let go, for each thing that answers it
+function bfxFresh(R, key) { const k = 'f' + key, f = R.k[k] !== R.relN; R.k[k] = R.relN; return f && R.relN > 0; }
+// 1 at the release of move `to` (any real move, if null), falling to 0 over win
+const bfxRel = (R, to, win) => R.relN && R.bT < win && (to == null ? R.bTo >= 0 : R.bTo === to) ? 1 - R.bT / win : 0;
+// the gathering before a move: 0 to 1 over the last `win` seconds of the wait, eased in
+function bfxCharge(e, R, win, ok) {
+  const raw = ok && (e.atkT || 0) > 0 ? clamp(1 - e.atkT / win, 0, 1) : 0, dt = R.dt || 0;
+  R.chg = moDecay(R.chg, raw, raw > R.chg ? 0.03 : 0.06, dt);
+  R.gp += dt * (0.8 + R.chg * 2.6);
+  return R.chg * R.chg;
+}
+
+/* ---- the kit every boss draws with, in its own frame and units ---- */
+// motes drawn in along spirals to a point, quicker and brighter as it fills, and a ring closing on it
+function bfxGather(x, y, k, col, r, ph, s, n) {
+  if (k <= 0.02) return;
+  const ga = ctx.globalAlpha;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    const p = (ph + i / n + s) % 1, d = 6 + r * (1 - p) * (1 - p * 0.3), a = i * 2.399 + s + p * 1.8;
+    ctx.globalAlpha = ga * k * Math.sin(p * Math.PI);
+    ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.4 + p * 2.6, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = ga * k * 0.7; ctx.strokeStyle = col; ctx.lineWidth = 1.5 + k * 2;
+  ctx.beginPath(); ctx.arc(x, y, r * (1.05 - k * 0.75), 0, TAU); ctx.stroke();
+  ctx.restore();
+  eartGlowAt(x, y, 8 + r * 0.45 * k, col, 0.2 + 0.8 * k);
+}
+// the moment a move leaves: a white core, its light, and a ring thrown out (k: 1 at the release, to 0)
+function bfxBlast(x, y, k, col, r, w) {
+  if (k <= 0) return;
+  eartGlowAt(x, y, r * (0.45 + (1 - k) * 0.6), col, k);
+  eartGlowAt(x, y, r * 0.28, '#ffffff', k * k);
+  const ga = ctx.globalAlpha;
+  ctx.globalAlpha = ga * k; ctx.strokeStyle = col; ctx.lineWidth = (w || 4) * k + 0.5;
+  ctx.beginPath(); ctx.arc(x, y, r * (0.35 + 1.1 * (1 - k * k)), 0, TAU); ctx.stroke();
+  ctx.globalAlpha = ga;
+}
+// a light at the rim where each shot left it, for a tenth of a second (eshoot: bfxShot)
+function bfxMuzzles(R, rim, col) {
+  const S = R.shots;
+  if (!S || !S.length) return;
+  const ga = ctx.globalAlpha;
+  // a whole ring at once is one crown, not forty suns: the more there are, the less each is (the shots must still read)
+  let live = 0;
+  for (let i = S.length - 1; i >= 1; i -= 2) { if (uiTime - S[i] > 0.11) break; live++; }
+  const dim = live > 14 ? 14 / live : 1;
+  let n = 0;
+  ctx.strokeStyle = '#fff'; ctx.lineCap = 'round';
+  for (let i = S.length - 2; i >= 0; i -= 2) {
+    const age = uiTime - S[i + 1];
+    if (age > 0.11) { if (age > 1) { S.splice(0, i + 2); break; } continue; }
+    const k = 1 - age / 0.11, a = S[i] - R.a, c = Math.cos(a), s = Math.sin(a), x = c * rim, y = s * rim;
+    if (n++ < 40) eartGlowAt(x, y, 18 * k + 6, col, 0.9 * k * dim);
+    ctx.globalAlpha = ga * k * (0.4 + 0.6 * dim); ctx.lineWidth = 3 * k + 0.6;
+    ctx.beginPath(); ctx.moveTo(x - c * 4, y - s * 4); ctx.lineTo(x + c * (10 + 26 * k), y + s * (10 + 26 * k)); ctx.stroke();
+  }
+  ctx.globalAlpha = ga;
+}
+// from eshoot: a boss's shot has just left it
+function bfxShot(e, ang) {
+  if (!FXO.art) return;
+  const R = EANIM.rigs.get(e);
+  if (!R || R.id !== e.id || !R.shots) return;
+  R.shots.push(ang, uiTime);
+  if (R.shots.length > 160) R.shots.splice(0, R.shots.length - 160);
+}
+// current crawling over it: arcs jumping between points on it, a new set each sixtieth of a beat
+function bfxArcs(seed, u, t, col, k, n) {
+  if (k <= 0.02) return;
+  const slot = Math.floor(t * 16), ga = ctx.globalAlpha;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'miter';
+  ctx.beginPath();
+  for (let j = 0; j < n; j++) {
+    const h = slot * 7.31 + j * 3.7 + seed, a0 = bfxHr(h) * TAU, a1 = a0 + (bfxHr(h + 1) - 0.5) * 2.2;
+    const r0 = u * (0.3 + 0.6 * bfxHr(h + 2)), r1 = u * (0.3 + 0.6 * bfxHr(h + 3));
+    const x = Math.cos(a0) * r0, y = Math.sin(a0) * r0, x1 = Math.cos(a1) * r1, y1 = Math.sin(a1) * r1;
+    ctx.moveTo(x, y);
+    for (let s = 1; s <= 5; s++) { const f = s / 5, jj = s < 5 ? 1 : 0; ctx.lineTo(x + (x1 - x) * f + (bfxHr(h + s * 1.3) - 0.5) * 18 * jj, y + (y1 - y) * f + (bfxHr(h + s * 2.1) - 0.5) * 18 * jj); }
+  }
+  ctx.globalAlpha = ga * k * 0.4; ctx.strokeStyle = col; ctx.lineWidth = 4.5; ctx.stroke();
+  ctx.globalAlpha = ga * k; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.restore();
+}
+
+/* ---- the damage it wears: seven cracks per boss, the same every fight (seeded
+   by its name), run in from the rim with a branch off the middle. The first
+   phase change opens three, the second all seven; each opens from its mouth
+   over a third of a second as the phase turns, lit from inside and beating. */
+function bfxHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+function bfxCrackSet(key, u) {
+  let C = BFX.cracks.get(key);
+  if (C) return C;
+  const rg = eflRng(bfxHash(String(key)));
+  C = [];
+  for (let i = 0; i < 7; i++) {
+    let a = i * TAU / 7 + rg(0.4, -0.4), r = u * rg(0.97, 0.88);
+    const pts = [[Math.cos(a) * r, Math.sin(a) * r]], n = 3 + Math.floor(rg(3));
+    for (let k = 0; k < n; k++) { r -= u * rg(0.2, 0.11); a += rg(0.42, -0.42); pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    const m = pts[1 + (n >> 1)], ba = Math.atan2(m[1], m[0]) + (rg() < 0.5 ? 1 : -1) * rg(1.1, 0.6), bl = u * rg(0.22, 0.12);
+    C.push({ pts, br: [m, [m[0] + Math.cos(ba) * bl * 0.5 + rg(4, -4), m[1] + Math.sin(ba) * bl * 0.5 + rg(4, -4)], [m[0] + Math.cos(ba) * bl, m[1] + Math.sin(ba) * bl]] });
+  }
+  BFX.cracks.set(key, C);
+  return C;
+}
+function bfxCrackPaint(C, n, prog, col, hot, mouths) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) { const p = prog(i); if (p <= 0) continue; bfxPoly(C[i].pts, Math.min(1, p / 0.7)); if (p > 0.7) bfxPoly(C[i].br, (p - 0.7) / 0.3); }
+  const ga = ctx.globalAlpha, op = ctx.globalCompositeOperation;
+  ctx.strokeStyle = 'rgba(0,0,0,0.62)'; ctx.lineWidth = 5.5; ctx.stroke();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = ga * (0.45 + 0.55 * hot); ctx.strokeStyle = col; ctx.lineWidth = 2.8; ctx.stroke();
+  ctx.globalAlpha = ga * 0.8 * hot; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.globalCompositeOperation = op; ctx.globalAlpha = ga;
+  if (mouths) for (let i = 0; i < n; i++) if (prog(i) > 0.3) eartGlowAt(C[i].pts[0][0], C[i].pts[0][1], 16, col, 0.4 * hot);
+}
+function bfxCracks(e, A, R, t, col) {
+  const lv = R.lvl0;
+  if (lv < 1 || !A.outline) return;
+  const C = bfxCrackSet(e.boss, A.unit || 96), cnt = l => l >= 2 ? 7 : l >= 1 ? 3 : 0, n = cnt(lv), n0 = cnt(R.lvlFrom);
+  const beat = Math.pow(Math.max(0, Math.sin(t * (lv >= 2 ? 5.2 : 3.3) + R.ph)), 4);
+  const hot = Math.min(1, Math.max(0.35 + 0.65 * beat, 1 - R.phT / 0.7) * (lv >= 3 ? 1.3 : 1));
+  ctx.save(); eartPath(ctx, A.outline); ctx.clip();
+  bfxCrackPaint(C, n, i => i < n0 ? 1 : clamp((R.phT - (i - n0) * 0.07) / 0.32, 0, 1), col, hot, lv >= 2);
+  ctx.restore();
+}
+// the worst of it smokes: a breath of soot off its open cracks, and now and then an ember
+function bfxSmoke(e, A, R, sc, col) {
+  if (R.lvl0 < 2 || !A.outline) return;
+  if (rnd() < (R.dt || 0) * 7) {
+    const c = bfxCrackSet(e.boss, A.unit || 96)[Math.floor(rnd(7))], w = bfxW(R, sc, c.pts[0][0], c.pts[0][1]), a = Math.atan2(w[1] - R.y, w[0] - R.x);
+    efxPush('smoke', { x: w[0], y: w[1], vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 26, r: e.r * 0.16, gr: e.r * 0.35, life: 1.1, max: 1.1 });
+    if (rnd() < 0.4) spawnPart(w[0], w[1], Math.cos(a) * 90 + rnd(30, -30), Math.sin(a) * 90 - 40, rnd(2.6, 1.2), col, rnd(0.7, 0.35), 0.95);
+  }
+}
+// a phase turning: the facets flash white, current runs over it, and chips of armour come off it
+function bfxPhaseFx(e, A, T, R, t, col, sc) {
+  if (R.chipLv !== R.lvl0) { if (R.lvl0 > R.chipLv) bfxChips(e, A, T, R, sc, 9); R.chipLv = R.lvl0; }
+  if (R.phT > 1.1 || !A.outline) return;
+  if (R.phT < 0.4) {
+    const ga = ctx.globalAlpha;
+    ctx.globalAlpha = ga * (1 - R.phT / 0.4) * 0.8; ctx.fillStyle = '#fff'; eartPath(ctx, A.outline); ctx.fill();
+    ctx.globalAlpha = ga;
+  }
+  bfxArcs(R.ph, A.unit || 96, t, col, 1 - R.phT / 1.1, 5);
+}
+// chips of its own armour (slivers of the hull's edge), thrown off as it breaks into a new phase
+function bfxChips(e, A, T, R, sc, n) {
+  if (!A.outline || !inView(R.x, R.y, e.r * 3)) return;
+  const vs = A.outline, c = Math.cos(R.a), s = Math.sin(R.a), W = p => [R.x + (p[0] * c - p[1] * s) * sc, R.y + (p[0] * s + p[1] * c) * sc];
+  const K = { x: R.x, y: R.y, life: 1.2, max: 1.2, col: e.col, T, pc: [] };
+  for (let i = 0; i < n; i++) {
+    const j = Math.floor(rnd(vs.length)), a = vs[j], b = vs[(j + 1) % vs.length], f = rnd(0.75, 0.25);
+    const ex = b[0] - a[0], ey = b[1] - a[1], el = Math.hypot(ex, ey) || 1, w = rnd(18, 9) / el;
+    const p0 = [a[0] + ex * (f - w), a[1] + ey * (f - w)], p1 = [a[0] + ex * (f + w), a[1] + ey * (f + w)];
+    const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2, ml = Math.hypot(mx, my) || 1, dd = rnd(20, 10);
+    const q = [W(p0), W(p1), W([mx - mx / ml * dd, my - my / ml * dd])], cx = (q[0][0] + q[1][0] + q[2][0]) / 3, cy = (q[0][1] + q[1][1] + q[2][1]) / 3;
+    const dx = cx - R.x, dy = cy - R.y, dl = Math.hypot(dx, dy) || 1, sp = rnd(420, 200);
+    K.pc.push({ x: cx, y: cy, a: 0, spin: rnd(12, -12), p: [q[0][0] - cx, q[0][1] - cy, q[1][0] - cx, q[1][1] - cy, q[2][0] - cx, q[2][1] - cy],
+      vx: dx / dl * sp, vy: dy / dl * sp, tone: eartShade(dx / dl * ART.L[0] + dy / dl * ART.L[1]) });
+  }
+  efxPush('shards', K);
+}
+// floor thrown up: rock, lit as it tumbles (the brood surfacing)
+function bfxRocks(x, y, r, n) {
+  if (!inView(x, y, r * 3)) return;
+  const K = { x, y, life: 1.0, max: 1.0, col: '#57534e', T: eartTones('#a8a29e'), pc: [] };
+  for (let i = 0; i < n; i++) {
+    const a = rnd(TAU), d = r * rnd(1.0, 0.5), s = rnd(14, 6), sp = rnd(480, 200), b = rnd(TAU);
+    K.pc.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, a: 0, spin: rnd(9, -9),
+      p: [Math.cos(b) * s, Math.sin(b) * s, Math.cos(b + 2.3) * s * 0.8, Math.sin(b + 2.3) * s * 0.8, Math.cos(b + 4.1) * s * 0.9, Math.sin(b + 4.1) * s * 0.9],
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, tone: eartShade(Math.cos(a) * ART.L[0] + Math.sin(a) * ART.L[1]) });
+  }
+  efxPush('shards', K);
+}
+
+/* ---- it arrives: a column of light comes down where it will be and a ring
+   closes on the spot; its outline is traced and a scan runs across it as it
+   fills in (the rig fades the body in, EANIM); then it is down, and a ring
+   goes out from it. ---- */
+function bfxIntro(e, A, T, R) {
+  const it = R.born > 0 ? uiTime - R.born : 9;
+  if (it > 1.45 || !A.outline) return;
+  const u = A.unit || 96, ea = R.ea == null ? 1 : R.ea;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  if (it < 0.7) {
+    const k = it < 0.1 ? it / 0.1 : Math.pow(1 - (it - 0.1) / 0.6, 1.5), w = u * (1.1 - 0.7 * it / 0.7);
+    ctx.save(); ctx.rotate(-R.a);
+    const g = ctx.createLinearGradient(0, -1500, 0, 0);
+    g.addColorStop(0, rgba(T.col, 0)); g.addColorStop(0.75, rgba(T.col, 0.45 * k)); g.addColorStop(1, rgba('#ffffff', 0.85 * k));
+    ctx.globalAlpha = ea; ctx.fillStyle = g; ctx.fillRect(-w / 2, -1500, w, 1500);
+    ctx.restore();
+    eartGlowAt(0, 0, u * 1.6, T.col, k * ea);
+  }
+  if (it < 0.65) {
+    const p = it / 0.65;
+    ctx.globalAlpha = ea * (0.4 + 0.6 * p); ctx.strokeStyle = T.core; ctx.lineWidth = 2 + 5 * (1 - p);
+    ctx.beginPath(); ctx.arc(0, 0, u * (1 + 2.8 * (1 - p) * (1 - p)), 0, TAU); ctx.stroke();
+  }
+  if (it > 0.12 && it < 1.05) {
+    const p = clamp((it - 0.12) / 0.6, 0, 1), f = 1 - clamp((it - 0.8) / 0.25, 0, 1), L = A._per || (A._per = bfxLen(A.outline.concat([A.outline[0]])));
+    ctx.globalAlpha = ea * f; ctx.strokeStyle = T.core; ctx.lineWidth = 3;
+    ctx.setLineDash([L * p, L]); eartPath(ctx, A.outline); ctx.stroke(); ctx.setLineDash([]);
+    if (p > 0 && p < 1) {
+      ctx.save(); eartPath(ctx, A.outline); ctx.clip();
+      const x = -u * 1.2 + u * 2.4 * p, g = ctx.createLinearGradient(x - 26, 0, x + 6, 0);
+      g.addColorStop(0, rgba(T.col, 0)); g.addColorStop(0.8, rgba(T.col, 0.7)); g.addColorStop(1, 'rgba(255,255,255,0.95)');
+      ctx.globalAlpha = ea; ctx.fillStyle = g; ctx.fillRect(x - 26, -u * 1.6, 32, u * 3.2);
+      ctx.restore();
+    }
+  }
+  if (it > 0.82) {
+    const p = (it - 0.82) / 0.63;
+    ctx.globalAlpha = ea * (1 - p); ctx.strokeStyle = T.col; ctx.lineWidth = 6 * (1 - p) + 1;
+    ctx.beginPath(); ctx.arc(0, 0, u * (1 + 2.4 * Math.sqrt(p)), 0, TAU); ctx.stroke();
+    eartGlowAt(0, 0, u * 1.3, '#ffffff', 0.7 * (1 - p) * (1 - p) * ea);
+  }
+  ctx.restore();
+}
+const bfxIntroT = R => R.born > 0 ? uiTime - R.born : 9;
+
+/* ---- what it throws, traced from where it threw it (in the world) ---- */
+// the hazards it has just laid, each given a line from (lx, ly) on it
+function bfxHazLinks(e, R, sc, lx, ly, kind, st, col) {
+  if (!R.relN || R.bT > 0.12) return;
+  let w = null;
+  for (const h of hazards) {
+    if (h.kind !== kind || h.t > 0.2 || BFX.seen.has(h)) continue;
+    BFX.seen.add(h);
+    w = w || bfxW(R, sc, lx, ly);
+    bfxPush('links', { st, x0: w[0], y0: w[1], x1: h.x, y1: h.y, t0: uiTime, life: st === 'fissure' ? 1.05 : 0.85, col, seed: rnd(100) });
+  }
+}
+// what it has just called up, within reach of it: each given a line from the nearest of its emitters
+function bfxSummonScan(e, R, sc, pts, st, col, reach) {
+  for (const o of enemies) {
+    if (o === e || o.dead || (o.t || 0) > 0.25 || BFX.seen.has(o)) continue;
+    if (Math.abs(o.x - e.x) > reach || Math.abs(o.y - e.y) > reach) continue;
+    BFX.seen.add(o);
+    let best = null, bd = 1e18;
+    for (const p of pts) { const w = bfxW(R, sc, p[0], p[1]), d = (w[0] - o.x) ** 2 + (w[1] - o.y) ** 2; if (d < bd) { bd = d; best = w; } }
+    bfxPush('links', { st, x0: best[0], y0: best[1], x1: o.x, y1: o.y, o, t0: uiTime, life: 0.9, col, seed: rnd(100) });
+  }
+}
+function bfxSummons(e, R, sc, to, pts, st, col, reach) { if (R.relN && R.bTo === to && R.bT < 0.12) bfxSummonScan(e, R, sc, pts, st, col, reach); }
+// a jagged line from a link's start, the first p of the way
+function bfxJag(L, p, amp, seed) {
+  const dx = L.x1 - L.x0, dy = L.y1 - L.y0, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d, n = Math.max(4, Math.round(d / 36)), m = Math.ceil(n * p);
+  ctx.beginPath(); ctx.moveTo(L.x0, L.y0);
+  for (let i = 1; i <= m; i++) {
+    const f = Math.min(i / n, p), j = i === n || f === p ? 0 : (bfxHr(seed + i * 1.7) - 0.5) * amp;
+    ctx.lineTo(L.x0 + dx * f + nx * j, L.y0 + dy * f + ny * j);
+  }
+  return [L.x0 + dx * p, L.y0 + dy * p];
+}
+function bfxLinkDraw(L) {
+  const age = uiTime - L.t0;
+  if (age < 0 || age > L.life) return;
+  if (L.o && !L.o.dead) { L.x1 = L.o.x; L.y1 = L.o.y; }
+  if (!inView((L.x0 + L.x1) / 2, (L.y0 + L.y1) / 2, Math.hypot(L.x1 - L.x0, L.y1 - L.y0) / 2 + 120)) return;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const dx = L.x1 - L.x0, dy = L.y1 - L.y0, d = Math.hypot(dx, dy) || 1;
+  switch (L.st) {
+    case 'fissure': {                    // FORGEHEART: the floor splitting from it to each fire it lights
+      const p = Math.min(1, age / 0.18), f = 1 - clamp((age - 0.25) / 0.75, 0, 1), hd = bfxJag(L, p, 26, L.seed);
+      ctx.globalAlpha = 0.75 * f; ctx.strokeStyle = '#120802'; ctx.lineWidth = 7; ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = f; ctx.strokeStyle = L.col; ctx.lineWidth = 3.4; ctx.stroke();
+      ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.globalAlpha = 1;
+      if (p < 1) eartGlowAt(hd[0], hd[1], 28, '#fde68a', 0.9);
+      const q = clamp((age - 0.16) / 0.45, 0, 1);
+      if (q > 0 && q < 1) eartGlowAt(L.x1, L.y1, 50 + 46 * q, '#fbbf24', 1 - q);
+      break;
+    }
+    case 'gob': {                        // BROODMOTHER: acid lobbed in an arc, its shadow under it, then the splash
+      const T = 0.32, p = Math.min(1, age / T), mx = (L.x0 + L.x1) / 2, my = (L.y0 + L.y1) / 2 - d * 0.32;
+      const at = s => { const u = 1 - s; return [u * u * L.x0 + 2 * u * s * mx + s * s * L.x1, u * u * L.y0 + 2 * u * s * my + s * s * L.y1]; };
+      if (p < 1) {
+        ctx.globalAlpha = 0.3; ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.ellipse(L.x0 + dx * p, L.y0 + dy * p, 7, 4, 0, 0, TAU); ctx.fill();
+        for (let k = 3; k >= 0; k--) {
+          const [x, y] = at(Math.max(0, p - k * 0.05));
+          ctx.globalAlpha = 1 - k * 0.22; ctx.fillStyle = k ? L.col : '#f0fdf4';
+          ctx.beginPath(); ctx.arc(x, y, 11 - k * 2, 0, TAU); ctx.fill();
+        }
+        ctx.globalAlpha = 1; const h = at(p); eartGlowAt(h[0], h[1], 30, L.col, 0.7);
+      } else {
+        const q = (age - T) / 0.38;
+        if (q < 1) {
+          const rr = 14 + 56 * Math.sqrt(q);
+          ctx.globalAlpha = 1 - q; ctx.strokeStyle = L.col; ctx.lineWidth = 3 * (1 - q) + 1;
+          ctx.beginPath(); ctx.ellipse(L.x1, L.y1, rr, rr * 0.8, 0, 0, TAU); ctx.stroke();
+          ctx.fillStyle = L.col;
+          for (let k = 0; k < 7; k++) { const a = k * TAU / 7 + L.seed, r2 = rr * 1.1; ctx.beginPath(); ctx.arc(L.x1 + Math.cos(a) * r2, L.y1 + Math.sin(a) * r2 * 0.8 - q * 10, 3 * (1 - q) + 0.5, 0, TAU); ctx.fill(); }
+        }
+      }
+      break;
+    }
+    case 'ink': {                        // THE ARCHIVIST: drafted from the quill to each line it rules
+      const p = Math.min(1, age / 0.14), f = 1 - clamp((age - 0.14) / 0.6, 0, 1), hx = L.x0 + dx * p, hy = L.y0 + dy * p;
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = f; ctx.strokeStyle = L.col; ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 5]); ctx.lineDashOffset = -age * 90;
+      ctx.beginPath(); ctx.moveTo(L.x0, L.y0); ctx.lineTo(hx, hy); ctx.stroke(); ctx.setLineDash([]);
+      if (p >= 1) {
+        const q = clamp((age - 0.14) / 0.3, 0, 1);
+        ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(L.x1, L.y1, 10 + 24 * q, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(L.x1 - 9, L.y1); ctx.lineTo(L.x1 + 9, L.y1); ctx.moveTo(L.x1, L.y1 - 9); ctx.lineTo(L.x1, L.y1 + 9); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; eartGlowAt(hx, hy, 16, L.col, f);
+      break;
+    }
+    case 'tear': {                       // THE NULL: the room torn open from it to what it lets through
+      const f = 1 - age / L.life, fl = 0.6 + 0.4 * bfxHr(Math.floor(uiTime * 30) + L.seed);
+      const hd = bfxJag(L, Math.min(1, age / 0.09), 34, L.seed + Math.floor(uiTime * 18));
+      ctx.globalAlpha = 0.6 * f; ctx.strokeStyle = '#000'; ctx.lineWidth = 7; ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = f * fl; ctx.strokeStyle = L.col; ctx.lineWidth = 3.2; ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.globalAlpha = 1; eartGlowAt(hd[0], hd[1], 26, L.col, f);
+      break;
+    }
+    case 'stamp': {                      // THE CURATOR: a line from its glass, and the stamp coming down
+      const p = Math.min(1, age / 0.12), f = 1 - clamp((age - 0.2) / 0.6, 0, 1);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7 * f; ctx.strokeStyle = L.col; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(L.x0, L.y0); ctx.lineTo(L.x0 + dx * p, L.y0 + dy * p); ctx.stroke();
+      if (p >= 1) {
+        const q = clamp((age - 0.12) / 0.22, 0, 1), s = 90 - 40 * (1 - Math.pow(1 - q, 3));
+        ctx.globalAlpha = f; ctx.lineWidth = 3; ctx.save(); ctx.translate(L.x1, L.y1); ctx.rotate(L.seed);
+        ctx.strokeRect(-s / 2, -s / 2, s, s); ctx.restore();
+      }
+      break;
+    }
+    case 'card': {                       // THE ARCHIVIST: an index card thrown off its ring, becoming a decoy
+      const p = 1 - Math.pow(1 - Math.min(1, age / 0.22), 3), x = L.x0 + dx * p, y = L.y0 + dy * p, f = 1 - clamp((age - 0.22) / 0.3, 0, 1);
+      if (age < 0.26) {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(dy, dx) + age * 18);
+        ctx.fillStyle = '#1c1236'; ctx.fillRect(-13, -9, 26, 18); ctx.strokeStyle = L.col; ctx.lineWidth = 1.8; ctx.strokeRect(-13, -9, 26, 18);
+        ctx.restore();
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5; ctx.strokeStyle = L.col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(L.x0 + dx * Math.max(0, p - 0.3), L.y0 + dy * Math.max(0, p - 0.3)); ctx.lineTo(x, y); ctx.stroke();
+      } else { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; eartGlowAt(L.x1, L.y1, 40, L.col, f); }
+      break;
+    }
+    case 'spot': {                       // THE CURATOR: an exhibit's case turns its light on what it puts back
+      const f = Math.min(1, age / 0.1) * (1 - clamp((age - 0.25) / 0.6, 0, 1)), nx = -dy / d, ny = dx / d, w = 46;
+      const g = ctx.createLinearGradient(L.x0, L.y0, L.x1, L.y1);
+      g.addColorStop(0, 'rgba(248,250,252,' + (0.5 * f).toFixed(3) + ')'); g.addColorStop(1, 'rgba(248,250,252,' + (0.1 * f).toFixed(3) + ')');
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(L.x0 + nx * 6, L.y0 + ny * 6); ctx.lineTo(L.x1 + nx * w, L.y1 + ny * w); ctx.lineTo(L.x1 - nx * w, L.y1 - ny * w); ctx.lineTo(L.x0 - nx * 6, L.y0 - ny * 6); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 0.35 * f; ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.ellipse(L.x1, L.y1, w, w * 0.75, 0, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'ledger': {                     // THE BOOKKEEPER: called out of the ledger, a line and the leaves along it
+      const p = Math.min(1, age / 0.2), f = 1 - clamp((age - 0.2) / 0.6, 0, 1);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8 * f; ctx.strokeStyle = L.col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(L.x0, L.y0); ctx.lineTo(L.x0 + dx * p, L.y0 + dy * p); ctx.stroke();
+      ctx.fillStyle = '#fef9c3';
+      for (let k = 0; k < 3; k++) { const s = (age * 2.6 + k / 3) % 1; if (s > p) continue; ctx.save(); ctx.translate(L.x0 + dx * s, L.y0 + dy * s); ctx.rotate(age * 6 + k); ctx.fillRect(-4, -5, 8, 10); ctx.restore(); }
+      if (p >= 1) { ctx.globalAlpha = 1; eartGlowAt(L.x1, L.y1, 44, L.col, f); }
+      break;
+    }
+    case 'mirror': {                     // THE OTHER: a glint off its glass to each copy it makes
+      const f = 1 - age / L.life;
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = f; ctx.strokeStyle = L.col; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(L.x0, L.y0); ctx.lineTo(L.x1, L.y1); ctx.stroke();
+      ctx.fillStyle = '#f0fdfa'; ctx.save(); ctx.translate(L.x1, L.y1); ctx.rotate(Math.PI / 4); const s = 10 + 16 * (1 - f); ctx.fillRect(-s / 2, -s / 2, s, s); ctx.restore();
+      break;
+    }
+    case 'scraps': {                     // THE BOOKKEEPER: pages torn out of your build, carried back to him
+      const p = Math.min(1, age / 0.55), f = 1 - clamp((age - 0.5) / 0.3, 0, 1), nx = -dy / d, ny = dx / d;
+      ctx.fillStyle = '#fef9c3'; ctx.strokeStyle = '#a16207'; ctx.lineWidth = 1;
+      for (let k = 0; k < 7; k++) {
+        const s = clamp(p * 1.25 - k * 0.04, 0, 1), wob = Math.sin(s * Math.PI) * (bfxHr(L.seed + k) - 0.5) * 120;
+        ctx.save(); ctx.globalAlpha = f; ctx.translate(L.x0 + dx * s + nx * wob, L.y0 + dy * s + ny * wob); ctx.rotate(age * (5 + k) + k);
+        ctx.fillRect(-5, -6, 10, 12); ctx.strokeRect(-5, -6, 10, 12); ctx.restore();
+      }
+      break;
+    }
+    case 'coin': {                       // THE SHOPKEEPER: your credits, thrown out of the till
+      const s = L.v * (1 - Math.exp(-age * 4.2)) / 4.2, f = 1 - clamp((age - 0.45) / 0.35, 0, 1);
+      const x = L.x0 + Math.cos(L.a) * s, y = L.y0 + Math.sin(L.a) * s - Math.sin(Math.min(1, age / 0.6) * Math.PI) * 24;
+      ctx.globalAlpha = f; ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(x, y, 6 * Math.abs(Math.cos(age * 17 + L.seed)) + 0.8, 6, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      break;
+    }
+  }
+  ctx.restore();
+}
+// THE ARCHIVIST, gone from where it stood: the body it left, sliced and sliding apart, its index thrown off it
+function bfxGhostDraw(G) {
+  const age = uiTime - G.t0, k = 1 - age / 0.5;
+  if (k <= 0 || !G.bk || !G.bk.c || !inView(G.x, G.y, 260)) return;
+  const b = G.bk, n = 6, f = b.c.height / b.s;
+  ctx.save(); ctx.translate(G.x, G.y); ctx.rotate(G.a - G.bh); ctx.scale(G.U || 1, G.U || 1);
+  for (let i = 0; i < n; i++) {
+    const y0 = b.s * i / n, hh = b.s / n, dx = (bfxHr(G.seed + i) - 0.5) * 2 * age * 240;
+    ctx.globalAlpha = k * 0.75; ctx.drawImage(b.c, 0, y0 * f, b.c.width, hh * f, -b.s / 2 + dx, y0 - b.s / 2, b.s, hh);
+  }
+  ctx.restore();
+  ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = '#1c1236'; ctx.strokeStyle = G.col; ctx.lineWidth = 1.6;
+  for (let j = 0; j < 8; j++) {
+    const a = j * TAU / 8 + G.seed, d = 40 + age * 380;
+    ctx.save(); ctx.translate(G.x + Math.cos(a) * d, G.y + Math.sin(a) * d); ctx.rotate(a + age * 7); ctx.fillRect(-10, -7, 20, 14); ctx.strokeRect(-10, -7, 20, 14); ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* ---- it dies in stages: a wreck for a moment and a half, shaking harder,
+   blackening, every crack open, current all over it, and going off in pieces
+   (fire, a ring, sparks, soot) at a quickening beat, until its core goes white
+   and it comes apart along its facets (eartBreak) in one last blast. A boss
+   drawn by another hook goes the same way without its body. The run has moved
+   on the moment it died; this is only what is left of it (killBody:
+   eartKillFx). ---- */
+const BFX_NOWRECK = { root: 1, unwritten: 1, amalgam: 1, founder: 1, onepointoh: 1 };
+function bfxWreck(e, ang) {
+  if (BFX_NOWRECK[e.boss] || e.amalPart || e.founder || e.opo) return false;
+  const R = EANIM.rigs.get(e), live = !!(R && R.id === e.id), A = BOSS_ART[e.boss] || null, big = !e.shadow, u = (A && A.unit) || 60;
+  const x = live ? R.x : e.x, y = live ? R.y + (R.hgt || 0) : e.y, a = live ? R.a : (e.ang || 0);
+  const W = { x, y, a, r: e.r, col: e.col, T: eartTones(e.col), A, bk: live && A ? R.bk : null, bh: live ? R.bh || 0 : 0, sc: e.r / u,
+    t: 0, dur: big ? 1.6 : 0.6, big, kick: 0, seed: rnd(100), kang: ang || 0, pops: [],
+    like: { type: 'boss', boss: e.boss, r: e.r, col: e.col, sides: e.sides, ang: a, x, y } };
+  const n = big ? 11 : 4;
+  for (let i = 0; i < n; i++) { const pa = rnd(TAU), d = u * rnd(0.8, 0.12); W.pops.push({ t: W.dur * 0.86 * Math.pow((i + 1) / n, 0.75), x: Math.cos(pa) * d, y: Math.sin(pa) * d, r: e.r * rnd(0.55, 0.3) }); }
+  bfxPush('wrecks', W);
+  return true;
+}
+function bfxWreckStep(W, dt) {
+  W.kick *= Math.pow(0.02, dt);
+  const c = Math.cos(W.a), s = Math.sin(W.a);
+  for (const p of W.pops) {
+    if (p.done || W.t < p.t) continue;
+    p.done = true; W.kick = 1;
+    const x = W.x + (p.x * c - p.y * s) * W.sc, y = W.y + (p.x * s + p.y * c) * W.sc;
+    efxPush('fire', { x, y, r: p.r, life: 0.34, max: 0.34, col: W.col });
+    burst(x, y, 7, W.col, 260, 2.6, 0.45);
+    ringFx(x, y, 4, p.r * 1.6, '#ffffff', 0.22, 2);
+    efxPush('smoke', { x, y, vx: rnd(40, -40), vy: rnd(10, -50), r: p.r * 0.5, gr: p.r * 0.8, life: 1.2, max: 1.2 });
+    if (W.big) Audio_.noise(0.14, 0.07, 1800, 160, 2);
+  }
+}
+function bfxWreckEnd(W) {
+  eartBreak(W.like, W.kang);
+  efxPush('fire', { x: W.x, y: W.y, r: W.r * (W.big ? 3 : 1.8), life: 0.5, max: 0.5, col: W.col });
+  efxPush('scorch', { x: W.x, y: W.y, r: W.r * (W.big ? 3.2 : 1.8), life: W.big ? 9 : 4, max: W.big ? 9 : 4, col: W.col, rot: rnd(TAU), n: 9 });
+  burst(W.x, W.y, W.big ? 70 : 24, W.col, 540, 4, 0.9);
+  ringFx(W.x, W.y, W.r * 0.5, W.r * (W.big ? 7 : 3.5), W.col, 0.7, 7);
+  ringFx(W.x, W.y, W.r * 0.3, W.r * (W.big ? 4.5 : 2.4), '#ffffff', 0.4, 4);
+  for (let i = 0; i < (W.big ? 14 : 6); i++) {
+    const a = i * TAU / (W.big ? 14 : 6) + rnd(0.3), sp = rnd(300, 140);
+    efxPush('smoke', { x: W.x + Math.cos(a) * W.r * 0.5, y: W.y + Math.sin(a) * W.r * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, r: W.r * 0.4, gr: W.r * 0.9, life: 1.6, max: 1.6 });
+  }
+  if (W.big) { shake(0.6); Audio_.boom(); }
+}
+function bfxWreckDraw(W) {
+  const p = clamp(W.t / W.dur, 0, 1), A = W.A, j = (2 + 6 * p + 9 * W.kick) * (W.big ? 1 : 0.6);
+  ctx.save();
+  ctx.translate(W.x + Math.sin(uiTime * 83 + W.seed) * j, W.y + Math.cos(uiTime * 71 + W.seed) * j);
+  if (W.bk && W.bk.c && A && A.outline) {
+    if (W.like.boss === 'warden') { ctx.save(); ctx.rotate(W.a); ctx.scale(W.sc, W.sc); bfxWardenFins(W.T, W.a, -6 * p, uiTime); ctx.restore(); }   // its fins are live, not in its bake
+    ctx.save(); ctx.rotate(W.a - W.bh); ctx.drawImage(W.bk.c, -W.bk.s / 2, -W.bk.s / 2, W.bk.s, W.bk.s); ctx.restore();
+    ctx.rotate(W.a + Math.sin(W.seed) * p * 0.12); ctx.scale(W.sc, W.sc);
+    ctx.save(); eartPath(ctx, A.outline); ctx.clip();
+    ctx.globalAlpha = 0.6 * p; ctx.fillStyle = '#05040a'; ctx.fillRect(-200, -200, 400, 400);   // burnt: the colour going out of it
+    ctx.globalAlpha = 1;
+    bfxCrackPaint(bfxCrackSet(W.like.boss, A.unit || 96), 7, () => 1, W.col, 0.75 + 0.25 * Math.sin(uiTime * 30 + W.seed), true);
+    ctx.restore();
+    bfxArcs(W.seed, A.unit || 96, uiTime, W.col, 0.5 + 0.5 * p, 3);
+    if (p > 0.7) {                       // its core going critical
+      const q = (p - 0.7) / 0.3;
+      eartGlowAt(0, 0, 70 + 110 * q, '#ffffff', q);
+      ctx.globalAlpha = q * q * 0.9; ctx.fillStyle = '#fff'; eartPath(ctx, A.outline); ctx.fill(); ctx.globalAlpha = 1;
+    }
+  } else {
+    // drawn by another hook while it lived: only its light, guttering
+    eartGlowAt(0, 0, W.r * (1.4 + p), W.col, (0.6 + 0.4 * W.kick) * (1 - p * 0.4));
+    if (p > 0.7) eartGlowAt(0, 0, W.r * 2.2, '#ffffff', (p - 0.7) / 0.3);
+  }
+  ctx.restore();
+}
+
+/* ---- the world's passes: under the bodies (the wrecks, the floor splitting)
+   and over them (everything else it throws), and the lists' clocks ---- */
+function bfxTick(dt) {
+  for (let i = BFX.wrecks.length - 1; i >= 0; i--) {
+    const W = BFX.wrecks[i]; W.t += dt; bfxWreckStep(W, dt);
+    if (W.t >= W.dur) { bfxWreckEnd(W); BFX.wrecks.splice(i, 1); }
+  }
+  for (const L of [BFX.links, BFX.ghosts]) for (let i = L.length - 1; i >= 0; i--) if (uiTime - L[i].t0 > (L[i].life || 0.6)) L.splice(i, 1);
+}
+function bfxUnder() {
+  if (!FXO.art) return;
+  ctx.save();
+  for (const W of BFX.wrecks) if (inView(W.x, W.y, W.r * 4)) bfxWreckDraw(W);
+  for (const L of BFX.links) if (L.st === 'fissure') bfxLinkDraw(L);
+  ctx.restore();
+}
+function bfxOver() {
+  if (!FXO.art) return;
+  ctx.save();
+  for (const G of BFX.ghosts) bfxGhostDraw(G);
+  for (const L of BFX.links) if (L.st !== 'fissure') bfxLinkDraw(L);
+  ctx.restore();
+}
+// the bake, cut in bands and slid (something else got into it)
+function bfxSliced(b, U, g) {
+  const n = 7, f = b.c.height / b.s, hw = b.s / 2 * U;
+  for (let i = 0; i < n; i++) {
+    const y0 = b.s * i / n, hh = b.s / n, dx = (rnd() - 0.5) * b.s * 0.16 * g * (rnd() < 0.5 ? 1 : 0.2);
+    ctx.drawImage(b.c, 0, y0 * f, b.c.width, hh * f, -hw + dx * U, (y0 - b.s / 2) * U, b.s * U, hh * U);
+  }
+  const op = ctx.globalCompositeOperation, ga = ctx.globalAlpha;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * 0.3;
+  ctx.drawImage(b.c, -hw + 5, -hw, b.s * U, b.s * U);
+  ctx.globalCompositeOperation = op; ctx.globalAlpha = ga;
+}
+
+// THE WARDEN's fins, run out by o (its units), lit for a body turned to a: a dark wall and a lit face, the neon edge
+function bfxWardenFins(T, a0, o, t) {
+  const L = bfxLight(a0);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4 + Math.PI / 8, c = Math.cos(a), s = Math.sin(a), dd = o + Math.sin(t * 1.9 + i * 2.3) * 1.1;
+    const rot = p => [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+    const q = [[90, -17], [128 + dd, -10], [128 + dd, 10], [90, 17]].map(rot), r = [[96, -11], [124 + dd, -6], [124 + dd, 6], [96, 11]].map(rot);
+    ctx.fillStyle = T.lo; eartPath(ctx, q); ctx.fill();
+    ctx.fillStyle = T[eartShade((c * L[0] + s * L[1]) * 0.7 + 0.15)]; eartPath(ctx, r); ctx.fill();
+    ctx.strokeStyle = T.col; ctx.lineWidth = 2.4; eartPath(ctx, q); ctx.stroke();
+  }
+}
+
+/* ---- each boss: drawn under its body (EMOTION_UNDER: what its hull covers the
+   roots of) and over it (EMOTION), in its frame and units ---- */
+const EMOTION_UNDER = {
+  // THE WARDEN's eight fins are live: they hold their trim, coil in as it gathers and right in
+  // for the charge, are swept back while it runs, and slam out on a spring with every move
+  'boss:warden': (e, T, R, t, A) => {
+    bfxState(e, R);
+    const chg = bfxCharge(e, R, 0.55, e.atk !== -2 && e.atk !== 3 && e.atk !== 6);
+    const wind = e.atk === -2 ? clamp(1 - e.atkT / 0.75, 0, 1) : 0;
+    R.fin.to = e.atk === 3 ? -16 : -11 * chg - 24 * Math.sqrt(wind);
+    if (bfxFresh(R, 'fin') && R.bTo !== -1 && R.bTo !== -2) R.fin.kick(R.bTo === 3 ? 140 : 300);
+    const it = bfxIntroT(R);
+    if (it < 0.85) R.fin.snap(-26); else if (!R.k.finIn) { R.k.finIn = 1; R.fin.kick(380); }
+    R.fin.step(R.dt || 0);
+    bfxWardenFins(T, R.a, R.fin.v, t);
+  },
+  // BROODMOTHER walks: six legs on an alternating tripod, stepping with the ground it covers and the way it turns
+  'boss:broodmother': (e, T, R, t, A) => {
+    bfxState(e, R);
+    if ((R.sink || 0) > 0.55) return;
+    R.k.gait = (R.k.gait || 0) + (R.dt || 0) * (0.5 + R.spd * 0.045 + Math.abs(R.turn) * 1.4);
+    const ga = ctx.globalAlpha;
+    ctx.globalAlpha = ga * (1 - (R.sink || 0) * 1.6);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const sd of [-1, 1]) for (let j = 0; j < 3; j++) {
+      const ph = R.k.gait * TAU + ((j + (sd < 0 ? 1 : 0)) % 2 ? Math.PI : 0), sw = Math.sin(ph) * 0.3, up = Math.max(0, Math.cos(ph));
+      const a = sd * (0.95 + j * 0.62) + sw * sd, hip = [Math.cos(a) * 68, Math.sin(a) * 68];
+      const fa = a + sd * 0.2, kn = [hip[0] + Math.cos(fa) * (34 + up * 5), hip[1] + Math.sin(fa) * (34 + up * 5)];
+      const ta = fa + sd * (-0.75 + j * 0.75), ft = [kn[0] + Math.cos(ta) * 34, kn[1] + Math.sin(ta) * 34];
+      ctx.strokeStyle = T.seam; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(hip[0], hip[1]); ctx.lineTo(kn[0], kn[1]); ctx.lineTo(ft[0], ft[1]); ctx.stroke();
+      ctx.strokeStyle = T.mid; ctx.lineWidth = 5.5; ctx.stroke();
+      ctx.strokeStyle = T.mh; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(hip[0], hip[1]); ctx.lineTo(kn[0], kn[1]); ctx.stroke();
+      ctx.fillStyle = T.face; ctx.beginPath(); ctx.arc(kn[0], kn[1], 4.5, 0, TAU); ctx.fill();
+      ctx.fillStyle = T.col; ctx.beginPath(); ctx.arc(ft[0], ft[1], 2.6, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = ga;
+  }
+};
+
+// the burrow: the floor heaving over her as she goes under it, and a wake behind
+function bfxBurrow(e, T, R, t, A, sc) {
+  const k = R.sink, u = 96, ea = R.ea == null ? 1 : R.ea, dt = R.dt || 0;
+  ctx.save(); ctx.globalAlpha = ea * Math.min(1, k * 1.4); ctx.rotate(-R.a);
+  // the wake: two furrows opening behind the way she is going
+  if (R.spd > 40) {
+    const va = R.va + Math.PI, f = clamp(R.spd / 300, 0, 1);
+    ctx.strokeStyle = 'rgba(28,25,23,0.75)'; ctx.lineWidth = 10;
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(Math.cos(va + sd * 0.9) * u * 0.8, Math.sin(va + sd * 0.9) * u * 0.8); ctx.quadraticCurveTo(Math.cos(va + sd * 0.45) * u * 1.6, Math.sin(va + sd * 0.45) * u * 1.6, Math.cos(va + sd * 0.3) * u * (1.8 + f), Math.sin(va + sd * 0.3) * u * (1.8 + f)); ctx.stroke(); }
+  }
+  ctx.fillStyle = 'rgba(6,12,8,0.9)'; ctx.beginPath(); ctx.arc(0, 0, u * 0.8, 0, TAU); ctx.fill();
+  // lumps of floor shoved up in a ring round her, heaving, lit on the light's side
+  for (let i = 0; i < 16; i++) {
+    const a = i * TAU / 16 + bfxHr(i + R.ph) * 0.35, rr = u * (0.84 + 0.12 * Math.sin(t * 5 + i * 1.7)), w = 17 + 10 * bfxHr(i * 3.1), x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+    ctx.fillStyle = '#0c0a09'; ctx.beginPath(); ctx.ellipse(x + 4, y + 5, w, w * 0.72, a, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#44403c'; ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.72, a, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#78716c'; ctx.beginPath(); ctx.ellipse(x - w * 0.22, y - w * 0.26, w * 0.55, w * 0.34, a, 0, TAU); ctx.fill();
+    ctx.strokeStyle = T.mid; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.72, a, 0, TAU); ctx.stroke();
+  }
+  // her light through the cracks in it, and the acid bubbling up
+  ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = T.col; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.4; ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10); ctx.lineTo(Math.cos(a + 0.2) * 34, Math.sin(a + 0.2) * 34); ctx.lineTo(Math.cos(a - 0.1) * 60, Math.sin(a - 0.1) * 60); }
+  ctx.globalAlpha = ea * k * (0.5 + 0.3 * Math.sin(t * 7)); ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    const c = (t * 0.9 + i * 0.29) % 1, a = bfxHr(i * 5.3) * TAU, rr = 12 + 46 * bfxHr(i * 2.9);
+    ctx.globalAlpha = ea * k * (1 - c); ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 2 + 7 * c, 0, TAU); ctx.stroke();
+  }
+  ctx.restore();
+  eartGlowAt(0, 0, u * 1.1, T.col, 0.35 * k);
+  if (rnd() < dt * 26 * k) { const a = rnd(TAU), w = bfxW(R, sc, Math.cos(a) * u * 0.9, Math.sin(a) * u * 0.9); spawnPart(w[0], w[1], Math.cos(a) * 80, Math.sin(a) * 80 - 30, rnd(3, 1.4), '#78716c', rnd(0.6, 0.3), 0.92, false); }
+}
+
 Object.assign(EMOTION, {
-  // THE WARDEN: its iris closes down before a move and opens after; its inner rings turn
+  /* THE WARDEN: one idea, the ring, and every part of it says so. The lights at
+     its fin tips chase round it, and count up as it gathers; its iris closes on
+     the lens, which goes white. A ring out: the fins slam out, a blast at the
+     rim and a light at every port. The spiral: its inner rings spin right up.
+     The charge: fins coiled tight, a line run out to you, then a bow wave on
+     its leading edge as it goes. The escort: fired out of the chute on its back
+     one at a time, the chute's three rings firing in turn like a coil. */
   'boss:warden': (e, T, R, t, A, live) => {
-    eanimRing(40, 8, t * 0.6, T.col, 2.4); eanimRing(34, 16, -t * 1.1, T.core, 1.2);
-    const close = R.fireT < 0.6 ? Math.sin(R.fireT / 0.6 * Math.PI) : 0;
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), dt = R.dt || 0, chg = R.chg * R.chg, o = R.fin.v;
+    const wind = e.atk === -2 ? clamp(1 - e.atkT / 0.75, 0, 1) : 0;
+    bfxCracks(e, A, R, t, '#fca5a5');
+    R.k.ring = (R.k.ring || 0) + dt * (0.6 + (e.atk === 6 ? 7 : 0) + R.chg * 2.4 + wind * 4);
+    eanimRing(40, 8, R.k.ring, T.col, 2.4); eanimRing(34, 16, -R.k.ring * 1.8, T.core, 1.2);
+    // the iris
+    const open = bfxRel(R, null, 0.3), close = clamp(Math.max(chg, wind) - open * 1.4, 0, 1);
     ctx.fillStyle = '#1a0404';
-    for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate(i * TAU / 6 + t * 0.2); ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(22 - close * 16, -8); ctx.lineTo(22, -14); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate(i * TAU / 6 + R.k.ring * 0.3); ctx.beginPath(); ctx.moveTo(23, 0); ctx.lineTo(23 - close * 18, -8); ctx.lineTo(23, -14); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    eartGlowAt(0, 0, 16 + 22 * close + 30 * open, close > 0.55 || open > 0.3 ? '#ffffff' : T.col, 0.35 + 0.65 * Math.max(close, open));
     live();
+    bfxGather(0, 0, chg, T.core, 120, R.gp, R.ph, 10);
+    // the lights on its fin tips: chasing round it, counting up as it gathers, all blinking in the windup
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + Math.PI / 8, r = 124 + o;
+      let k = 0.12 + 0.6 * Math.pow(Math.max(0, Math.sin(t * 2.2 - i * 0.785)), 6);
+      if (chg > 0.02 && i < chg * 8.6) k = 1;
+      if (wind > 0) k = Math.sin(t * 34) > 0 ? 1 : 0.2;
+      k = Math.max(k, bfxRel(R, 0, 0.35));
+      eartGlowAt(Math.cos(a) * r, Math.sin(a) * r, 7 + 9 * k, T.core, k);
+    }
+    ctx.restore();
+    // a ring out: the blast at the rim
+    bfxBlast(0, 0, bfxRel(R, 0, 0.4), T.col, 210, 7);
+    // the aimed spread: the lens flares at you
+    const ar = bfxRel(R, 1, 0.22);
+    if (ar > 0 && P) { const la = Math.atan2(P.y - e.y, P.x - e.x) - R.a; eaFlash(0, 0, la, ar, '#fff', 30); }
+    // the windup: a line run out to where it is going (it goes for wherever you are when it lets go)
+    if (wind > 0 && P) {
+      const la = Math.atan2(P.y - e.y, P.x - e.x) - R.a;
+      ctx.save(); ctx.rotate(la);
+      ctx.globalAlpha *= 0.25 + 0.6 * wind; ctx.strokeStyle = T.core; ctx.lineWidth = 2 + 2 * wind;
+      ctx.setLineDash([18, 12]); ctx.lineDashOffset = -t * 160;
+      ctx.beginPath(); ctx.moveTo(140, 0); ctx.lineTo(140 + 760 / sc, 0); ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+    }
+    // charging: the bow wave on its leading edge, and the air streaming off it
+    if (e.atk === 3 && R.spd > 260) {
+      const va = R.va - R.a, f = clamp((R.spd - 260) / 500, 0, 1);
+      ctx.save(); ctx.rotate(va); ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha *= f; ctx.strokeStyle = T.core; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(-20, 0, 150, -1.0, 1.0); ctx.stroke();
+      ctx.lineWidth = 2; ctx.beginPath();
+      for (let i = 0; i < 5; i++) { const y = (i - 2) * 34, x0 = -60 - ((t * 900 + i * 53) % 160); ctx.moveTo(x0, y); ctx.lineTo(x0 - 70, y); }
+      ctx.stroke(); ctx.restore();
+    }
+    // the chute: one ring after the other lighting as each escort is thrown out, a flash, a breath of smoke
+    const ej = e.ejected | 0;
+    if (ej !== R.k.ej) {
+      if (ej > (R.k.ej | 0) && R.k.ej != null) {
+        R.k.ejT = 0; R.rec.kick(Math.cos(R.a) * 110, Math.sin(R.a) * 110);
+        const w = bfxW(R, sc, -146, 0);
+        efxPush('smoke', { x: w[0], y: w[1], vx: -Math.cos(R.a) * 90, vy: -Math.sin(R.a) * 90 - 10, r: e.r * 0.2, gr: e.r * 0.4, life: 0.9, max: 0.9 });
+      }
+      R.k.ej = ej;
+    }
+    R.k.ejT = (R.k.ejT == null ? 9 : R.k.ejT) + dt;
+    if (R.k.ejT < 0.2) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (let j = 0; j < 3; j++) {
+        const k = clamp(1 - Math.abs(R.k.ejT - j * 0.035) / 0.06, 0, 1);
+        if (k <= 0) continue;
+        ctx.globalAlpha = R.ea * k; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.ellipse(-112 - j * 9, 0, 10, 30, 0, 0, TAU); ctx.stroke();
+        eartGlowAt(-112 - j * 9, 0, 40, T.col, k);
+      }
+      ctx.restore();
+      eaFlash(-146, 0, Math.PI, 1 - R.k.ejT / 0.09, T.core, 16);
+    }
+    bfxMuzzles(R, 96, T.core);
+    bfxPhaseFx(e, A, T, R, t, '#fecaca', sc);
+    bfxSmoke(e, A, R, sc, T.col);
+    bfxIntro(e, A, T, R);
     eaSparks(R, 96, T.col);
   },
-  // FORGEHEART: the metal churns, its crust drifting round the bowl; the vents breathe with it
+  /* FORGEHEART: a crucible, and everything it does starts in the metal. It
+     simmers (the crust drifting, bubbles rising and bursting, its vents
+     breathing in turn); gathering, it whitens, the crust breaks up and every
+     vent goes hot. The spray: a gout of droplets thrown at you. The vents: the
+     floor splits from it to every fire it lights. The slam: it heaves itself up
+     out of its plates (its shadow shrinking under it), hangs there white hot
+     and raining sparks, and comes down like a hammer, throwing a ring of dust. */
   'boss:forgeheart': (e, T, R, t, A, live) => {
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), dt = R.dt || 0, chg = bfxCharge(e, R, 0.6, e.atk !== 2);
+    // the slam is timed off its crater (the mortar it marked), so it comes down the moment that goes off
+    let hg = 0, mo = null;
+    if (e.atk === 2) for (const m of mortars) if (m.big && m.x === e.slamX && m.y === e.slamY) { mo = m; break; }
+    if (mo) {
+      const p = clamp(1 - mo.t / mo.max, 0, 1);
+      hg = p < 0.6 ? 46 * (1 - Math.pow(1 - p / 0.6, 2.2)) : 46 * (1 - Math.pow((p - 0.6) / 0.4, 2.4));
+    }
+    R.hgt = hg; R.U = 1 + hg / 240;
+    const landed = !mo && R.k.slamOn;
+    R.k.slamOn = !!mo;
+    if (landed) {                                  // down: the hammer blow
+      R.k.imp = uiTime; R.jolt.kick(0, 240);
+      for (let i = 0; i < 16; i++) { const a = i * TAU / 16; efxPush('smoke', { x: R.x + Math.cos(a) * e.r * 0.9, y: R.y + Math.sin(a) * e.r * 0.9, vx: Math.cos(a) * 280, vy: Math.sin(a) * 280, r: e.r * 0.22, gr: e.r * 0.5, life: 0.9, max: 0.9 }); }
+      ringFx(R.x, R.y, e.r * 0.8, e.r * 3.4, '#fde68a', 0.5, 6);
+      burst(R.x, R.y, 30, '#fbbf24', 420, 3.4, 0.6);
+    }
+    if (bfxFresh(R, 'aim') && R.bTo === 0 && P) R.k.aimW = Math.atan2(P.y - e.y, P.x - e.x);
+    const spray = bfxRel(R, 0, 0.45), vents = bfxRel(R, 1, 0.7), imp = R.k.imp ? clamp(1 - (uiTime - R.k.imp) / 0.45, 0, 1) : 0;
+    const heat = Math.max(chg, hg / 46, spray * 0.8, imp);
     live();
-    for (const [r0, s, w] of [[18, 0.5, 10], [34, -0.3, 8], [44, 0.2, 6]]) { const a = t * s + r0; ctx.fillStyle = '#2a1206'; ctx.globalAlpha *= 0.7; ctx.beginPath(); ctx.ellipse(Math.cos(a) * r0, Math.sin(a) * r0, w, w * 0.6, a, 0, TAU); ctx.fill(); ctx.globalAlpha /= 0.7; }
+    eartGlowAt(0, 0, 40 + 34 * heat, heat > 0.6 ? '#fff7ed' : '#fde047', 0.15 + 0.75 * heat);
+    // the crust, drifting, and breaking up as it heats
+    for (const [r0, s, w] of [[18, 0.5, 10], [34, -0.3, 8], [44, 0.2, 6]]) {
+      const a = t * s + r0, rr = r0 * (1 + heat * 0.35);
+      ctx.fillStyle = '#2a1206'; ctx.globalAlpha *= 0.7 * (1 - heat * 0.85);
+      ctx.beginPath(); ctx.ellipse(Math.cos(a) * rr, Math.sin(a) * rr, w, w * 0.6, a, 0, TAU); ctx.fill();
+      ctx.globalAlpha /= 0.7 * (1 - heat * 0.85);
+    }
+    // bubbles rising through the metal and bursting
+    R.k.bub = (R.k.bub || 0) + dt * (0.35 + heat * 1.6);
+    ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.4;
+    for (let j = 0; j < 6; j++) {
+      const c = (R.k.bub + j * 0.37) % 1, a = bfxHr(j * 7.1 + Math.floor(R.k.bub + j * 0.37)) * TAU, rr = 8 + 32 * bfxHr(j * 3.3 + Math.floor(R.k.bub + j * 0.37)), x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+      if (c < 0.86) { ctx.beginPath(); ctx.arc(x, y, 1 + 7 * c, 0, TAU); ctx.stroke(); } else eartGlowAt(x, y, 12, '#fde68a', (1 - c) / 0.14);
+    }
+    // the vents at its corners, breathing in turn; all of them at once when it is hot or venting
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, k = Math.max(heat, vents, 0.2 + 0.3 * Math.max(0, Math.sin(t * 2 - i)));
+      eaVent(Math.cos(a) * 104, Math.sin(a) * 104, a + Math.PI / 2, 12, k, '#fb923c');
+    }
+    bfxGather(0, 0, chg, '#fde68a', 110, R.gp, R.ph, 9);
+    // the spray: a gout of molten droplets thrown at you
+    if (spray > 0 && R.k.aimW != null) {
+      const q = 1 - spray, al = R.k.aimW - R.a;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#fde68a';
+      for (let j = 0; j < 12; j++) {
+        const a = al + (bfxHr(j + R.relN * 3.1) - 0.5) * 0.95, d = 56 + q * (150 + 90 * bfxHr(j * 2.7 + R.relN));
+        ctx.globalAlpha = R.ea * spray; ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 5 * spray + 1.2, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      eaFlash(Math.cos(al) * 54, Math.sin(al) * 54, al, spray, '#fff7ed', 22);
+    }
+    bfxHazLinks(e, R, sc, 0, 0, 'fire', 'fissure', '#fb923c');
+    // hanging up there: sparks raining off it
+    if (hg > 12 && rnd() < dt * 40) { const a = rnd(TAU), w = bfxW(R, sc, Math.cos(a) * 70, Math.sin(a) * 70); spawnPart(w[0], w[1], rnd(30, -30), rnd(160, 60), rnd(2.4, 1.2), '#fbbf24', rnd(0.5, 0.3), 0.96); }
+    bfxBlast(0, 0, imp, '#fde68a', 220, 8);
+    bfxCracks(e, A, R, t, '#fb923c');
+    bfxMuzzles(R, 96, '#fde68a');
+    bfxPhaseFx(e, A, T, R, t, '#fed7aa', sc);
+    bfxSmoke(e, A, R, sc, '#fb923c');
+    bfxIntro(e, A, T, R);
     eaSparks(R, 100, T.col);
   },
-  // BROODMOTHER: the mandibles work; the sacs behind heave in turn (its brood is its own)
+  /* BROODMOTHER: a living thing in a shell. It walks (EMOTION_UNDER), its
+     mandibles work and its sacs heave. Gathering, the mandibles spread; the
+     acid fan: they snap and it spits, and each gob arcs out to where it lands.
+     The clutch: a wave runs down the sacs and the eggs are squeezed out behind
+     it. The dive: it goes under, and what you see is the floor heaving over it
+     and a wake behind; surfacing, the floor is thrown up in pieces. */
   'boss:broodmother': (e, T, R, t, A, live) => {
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), dt = R.dt || 0, chg = bfxCharge(e, R, 0.55, e.atk !== 5), it = bfxIntroT(R);
+    R.sink = moDecay(R.sink || 0, e.atk === 5 ? 1 : 0, e.atk === 5 ? 0.06 : 0.035, dt);
+    if (it < 0.95) R.sink = Math.max(R.sink, 1 - clamp((it - 0.2) / 0.6, 0, 1));
+    if ((bfxFresh(R, 'up') && R.bFrom === 5) || (it > 0.45 && it < 0.95 && !R.k.born)) {   // up through the floor (and so she arrives)
+      R.k.born = 1; R.k.up = uiTime; bfxRocks(R.x, R.y, e.r, 18);
+      ringFx(R.x, R.y, e.r * 0.6, e.r * 3.2, T.col, 0.55, 6);
+    }
+    if (R.sink > 0.02) bfxBurrow(e, T, R, t, A, sc);
+    if (R.sink > 0.92) return;
+    bfxCracks(e, A, R, t, '#86efac');
     live();
-    const m = Math.sin(t * 5 + R.ph) * 0.25 + (R.fireT < 0.4 ? 0.4 : 0);
+    // the mandibles: working, spread wide as it gathers, snapping shut as it spits
+    const snap = bfxRel(R, 0, 0.2), m = Math.sin(t * 5 + R.ph) * 0.22 + chg * 0.75 - snap * 0.6;
     ctx.strokeStyle = '#bbf7d0'; ctx.lineWidth = 5; ctx.lineCap = 'round';
     for (const s of [-1, 1]) { ctx.save(); ctx.translate(78, s * 24); ctx.rotate(s * m); ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(30, s * -12, 26, s * 16); ctx.stroke(); ctx.restore(); }
-    for (let i = 0; i < 3; i++) { const k = 0.5 + 0.5 * Math.sin(t * 2 - i * 1.2); eartGlowAt(-110 - i * 30, 0, 26 - i * 5, T.col, 0.12 + 0.18 * k); }
+    bfxGather(96, 0, chg, '#bbf7d0', 70, R.gp, R.ph, 8);
+    // the sacs: heaving in turn; laying, a wave runs down them and the clutch comes out of the last
+    const lay = R.relN && R.bTo === 1 ? R.bT : 9;
+    for (let i = 0; i < 3; i++) {
+      const k = 0.5 + 0.5 * Math.sin(t * 2 - i * 1.2), w = clamp(1 - Math.abs(lay - i * 0.07) / 0.09, 0, 1);
+      eartGlowAt(-110 - i * 30, 0, 26 - i * 5 + w * 14, w > 0.3 ? '#f0fdf4' : T.col, 0.12 + 0.18 * k + 0.8 * w);
+    }
+    if (lay < 0.3) eaFlash(-196, 0, Math.PI, 1 - lay / 0.3, '#f0fdf4', 18);
+    bfxHazLinks(e, R, sc, 104, 0, 'acid', 'gob', '#86efac');
+    if (R.k.up) bfxBlast(0, 0, clamp(1 - (uiTime - R.k.up) / 0.5, 0, 1), T.col, 230, 8);
+    bfxMuzzles(R, 96, '#bbf7d0');
+    bfxPhaseFx(e, A, T, R, t, '#bbf7d0', sc);
+    bfxSmoke(e, A, R, sc, '#86efac');
+    bfxIntro(e, A, T, R);
     eaSparks(R, 90, T.col);
   },
-  // THE ARCHIVIST: its cards are its own; the quill writes, in little hooks and a stroke
+  /* THE ARCHIVIST: a reader at its lectern. The ledger is being written as you
+     watch (a line at a time, the page turning when it is full); its index turns
+     round it, and fans out and speeds up as it gathers. The blink: it is gone
+     from where it stood in slices, its cards thrown off it, and arrives with its
+     index flying back in. The lattice: the quill drafts a line to each laser.
+     The decoys: two cards come off the ring and become them. */
   'boss:archivist': (e, T, R, t, A, live) => {
-    live();
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), dt = R.dt || 0, chg = bfxCharge(e, R, 0.5, true);
+    if (R.jT && R.jT !== R.k.jT) {               // it blinked: what it left
+      R.k.jT = R.jT; R.cardR.snap(310);
+      if (R.bk) bfxPush('ghosts', { x: R.jx, y: R.jy, a: R.ja, bk: R.bk, bh: R.bh, U: R.U, t0: uiTime, life: 0.5, col: T.col, seed: rnd(100) });
+    }
+    R.cardR.to = 128 + 26 * chg; R.cardR.step(dt);
+    const box = bfxRel(R, 3, 0.6);
+    R.k.ca = (R.k.ca || 0) + dt * (0.45 + chg * 3.2 + box * 5);
+    bfxCracks(e, A, R, t, '#c4b5fd');
+    // the ledger: a line written at a time, and the page turned when it is full
+    R.k.wr = (R.k.wr || 0) + dt * (0.7 + chg * 2.5);
+    if (R.k.wr >= 5) { R.k.wr = 0; R.k.flip = uiTime; }
+    if (bfxFresh(R, 'flip') && R.bTo >= 0) R.k.flip = uiTime;
+    ctx.save(); ctx.rotate(-8 * Math.PI / 180);
+    const li = Math.floor(R.k.wr), lf = R.k.wr - li, ys = [-26, -16, -6, 4, 14];
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 1.8; ctx.beginPath();
+    for (let l = 0; l < li; l++) { ctx.moveTo(8, ys[l]); ctx.lineTo(44, ys[l]); }
+    ctx.moveTo(8, ys[li]); ctx.lineTo(8 + 36 * lf, ys[li]); ctx.stroke();
+    eartGlowAt(8 + 36 * lf, ys[li], 7, '#a78bfa', 0.9);
+    const fp = R.k.flip != null ? (uiTime - R.k.flip) / 0.42 : 2;
+    if (fp < 1) {
+      const w = 52 * Math.cos(fp * Math.PI), lift = Math.sin(fp * Math.PI);
+      ctx.fillStyle = 'rgba(76,29,149,' + (0.3 * lift).toFixed(3) + ')';
+      ctx.fillRect(w < 0 ? -52 : 0, -40, 52, 72);
+      ctx.fillStyle = w < 0 ? '#ede9fe' : '#ddd6fe';
+      ctx.beginPath(); ctx.moveTo(0, -40); ctx.quadraticCurveTo(w * 0.5, -46 - 7 * lift, w, -36 - 5 * lift); ctx.lineTo(w, 34 - 3 * lift); ctx.quadraticCurveTo(w * 0.5, 26, 0, 32); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#8b5cf6'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    ctx.restore();
+    // the quill, writing
     const qx = 80 + Math.sin(t * 6) * 4 + ((t * 0.8) % 1) * -10, qy = -110 + Math.abs(Math.sin(t * 9)) * 5;
     ctx.strokeStyle = '#f5f3ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(qx - 5, qy + 9); ctx.stroke();
+    // the index, turning round it (two cards short just after it has sent two out as decoys)
+    const gone = R.relN && R.bTo === 2 && R.bT < 0.7 ? 2 : 0, cr = R.cardR.v, ink = bfxRel(R, 1, 0.4);
+    for (let i = gone; i < 10; i++) {
+      const a = R.k.ca + i * TAU / 10 - R.a, p = [Math.cos(a) * cr, Math.sin(a) * cr];
+      ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(a + Math.PI / 2 + chg * 0.7);
+      ctx.fillStyle = box > 0 ? '#3b2a6b' : '#1c1236'; ctx.fillRect(-13, -9, 26, 18);
+      ctx.strokeStyle = T.col; ctx.lineWidth = 1.6; ctx.strokeRect(-13, -9, 26, 18);
+      ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-8, -3); ctx.lineTo(6, -3); ctx.moveTo(-8, 2); ctx.lineTo(2, 2); ctx.stroke();
+      ctx.restore();
+      if (box > 0 || chg > 0.3) eartGlowAt(p[0], p[1], 16, T.col, Math.max(box, chg * 0.6));
+    }
+    bfxGather(0, -4, chg, '#ede9fe', 110, R.gp, R.ph, 9);
+    bfxBlast(0, 0, bfxRel(R, 0, 0.4), T.col, 180, 6);
+    if (ink > 0) eaFlash(80, -110, -0.8, ink, '#f5f3ff', 14);
+    bfxHazLinks(e, R, sc, 80, -110, 'laser', 'ink', '#c4b5fd');
+    if (gone) { const pts = []; for (let i = 0; i < 10; i++) { const a = R.k.ca + i * TAU / 10 - R.a; pts.push([Math.cos(a) * cr, Math.sin(a) * cr]); } bfxSummons(e, R, sc, 2, pts, 'card', T.col, 300); }
+    bfxMuzzles(R, 96, '#ede9fe');
+    bfxPhaseFx(e, A, T, R, t, '#ddd6fe', sc);
+    bfxSmoke(e, A, R, sc, T.col);
+    bfxIntro(e, A, T, R);
     eaSparks(R, 90, T.col);
   },
-  // THE NULL: the ring is its own; round the hole, the room itself spirals in
+  /* THE NULL: a hole in the room. Matter is always falling into it, spiralling
+     in and brightening as it goes; the room spirals with it. Gathering, it
+     draws the room in (a dark band closing on it) and everything falls faster.
+     On a move it exhales: the hole flashes white and a ring goes out of it.
+     Its spiral spins the ring up; its lance is a line of light at you; what it
+     lays and what it calls up come through tears out of it. */
   'boss:nullcore': (e, T, R, t, A, live) => {
-    ctx.strokeStyle = T.col; ctx.lineWidth = 1.6; ctx.globalAlpha *= 0.4;
-    for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let i = 0; i < 24; i++) { const a = t * 0.9 + k * TAU / 3 + i * 0.22, r = 62 - i * 1.0; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke(); }
-    ctx.globalAlpha /= 0.4;
-    live();
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), dt = R.dt || 0, chg = bfxCharge(e, R, 0.65, e.atk !== 6), spiral = e.atk === 6;
+    R.k.sp = (R.k.sp || 0) + dt * (0.9 + chg * 4 + (spiral ? 3 : 0));
+    // the room drawn in before a move: a dark band closing on it
+    if (chg > 0.02) {
+      const r = 96 * (1.1 + 2.4 * (1 - chg));
+      ctx.save(); ctx.globalAlpha *= chg; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 30 * chg + 4;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = T.col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, r - 15 * chg - 2, 0, TAU); ctx.stroke(); ctx.restore();
+    }
+    bfxCracks(e, A, R, t, T.col);
+    ctx.strokeStyle = T.col; ctx.lineWidth = 1.6; ctx.globalAlpha *= 0.4 + chg * 0.4;
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let i = 0; i < 24; i++) { const a = R.k.sp + k * TAU / 3 + i * 0.22, r = 62 - i * 1.0; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke(); }
+    ctx.globalAlpha /= 0.4 + chg * 0.4;
+    // matter falling in
+    R.k.fall = (R.k.fall || 0) + dt * (0.3 + chg * 1.5 + (spiral ? 0.6 : 0));
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const ga = ctx.globalAlpha;
+    for (let i = 0; i < 18; i++) {
+      const p = (R.k.fall + i / 18) % 1, rr = 40 + 120 * Math.pow(1 - p, 1.4), a = i * 2.399 - p * 5.5 - R.a + t * 0.15;
+      ctx.globalAlpha = ga * Math.sin(p * Math.PI) * 0.9; ctx.fillStyle = p > 0.72 ? '#ffffff' : T.col;
+      ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 1.2 + 2.2 * p, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // the ring, turned at its own pace (spun up while it spirals)
+    R.k.ring = (R.k.ring || 0) + dt * (0.7 + (spiral ? 5 : 0) + chg * 2);
+    ctx.save(); ctx.rotate(R.k.ring - R.a);
+    ctx.strokeStyle = T.col; ctx.lineWidth = 6; ctx.globalAlpha *= 0.85;
+    ctx.beginPath(); ctx.ellipse(0, 0, 74, 26, 0, Math.PI, TAU); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, 36, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(0, 0, 74, 26, 0, 0, Math.PI); ctx.stroke();
+    ctx.strokeStyle = T.col; ctx.lineWidth = 6; ctx.beginPath(); ctx.ellipse(0, 0, 74, 26, 0, 0, Math.PI); ctx.stroke();
+    ctx.restore();
+    // the exhale: the hole goes white, and a ring goes out of it
+    const ex = bfxRel(R, null, 0.5), wall = bfxRel(R, 2, 0.6);
+    if (ex > 0) eartGlowAt(0, 0, 40 + 40 * ex, '#ffffff', ex * ex);
+    bfxBlast(0, 0, Math.max(ex * 0.7, wall), T.col, wall > 0 ? 330 : 240, wall > 0 ? 10 : 6);
+    // its lance: a line of light out at you
+    if (bfxFresh(R, 'aim') && R.bTo === 1 && P) R.k.aimW = Math.atan2(P.y - e.y, P.x - e.x);
+    const ln = bfxRel(R, 1, 0.18);
+    if (ln > 0 && R.k.aimW != null) {
+      ctx.save(); ctx.rotate(R.k.aimW - R.a); ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha *= ln; ctx.strokeStyle = T.col; ctx.lineWidth = 12 * ln + 2; ctx.beginPath(); ctx.moveTo(40, 0); ctx.lineTo(40 + 700 / sc, 0); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * ln + 1; ctx.stroke(); ctx.restore();
+    }
+    bfxGather(0, 0, chg, '#ffffff', 130, R.gp, R.ph, 12);
+    bfxHazLinks(e, R, sc, 0, 0, 'fire', 'tear', T.col);
+    bfxHazLinks(e, R, sc, 0, 0, 'laser', 'tear', T.col);
+    bfxSummons(e, R, sc, 5, [[0, 0]], 'tear', T.col, 320);
+    bfxMuzzles(R, 96, T.core);
+    bfxPhaseFx(e, A, T, R, t, T.core, sc);
+    bfxSmoke(e, A, R, sc, T.col);
+    bfxIntro(e, A, T, R);
   },
-  // THE CURATOR: a glint crosses its glass while its eye goes from case to case
-  'boss:curator': (e, T, R, t) => {
-    const k = ((t * 0.5 + R.ph) % 2.2) / 2.2;                  // a glint crossing its glass, now and then
+  /* THE CURATOR: a keeper of exhibits. Its light goes from case to case and its
+     eye goes with it; gathering, every case lights in turn and its eye focuses.
+     RESTORED: each case turns its light on what it puts back. FILED: a line from
+     its glass to you. The redaction: a stamp brought down on each band. */
+  'boss:curator': (e, T, R, t, A, live) => {
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), chg = bfxCharge(e, R, 0.6, true), items = ['#f472b6', '#fbbf24', '#4ade80', '#38bdf8', '#c084fc', '#fb923c'];
+    bfxCracks(e, A, R, t, '#f8fafc');
+    const cases = [], cur = Math.floor(t * 0.6 + R.ph) % 6, cf = (t * 0.6 + R.ph) % 1;
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + 0.3, p = [Math.cos(a) * 118, Math.sin(a) * 118];
+      cases.push(p);
+      let k = i === cur ? Math.sin(cf * Math.PI) : 0.12;
+      if (chg > 0.02) k = Math.max(k, clamp(chg * 6.5 - i, 0, 1));
+      k = Math.max(k, bfxRel(R, 0, 0.7));
+      eartGlowAt(p[0], p[1], 14 + 12 * k, items[i], 0.25 + 0.75 * k);
+    }
+    // its eye: on the lit case, then on you as it gathers; the glass focusing
+    const look = chg > 0.2 && P ? Math.atan2(P.y - e.y, P.x - e.x) - R.a : Math.atan2(cases[cur][1] + 10, cases[cur][0] - 16);
+    eartGlowAt(16 + Math.cos(look) * 4, -10 + Math.sin(look) * 4, 8, '#fff', 0.6 + 0.4 * chg);
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.4; ctx.globalAlpha *= 0.4 + 0.6 * chg;
+    ctx.beginPath(); ctx.arc(16, -10, 16 - 8 * chg, 0, TAU); ctx.stroke();
+    ctx.globalAlpha /= 0.4 + 0.6 * chg;
+    const k = ((t * 0.5 + R.ph) % 2.2) / 2.2;   // a glint crossing its glass, now and then
     if (k < 0.3) { const g = -14 + k / 0.3 * 28; eartGlowAt(16 + g * 0.7, -10 + g * 0.5, 7, '#fff', 0.7 * Math.sin(k / 0.3 * Math.PI)); }
+    // the catalogue: its index marks, flashing round as the sweep goes out
+    const cat = bfxRel(R, 1, 0.5);
+    if (cat > 0) { ctx.save(); ctx.globalAlpha *= cat; eanimRing(100, 36, t * 2, '#f8fafc', 3); ctx.restore(); }
+    // FILED: a line from its glass to you, and its stamp
+    if (bfxFresh(R, 'file') && R.bTo === 2 && P) {
+      const w = bfxW(R, sc, 16, -10);
+      bfxPush('links', { st: 'stamp', x0: w[0], y0: w[1], x1: P.x, y1: P.y, t0: uiTime, life: 0.8, col: '#f8fafc', seed: rnd(1) });
+    }
+    bfxGather(16, -10, chg, '#ffffff', 90, R.gp, R.ph, 8);
+    bfxSummons(e, R, sc, 0, cases, 'spot', '#f8fafc', 460);
+    bfxHazLinks(e, R, sc, 16, -10, 'delete', 'stamp', '#f8fafc');
+    bfxMuzzles(R, 96, '#ffffff');
+    bfxPhaseFx(e, A, T, R, t, '#ffffff', sc);
+    bfxSmoke(e, A, R, sc, '#e2e8f0');
+    bfxIntro(e, A, T, R);
     eaSparks(R, 80, T.col);
   },
-  // THE OTHER: your engines, huge; and its glass catching the light
-  'boss:theother': (e, T, R, t, A) => {
-    eaPlume(-50, -40, Math.PI, 14 + R.thr * 46, 8, T.col, '#f0fdfa', t, R.ph); eaPlume(-50, 40, Math.PI, 14 + R.thr * 46, 8, T.col, '#f0fdfa', t, R.ph + 1);
+  /* THE OTHER: your hull, with your engines and your gun. The dash: its engines
+     blaze. Locking on (awake): the engines spool and brackets close on you; the
+     charge: full burn and a bow wave at its nose; against the wall: its engines
+     sputter and smoke and sparks wheel over it. The finale: a glare at its nose
+     where the beam leaves. Corrupted: it slips in bands, as if badly copied. */
+  'boss:theother': (e, T, R, t, A, live) => {
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), dt = R.dt || 0, rage = e.awakened ? e.rage : null;
+    let len = 14 + R.thr * 46, w = 8;
+    const dash = !e.awakened ? bfxRel(R, 0, 0.4) : 0, lock = rage === 0 ? clamp(1 - e.atkT / 0.55, 0, 1) : 0;
+    if (rage === 0) len += 46 * lock;
+    if (rage === 1) { len = 130; w = 12; }
+    if (dash) { len += 100 * dash; w += 5 * dash; }
+    const sput = rage === 2 ? (Math.sin(t * 37) > 0.3 ? 0.15 : 0.8) : 1;
+    bfxCracks(e, A, R, t, e.virus ? VIRUS_COL : '#99f6e4');
+    eaPlume(-50, -40, Math.PI, len * sput, w, T.col, '#f0fdfa', t, R.ph); eaPlume(-50, 40, Math.PI, len * sput, w, T.col, '#f0fdfa', t, R.ph + 1);
+    if (rage === 2 && rnd() < dt * 10) { const p = bfxW(R, sc, -60, rnd() < 0.5 ? -40 : 40); efxPush('smoke', { x: p[0], y: p[1], vx: rnd(30, -30), vy: -40, r: e.r * 0.2, gr: e.r * 0.45, life: 1, max: 1 }); }
     eanimSheen(A, t, 3.6, R.ph, 40);
+    // its gun: the flash where your shots would leave
+    let nose = 0;
+    for (let i = R.shots.length - 1; i >= 0 && i >= R.shots.length - 2; i -= 2) nose = Math.max(nose, 1 - (uiTime - R.shots[i]) / 0.06);
+    if (nose > 0) eaFlash(112, 0, 0, nose, '#f0fdfa', 12);
+    // charging blind: a bow wave at its nose
+    if (rage === 1) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = T.core; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(40, 0, 90, -1.1, 1.1); ctx.stroke(); ctx.restore();
+      eartGlowAt(118, 0, 40, '#fff', 0.8);
+    }
+    // locking on: brackets closing on you
+    if (rage === 0 && P) {
+      ctx.save(); ctx.rotate(-R.a); ctx.translate((P.x - R.x) / sc, (P.y - R.y) / sc); ctx.scale(1 / sc, 1 / sc);
+      const d = 70 * (1 - lock) + 22;
+      ctx.strokeStyle = T.core; ctx.lineWidth = 2.4; ctx.globalAlpha *= 0.4 + 0.6 * lock;
+      ctx.beginPath();
+      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { ctx.moveTo(sx * d, sy * (d - 12)); ctx.lineTo(sx * d, sy * d); ctx.lineTo(sx * (d - 12), sy * d); }
+      ctx.stroke(); ctx.restore();
+    }
+    // stunned against the wall: sparks wheeling over it
+    if (rage === 2) {
+      ctx.save(); ctx.rotate(-R.a); ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) { const a = t * 5 + i * TAU / 3; eartGlowAt(Math.cos(a) * 60, Math.sin(a) * 20 - 90, 12, '#fde047', 0.9); }
+      ctx.restore();
+    }
+    // transforming: current all over it
+    if (rage === -1) bfxArcs(R.ph, 96, t, T.col, 1, 4);
+    // the finale: a glare at the nose, where the beam leaves it
+    if (e.finale) {
+      eartGlowAt(110, 0, 70 + 10 * Math.sin(t * 20), '#ffffff', 0.9);
+      ctx.save(); ctx.translate(110, 0); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 2;
+      PRISM_COLS.forEach((c, i) => { const a = t * 0.8 + i * Math.PI / 6; ctx.strokeStyle = c; ctx.globalAlpha = R.ea * 0.6; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 90, -Math.sin(a) * 90); ctx.lineTo(Math.cos(a) * 90, Math.sin(a) * 90); ctx.stroke(); });
+      ctx.restore();
+    }
+    R.glitch = e.virus ? 0.32 : rage === -1 ? 0.22 : 0;
+    if (!e.awakened) bfxSummons(e, R, sc, 2, [[16, 0]], 'mirror', '#5eead4', 300);
+    bfxBlast(0, 0, !e.awakened ? bfxRel(R, 1, 0.35) + bfxRel(R, 3, 0.4) : 0, T.col, 190, 6);
+    bfxMuzzles(R, 96, T.core);
+    bfxPhaseFx(e, A, T, R, t, '#ccfbf1', sc);
+    bfxSmoke(e, A, R, sc, T.col);
+    bfxIntro(e, A, T, R);
     eaSparks(R, 90, T.col);
   },
-  // THE BOOKKEEPER: the abacus, worked bead by bead, as it adds you up
-  'boss:keeper': (e, T, R, t) => {
-    for (let i = 0; i < 3; i++) { const x = [-56, -46, -36][i], y = -24 + ((Math.sin(t * 2.3 + i * 1.9) * 0.5 + 0.5) * 46); ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, y, 4.4, 0, TAU); ctx.fill(); }
+  /* THE BOOKKEEPER: everything he does is clerical, and visible. His abacus
+     clicks as he fires; writing a card into himself, a line runs across his
+     ledger; calling something out of your codex, the ledger flares and the
+     line runs out to it; turning a section, his pages riffle; tearing a page
+     out of your build, the scraps are carried back to him. */
+  'boss:keeper': (e, T, R, t, A, live) => {
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), K = R.k;
+    const up = (key, v) => { const p = K[key]; K[key] = v; return p != null && v != null && v > p + 0.3; };
+    if (up('wT', e.kWriteT)) K.w0 = uiTime;
+    if (up('sT', e.kSummonT)) K.s0 = uiTime;
+    if (up('tT', e.kTearT)) { K.t0 = uiTime; if (P) bfxPush('links', { st: 'scraps', x0: P.x, y0: P.y, x1: e.x, y1: e.y, o: e, t0: uiTime, life: 0.85, col: T.col, seed: rnd(100) }); }
+    if (up('cd', e.cd)) K.c0 = uiTime;
+    const shot = K.c0 ? clamp(1 - (uiTime - K.c0) / 0.12, 0, 1) : 0, wr = K.w0 ? (uiTime - K.w0) / 0.6 : 9, call = K.s0 ? clamp(1 - (uiTime - K.s0) / 0.6, 0, 1) : 0;
+    bfxCracks(e, A, R, t, KEEPER_COL);
+    // the abacus, worked bead by bead as it adds you up, and clicked over with every shot
+    for (let i = 0; i < 3; i++) {
+      const x = [-56, -46, -36][i], y = -24 + ((Math.sin(t * 2.3 + i * 1.9 + (K.c0 || 0) * 3.7) * 0.5 + 0.5) * 46);
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, y, 4.4, 0, TAU); ctx.fill();
+    }
+    // writing a card into himself: a line run across the ledger
+    if (wr < 1) { ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-34, 8); ctx.lineTo(-34 + 52 * wr, 8); ctx.stroke(); eartGlowAt(-34 + 52 * wr, 8, 9, KEEPER_COL, 1 - wr); }
+    // turning a section: his pages riffle
+    if (e.kTransT > 0) {
+      const p = (1.4 - e.kTransT) * 5, fp = p % 1, w = 32 * Math.cos(fp * Math.PI);
+      ctx.fillStyle = w < 0 ? '#fef9c3' : '#fde68a'; ctx.strokeStyle = '#a16207'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-8, -26); ctx.lineTo(-8 + w, -28 - 4 * Math.sin(fp * Math.PI)); ctx.lineTo(-8 + w, 16); ctx.lineTo(-8, 18); ctx.closePath(); ctx.fill(); ctx.stroke();
+      bfxArcs(R.ph, 96, t, KEEPER_COL, 0.7, 3);
+    }
+    eartGlowAt(-8, -4, 30 + 30 * call, KEEPER_COL, 0.15 + 0.85 * call);
+    if (shot > 0) eaFlash(44, 0, 0, shot, '#fef3c7', 12);
+    // calling: the ledger gathering before it opens, then a line out to each thing it calls
+    if (e.kSummonT != null && e.kSummonT < 0.6) bfxGather(-8, -4, Math.pow(1 - e.kSummonT / 0.6, 2), '#fef3c7', 90, R.gp + t, R.ph, 8);
+    if (K.s0 && uiTime - K.s0 < 0.15) bfxSummonScan(e, R, sc, [[-8, -4]], 'ledger', KEEPER_COL, 560);
+    bfxMuzzles(R, 96, '#fef3c7');
+    bfxPhaseFx(e, A, T, R, t, '#fef3c7', sc);
+    bfxSmoke(e, A, R, sc, KEEPER_COL);
+    bfxIntro(e, A, T, R);
     eaSparks(R, 80, T.col);
   },
-  // THE SHOPKEEPER: the till's drawer runs out and back, and the light on it counts
-  'boss:shopkeeper': (e, T, R, t) => {
-    const out = Math.max(0, Math.sin(t * 1.1 + R.ph)) * 10;
-    ctx.fillStyle = '#2a1f05'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.4; ctx.fillRect(-26, -8 + out * 0.2, 52, 10 + out); ctx.strokeRect(-26, -8 + out * 0.2, 52, 10 + out);
-    eartGlowAt(20, -36, 5, '#fde047', 0.5 + 0.5 * Math.sin(t * 7));
+  /* THE SHOPKEEPER: a till that fights. Its drawer runs out and back; the
+     price check rings it out with a kick; THE TILL throws it wide open and your
+     credits fly out of it; through THE LEDGER his shutter rattles. */
+  'boss:shopkeeper': (e, T, R, t, A, live) => {
+    bfxState(e, R);
+    const sc = bfxSc(e, A, R), dt = R.dt || 0, chg = bfxCharge(e, R, 0.5, e.atk !== 6);
+    R.drawer.to = Math.max(0, Math.sin(t * 1.1 + R.ph)) * 6 + chg * 6;
+    if (bfxFresh(R, 'till')) {
+      if (R.bTo === 0) R.drawer.kick(170);
+      if (R.bTo === 1) {
+        R.drawer.kick(420);
+        const w = bfxW(R, sc, 0, 4);
+        for (let i = 0; i < 16; i++) bfxPush('links', { st: 'coin', x0: w[0], y0: w[1], x1: w[0], y1: w[1], a: i * TAU / 16 + rnd(0.3), v: rnd(420, 220), t0: uiTime, life: 0.8, col: T.col, seed: rnd(10) });
+      }
+    }
+    R.drawer.step(dt);
+    bfxCracks(e, A, R, t, '#fde68a');
+    const out = Math.max(0, R.drawer.v);
+    ctx.fillStyle = '#2a1f05'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.4;
+    ctx.fillRect(-26, -8 + out * 0.2, 52, 10 + out); ctx.strokeRect(-26, -8 + out * 0.2, 52, 10 + out);
+    ctx.fillStyle = '#fbbf24'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(-16 + i * 11, -2 + out * 0.6, 3.2, 0, TAU); ctx.fill(); }
+    // the ledger: his shutter rattling as each ruled line goes out
+    if (e.atk === 6) {
+      ctx.strokeStyle = T.mh; ctx.lineWidth = 3; ctx.beginPath();
+      for (const y of [-38, -30, -22, -14]) { const j = Math.sin(t * 46 + y) * 2; ctx.moveTo(-28, y + j); ctx.lineTo(28, y + j); }
+      ctx.stroke();
+    }
+    eartGlowAt(20, -36, 5 + 6 * chg, '#fde047', 0.5 + 0.5 * Math.max(Math.sin(t * 7), chg));
+    bfxGather(0, -24, chg, '#fde68a', 90, R.gp, R.ph, 8);
+    bfxBlast(0, -10, bfxRel(R, 1, 0.4), '#fde68a', 170, 6);
+    if (bfxRel(R, 0, 0.12) > 0) eaFlash(0, 14, 0, bfxRel(R, 0, 0.12), '#fef3c7', 14);
+    bfxMuzzles(R, 96, '#fef3c7');
+    bfxPhaseFx(e, A, T, R, t, '#fef3c7', sc);
+    bfxSmoke(e, A, R, sc, T.col);
+    bfxIntro(e, A, T, R);
     eaSparks(R, 80, T.col);
   }
 });
@@ -8803,7 +9921,7 @@ function spawnEnemy(type, x, y, opts = {}) {
     armor: bArmor, absorb: bArmor * 0.25, dr: bDR,
     elite, flash: 0, slow: 0, slowT: 0, ang: simRnd(TAU), spin: simRnd(0.6, -0.6),
     t: 0, cd: simRnd(1.2, 0.4), state: 0, gen: opts.gen || 0,
-    phase: 0, atk: 0, atkT: 0, hitCd: 0, wob: simRnd(TAU),
+    phase: 0, atk: 0, atkT: type === 'boss' ? 1.1 : 0, hitCd: 0, wob: simRnd(TAU),   // (a boss's first move waits out its arrival: bfxIntro)
     // expansion state: phasing, armour plates, healing beams, blink timers
     phased: false, phaseT: simRnd(2, 0.5), plateAng: 0, healT: 0, ramCd: 0, psn: 0, psnT: 0,
     blinkT: simRnd(1.6, 0.7), invuln: 0, tether: null
@@ -10244,7 +11362,7 @@ function killBody(e, ang) {
     shatterBody(e);
   } else {
     // (with THE REWORK's pieces, a thinner spray: the moment is in them, and nothing clips to white)
-    burst(e.x, e.y, e.type === 'boss' ? 90 : Math.round((12 + e.r) * (FXO.art ? 0.4 : 1)), e.col, e.type === 'boss' ? 520 : 260, (e.r * 0.22 + 2) * (FXO.art ? 0.7 : 1), 0.7);
+    burst(e.x, e.y, e.type === 'boss' ? (FXO.art ? 44 : 90) : Math.round((12 + e.r) * (FXO.art ? 0.4 : 1)), e.col, e.type === 'boss' ? 520 : 260, (e.r * 0.22 + 2) * (FXO.art ? 0.7 : 1), 0.7);
     ringFx(e.x, e.y, e.r * 0.4, e.r * 3.2, e.col, 0.4, 3);
     eartKillFx(e, ang);                  // THE REWORK: it breaks along its own facets, and leaves a mark
   }
@@ -10261,6 +11379,7 @@ function killBody(e, ang) {
                  vy: volat ? (e.vy || 0) * 0.4 + (e.kby || 0) : 0 });
   Audio_.kill();
   shakeAt(e.x, e.y, e.type === 'boss' ? 1 : 0.05 + e.r * 0.003);
+  if (e.type === 'boss' && !e.shadow && !e.amalPart) hitStop = Math.max(hitStop, 0.09);   // the frame a boss dies in, held (THE REWORK)
 
   // xp (VOIDRUNNER 2.0: a deep sector held open past what it pays drops nothing: break the nodes)
   const n = clamp(Math.round(e.xp), 1, 14);
@@ -52112,6 +53231,7 @@ function eshoot(e, ang, spd, dmg, r = 6, ox, oy) {
     kind: e.boss, spin: rnd(TAU)
   };
   ebullets.push(b);
+  if (e.type === 'boss') bfxShot(e, ang);   // THE REWORK: a light at the rim where it left (BFX)
   Audio_.tone(300, 0.06, 'sawtooth', 0.045, 160);
   return b;
 }
@@ -53004,6 +54124,8 @@ function bossWarden(e, dt, ux, uy, d, ph) {
     const push = d < 240 ? -0.55 : 1;
     steer(e, (ux * push - uy * 0.35) * e.spd, (uy * push + ux * 0.35) * e.spd, 1.2, dt);
   }
+  // its escort, thrown out of the chute on its back one at a time (case 4)
+  if (e.eject > 0 && (e.ejectT -= dt) <= 0) wardenEject(e);
   if (e.atkT > 0) return;
 
   const T = foe(e);                      // you, or whatever it is fighting for you
@@ -53032,20 +54154,26 @@ function bossWarden(e, dt, ux, uy, d, ph) {
     case 2:                              // rotating spiral, fired over time
       e.atk = 6; e.atkT = 1.5; e.salvo = 12; e.salvoT = 0; e.arms = 2 + ph;
       break;
-    case 4: {                            // summon escort
-      const n = 3 + ph;
-      for (let k = 0; k < n; k++) {
-        const ang = simRnd(TAU);
-        const s = spawnEnemy(simPick(['grunt', 'grunt', 'dasher', 'spitter']),
-          e.x + Math.cos(ang) * (e.r + 30), e.y + Math.sin(ang) * (e.r + 30), { elite: false });
-        s.vx = Math.cos(ang) * 260; s.vy = Math.sin(ang) * 260;
-        ringFx(s.x, s.y, 4, 40, s.col, 0.4, 2);
-      }
+    case 4: {                            // summon escort: out of the chute, one after another (wardenEject)
+      e.eject = (e.eject | 0) + 3 + ph; e.ejectT = 0;
       Audio_.tone(200, 0.4, 'sawtooth', 0.12, 400);
       e.atkT = 1.6; break;
     }
   }
   if (ph >= 1 && simRand() < 0.32) { e.atk = -2; e.atkT = 0.75; }
+}
+
+/* THE WARDEN's escort comes out of the chute racked on its back (the three
+   rings behind it: BOSS_ART.warden), fired clear of it one at a time, rather
+   than appearing in a ring round it. Its rig counts them out (e.ejected). */
+function wardenEject(e) {
+  e.eject--; e.ejectT = 0.17; e.ejected = (e.ejected | 0) + 1;
+  const back = e.ang + Math.PI, a = back + simRnd(0.5, -0.5);
+  const s = spawnEnemy(simPick(['grunt', 'grunt', 'dasher', 'spitter']),
+    e.x + Math.cos(back) * e.r * 1.45, e.y + Math.sin(back) * e.r * 1.45, { elite: false });
+  s.vx = Math.cos(a) * 380; s.vy = Math.sin(a) * 380;
+  ringFx(s.x, s.y, 4, 40, s.col, 0.4, 2);
+  Audio_.tone(260, 0.08, 'square', 0.06, 120);
 }
 
 /* --- stage 2: FORGEHEART — armoured. Plates block shots; find the gaps. --- */
@@ -53097,7 +54225,7 @@ function bossBrood(e, dt, ux, uy, d, ph) {
   if (e.atk === 5) {                    // burrowed: untouchable and fast
     e.invuln = 1;
     steer(e, ux * e.spd * 3.1, uy * e.spd * 3.1, 2.4, dt);
-    if (rnd() < 0.7)
+    if (rnd() < (FXO.art ? 0.1 : 0.7))   // (with THE REWORK's burrow, the floor heaving over her says it: bfxBurrow)
       spawnPart(e.x + rnd(40, -40), e.y + rnd(40, -40), 0, 0, 6, e.col, 0.5, 0.94);
   } else {
     e.invuln = 0;
@@ -53131,12 +54259,14 @@ function bossBrood(e, dt, ux, uy, d, ph) {
       Audio_.tone(160, 0.3, 'sawtooth', 0.12, 70);
       e.atkT = 1.6; break;
     }
-    case 1: {                            // lay a clutch of eggs
-      const n = 3 + ph;
+    case 1: {                            // lay a clutch: squeezed out of the sacs behind her, sliding to where they settle
+      const n = 3 + ph, back = e.ang + Math.PI, sx = e.x + Math.cos(back) * e.r * 1.7, sy = e.y + Math.sin(back) * e.r * 1.7;
       for (let k = 0; k < n; k++) {
-        const ang = simRnd(TAU), dist = simRnd(230, 90);
-        spawnEnemy('egg', clamp(e.x + Math.cos(ang) * dist, 50, WORLD.w - 50),
-                          clamp(e.y + Math.sin(ang) * dist, 50, WORLD.h - 50), { elite: false });
+        const ang = back + simRnd(1.3, -1.3), dist = simRnd(230, 90);
+        const tx = clamp(sx + Math.cos(ang) * dist, 50, WORLD.w - 50), ty = clamp(sy + Math.sin(ang) * dist, 50, WORLD.h - 50);
+        const s = spawnEnemy('egg', sx, sy, { elite: false });
+        // an egg's own drag (to a hundredth a second) carries it a 4.6th of its launch speed: aimed to settle on (tx, ty)
+        s.vx = (tx - sx) * 4.6; s.vy = (ty - sy) * 4.6;
       }
       Audio_.tone(300, 0.3, 'triangle', 0.1, 520);
       e.atkT = 1.7; break;
@@ -70712,8 +71842,10 @@ function render() {
   pilotsDraw(drawSuUnderBodies);   // SUPERUSER: shadows under the bodies the mane has lifted
   eartFxDraw();               // THE REWORK: the fire, the soot, and the pieces of the dead
   drawCorpses();
+  bfxUnder();                 // THE REWORK: a boss's wreck, and the floor its fires split (BFX)
   drawAfxWorld();             // VOIDRUNNER 2.0: the covens' threads, the chains, EXECUTION's mark (AFFLICTIONS)
   drawEnemies();
+  bfxOver();                  // THE REWORK: what the bosses throw, traced from where they threw it (BFX)
   upDrawRoom('over');         // THE WAY UP: a room's, over the bodies
   drawOpoWorld();             // ONE POINT OH: the old door, his panes and paint, him
   drawOprWorld();             // VOIDRUNNER'S RITE: his panes and brush, him, his copy, the duel's fire
