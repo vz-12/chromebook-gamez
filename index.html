@@ -3668,6 +3668,9 @@ const EMOTION_UNDER = {
     const wind = e.atk === -2 ? clamp(1 - e.atkT / 0.75, 0, 1) : 0;
     R.fin.to = e.atk === 3 ? -16 : -11 * chg - 24 * Math.sqrt(wind);
     if (bfxFresh(R, 'fin') && R.bTo !== -1 && R.bTo !== -2) R.fin.kick(R.bTo === 3 ? 140 : 300);
+    // its LOCK-ON (DESP): coiled right in while the reticle hunts, then out with a kick at every set it fires
+    const DS = e.dsp && e.dsp.k === 'warden' ? e.dsp : null;
+    if (DS) { R.fin.to = DS.t < DS.lock ? -26 : -4; if (DS.n !== R.k.dn) { if (DS.n > (R.k.dn | 0)) R.fin.kick(260); R.k.dn = DS.n; } }
     const it = bfxIntroT(R);
     if (it < 0.85) R.fin.snap(-26); else if (!R.k.finIn) { R.k.finIn = 1; R.fin.kick(380); }
     R.fin.step(R.dt || 0);
@@ -3745,7 +3748,8 @@ Object.assign(EMOTION, {
     R.k.ring = (R.k.ring || 0) + dt * (0.6 + (e.atk === 6 ? 7 : 0) + R.chg * 2.4 + wind * 4);
     eanimRing(40, 8, R.k.ring, T.col, 2.4); eanimRing(34, 16, -R.k.ring * 1.8, T.core, 1.2);
     // the iris
-    const open = bfxRel(R, null, 0.3), close = clamp(Math.max(chg, wind) - open * 1.4, 0, 1);
+    const open = bfxRel(R, null, 0.3), DS = e.dsp && e.dsp.k === 'warden' ? e.dsp : null;
+    const close = DS ? Math.min(1, DS.t / DS.lock) : clamp(Math.max(chg, wind) - open * 1.4, 0, 1);
     ctx.fillStyle = '#1a0404';
     for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate(i * TAU / 6 + R.k.ring * 0.3); ctx.beginPath(); ctx.moveTo(23, 0); ctx.lineTo(23 - close * 18, -8); ctx.lineTo(23, -14); ctx.closePath(); ctx.fill(); ctx.restore(); }
     eartGlowAt(0, 0, 16 + 22 * close + 30 * open, close > 0.55 || open > 0.3 ? '#ffffff' : T.col, 0.35 + 0.65 * Math.max(close, open));
@@ -3757,7 +3761,7 @@ Object.assign(EMOTION, {
       const a = i * Math.PI / 4 + Math.PI / 8, r = 124 + o;
       let k = 0.12 + 0.6 * Math.pow(Math.max(0, Math.sin(t * 2.2 - i * 0.785)), 6);
       if (chg > 0.02 && i < chg * 8.6) k = 1;
-      if (wind > 0) k = Math.sin(t * 34) > 0 ? 1 : 0.2;
+      if (wind > 0 || DS) k = Math.sin(t * 34 + i) > 0 ? 1 : 0.2;
       k = Math.max(k, bfxRel(R, 0, 0.35));
       eartGlowAt(Math.cos(a) * r, Math.sin(a) * r, 7 + 9 * k, T.core, k);
     }
@@ -3832,6 +3836,9 @@ Object.assign(EMOTION, {
       const p = clamp(1 - mo.t / mo.max, 0, 1);
       hg = p < 0.6 ? 46 * (1 - Math.pow(1 - p / 0.6, 2.2)) : 46 * (1 - Math.pow((p - 0.6) / 0.4, 2.4));
     }
+    // its SLAG RAIN (DESP): up out of its plates and held there while it empties the crucible, then down on its own crater
+    const DS = e.dsp && e.dsp.k === 'forgeheart' ? e.dsp : null;
+    if (DS) hg = mo ? 46 * (1 - Math.pow(clamp(1 - mo.t / mo.max, 0, 1), 2.4)) : DS.slam ? 0 : DS.t < 0.9 ? 46 * (1 - Math.pow(1 - DS.t / 0.9, 2.2)) : 46;
     R.hgt = hg; R.U = 1 + hg / 240;
     const landed = !mo && R.k.slamOn;
     R.k.slamOn = !!mo;
@@ -4233,6 +4240,232 @@ Object.assign(EMOTION, {
     eaSparks(R, 80, T.col);
   }
 });
+
+/* ---- DESPERATIONS, drawn (DESP): what each last card shows you. Drawn with
+   the art on or off: these are the tells, and a tell is not decoration. ---- */
+function dspDraw() {
+  for (const e of enemies) {
+    const D = e.dsp;
+    if (!D || e.dead) continue;
+    ctx.save();
+    dspAura(e, D);
+    for (const L of D.lines) dspLineDraw(L, D.t);
+    const f = DSP_DRAW[D.k];
+    if (f) f(e, D);
+    ctx.restore();
+  }
+}
+// it is desperate: arcs of its colour round it, turning both ways, and a white ring flickering in them
+function dspAura(e, D) {
+  const k = Math.min(1, D.t / 0.3), r = e.r * 1.45, t = uiTime;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  ctx.strokeStyle = e.col; ctx.lineWidth = 3;
+  for (let i = 0; i < 3; i++) {
+    const a = t * (2.4 + i) * (i % 2 ? -1 : 1) + i * 2.1;
+    ctx.globalAlpha = 0.55 * k; ctx.beginPath(); ctx.arc(e.x, e.y, r + i * 7 + Math.sin(t * 9 + i) * 3, a, a + 1.3); ctx.stroke();
+  }
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.5 * k * (0.5 + 0.5 * Math.sin(t * 14));
+  ctx.beginPath(); ctx.arc(e.x, e.y, r - 4, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+// a line it has called: faint and widening to its width while it is coming, then a beam, then gone
+function dspLineDraw(L, t) {
+  if (t > L.b + 0.25) return;
+  const col = L.col || '#ffffff';
+  ctx.save(); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(L.x0, L.y0); ctx.lineTo(L.x1, L.y1);
+  if (t < L.a) {
+    const k = clamp(1 - (L.a - t) / Math.max(0.05, L.tell), 0, 1);
+    ctx.globalAlpha = 0.08 + 0.16 * k; ctx.strokeStyle = col; ctx.lineWidth = L.w; ctx.stroke();
+    if (L.st === 'ink' || L.st === 'ledger') { ctx.setLineDash([14, 8]); ctx.lineDashOffset = -t * 60; }
+    ctx.globalAlpha = 0.3 + 0.6 * k; ctx.lineWidth = 1.5 + 2.5 * k; ctx.stroke(); ctx.setLineDash([]);
+  } else {
+    const k = t <= L.b ? 1 : 1 - (t - L.b) / 0.25;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.55 * k; ctx.strokeStyle = col; ctx.lineWidth = L.w * 1.5; ctx.stroke();
+    ctx.globalAlpha = 0.95 * k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = L.w * 0.45; ctx.stroke();
+  }
+  ctx.restore();
+}
+// the room dark but for some soft circles of it (world units): a buffer the size of the screen, for as long as it lasts
+const DSPV = { dark: null };      // (a const, not a let: the snapshot carries top-level lets, and a canvas cannot travel)
+function dspDark(holes, alpha, rgb) {
+  const m = ctx.getTransform(), W0 = ctx.canvas.width, H0 = ctx.canvas.height;
+  if (!DSPV.dark || DSPV.dark.width !== W0 || DSPV.dark.height !== H0) DSPV.dark = makeBuf(W0, H0);
+  const g = DSPV.dark.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W0, H0);
+  g.fillStyle = 'rgba(' + (rgb || '2,4,10') + ',' + alpha.toFixed(3) + ')'; g.fillRect(0, 0, W0, H0);
+  g.setTransform(m); g.globalCompositeOperation = 'destination-out';
+  for (const [x, y, r] of holes) {
+    const gr = g.createRadialGradient(x, y, r * 0.55, x, y, r);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(DSPV.dark, 0, 0); ctx.restore();
+}
+// THE WARDEN's sight: a reticle that swings wildly across you, settling, and locks: rings, ticks, brackets, a readout
+function dspReticle(x, y, t, lock) {
+  const p = clamp(t / lock, 0, 1), on = t >= lock, k = Math.min(1, t / 0.2);
+  const amp = on ? 0 : 95 * Math.pow(1 - p, 1.1) + 5;
+  const cx = x + Math.sin(t * 21) * amp + Math.sin(t * 37 + 1.3) * amp * 0.45;
+  const cy = y + Math.cos(t * 17) * amp * 0.8 + Math.sin(t * 29 + 0.7) * amp * 0.4;
+  const col = on ? '#ff2d55' : '#fbbf24', R = on ? 30 + 3 * Math.sin(t * 12) : 56 - 22 * p, spin = on ? t * 1.2 : t * 9 * (1 - p * 0.7);
+  const hex = n => ('000' + ((Math.imul(n, 2654435761) >>> 20).toString(16).toUpperCase())).slice(-3);
+  ctx.save(); ctx.translate(cx, cy); ctx.globalAlpha = k; ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'square';
+  eartGlowAt(0, 0, R * 1.6, col, 0.35);
+  ctx.strokeStyle = col; ctx.lineWidth = 2.6;
+  for (let i = 0; i < 4; i++) { const a = spin + i * Math.PI / 2; ctx.beginPath(); ctx.arc(0, 0, R, a + 0.18, a + Math.PI / 2 - 0.18); ctx.stroke(); }
+  ctx.lineWidth = 1.4; ctx.beginPath();
+  for (let i = 0; i < 24; i++) { const a = -spin * 1.6 + i * TAU / 24, r0 = R * 0.62, r1 = R * (i % 3 ? 0.7 : 0.8); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); }
+  ctx.stroke();
+  ctx.lineWidth = 2; ctx.beginPath();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(dx * R * 0.3, dy * R * 0.3); ctx.lineTo(dx * (R + 16), dy * (R + 16)); }
+  ctx.stroke();
+  const B = R + 12; ctx.lineWidth = 2.6; ctx.beginPath();
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { ctx.moveTo(sx * B, sy * (B - 10)); ctx.lineTo(sx * B, sy * B); ctx.lineTo(sx * (B - 10), sy * B); }
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, on ? 3 : 2, 0, TAU); ctx.fill();
+  if (on && t < lock + 0.3) { const q = (t - lock) / 0.3; ctx.globalAlpha = k * (1 - q); ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, R + 60 * (1 - q), 0, TAU); ctx.stroke(); }
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = k;
+  ctx.font = "700 10px 'Courier New', monospace"; ctx.textAlign = 'left'; ctx.fillStyle = col;
+  ctx.fillText(on ? 'TGT LOCKED' : 'ACQ ' + hex(Math.floor(t * 30)), B + 6, -B + 10);
+  ctx.fillText(on ? 'SALVO 5x10' : 'TRK ' + hex(Math.floor(t * 23) + 7), B + 6, -B + 22);
+  ctx.restore();
+}
+const DSP_DRAW = {
+  warden(e, D) {
+    const T = foe(e);
+    if (!T) return;
+    if (D.t >= D.lock) {                     // its sight line, lens to you
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.strokeStyle = '#ff2d55'; ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 6]); ctx.lineDashOffset = -uiTime * 80;
+      ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(T.x, T.y); ctx.stroke(); ctx.restore();
+    }
+    dspReticle(T.x, T.y, D.t, D.lock);
+  },
+  forgeheart(e, D) {                           // each gob of slag in the air, on its way to its crater
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const m of mortars) {
+      if (m.col !== '#fb923c' || m.r !== 92) continue;
+      const p = clamp(1 - m.t / m.max, 0, 1), d = Math.hypot(m.x - e.x, m.y - e.y);
+      const mx = (e.x + m.x) / 2, my = (e.y + m.y) / 2 - d * 0.45 - 60;
+      const at = s => { const u = 1 - s; return [u * u * e.x + 2 * u * s * mx + s * s * m.x, u * u * (e.y - 40) + 2 * u * s * my + s * s * m.y]; };
+      const h = at(p), h0 = at(Math.max(0, p - 0.08));
+      ctx.strokeStyle = '#fb923c'; ctx.globalAlpha = 0.7; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(h0[0], h0[1]); ctx.lineTo(h[0], h[1]); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.arc(h[0], h[1], 6, 0, TAU); ctx.fill();
+      eartGlowAt(h[0], h[1], 26, '#fb923c', 0.8);
+    }
+    ctx.restore();
+  },
+  broodmother(e, D) {                          // each mound heaving where you were, her light in its cracks, a ring closing round it
+    for (const m of D.m) {
+      if (m.done || D.t < m.a) continue;
+      const k = clamp((D.t - m.a) / (m.b - m.a), 0, 1), r = 30 + 70 * k;
+      ctx.save(); ctx.translate(m.x, m.y);
+      for (let i = 0; i < 10; i++) {
+        const a = i * TAU / 10 + m.x * 0.01, rr = r * (0.85 + 0.15 * Math.sin(uiTime * 18 + i * 2)), w = 8 + 7 * k, x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        ctx.fillStyle = '#0c0a09'; ctx.beginPath(); ctx.ellipse(x + 3, y + 4, w, w * 0.7, a, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#44403c'; ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.7, a, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#78716c'; ctx.beginPath(); ctx.ellipse(x - w * 0.2, y - w * 0.25, w * 0.5, w * 0.3, a, 0, TAU); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = e.col; ctx.lineWidth = 2; ctx.globalAlpha = 0.3 + 0.6 * k;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.3; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a + 0.2) * r * 0.5, Math.sin(a + 0.2) * r * 0.5); ctx.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); }
+      ctx.stroke();
+      ctx.globalAlpha = 0.5 + 0.5 * k; ctx.strokeStyle = '#bbf7d0'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, 105, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke();
+      ctx.restore();
+    }
+  },
+  nullcore(e, D) {                             // its two bands: shown turning, then burning
+    ctx.save(); ctx.lineCap = 'round';
+    for (const [a0, w] of D.beams) {
+      const a = a0 + w * D.t, c = Math.cos(a) * 1500, s = Math.sin(a) * 1500;
+      ctx.beginPath(); ctx.moveTo(e.x - c, e.y - s); ctx.lineTo(e.x + c, e.y + s);
+      if (D.t < D.on) {
+        const k = D.t / D.on;
+        ctx.globalAlpha = 0.25 + 0.5 * k; ctx.strokeStyle = e.col; ctx.lineWidth = 1.5 + 2 * k;
+        ctx.setLineDash([20, 12]); ctx.lineDashOffset = -uiTime * 90; ctx.stroke(); ctx.setLineDash([]);
+      } else if (D.t < D.off + 0.2) {
+        const k = D.t < D.off ? 1 : 1 - (D.t - D.off) / 0.2;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.3 * k; ctx.strokeStyle = e.col; ctx.lineWidth = 56; ctx.stroke();
+        ctx.globalAlpha = 0.7 * k; ctx.lineWidth = 30; ctx.stroke();
+        ctx.globalAlpha = k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 9; ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    ctx.restore();
+  },
+  curator(e, D) {                              // the lights down but three, hunting; a ring filling round you while one has you
+    const k = clamp(D.t / 0.6, 0, 1) * clamp((6.0 - D.t) / 0.4, 0, 1);
+    if (k <= 0) return;
+    const holes = D.s.map(s => [s.x, s.y, 100]);
+    if (P) holes.push([P.x, P.y, 70]);
+    holes.push([e.x, e.y, e.r * 2]);
+    dspDark(holes, 0.84 * k);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const s of D.s) {
+      // a beam down from its glass to the pool it throws, and the pool lit
+      const g = ctx.createLinearGradient(e.x, e.y, s.x, s.y); g.addColorStop(0, 'rgba(248,250,252,0)'); g.addColorStop(1, 'rgba(248,250,252,' + (0.16 * k).toFixed(3) + ')');
+      const a = Math.atan2(s.y - e.y, s.x - e.x), nx = -Math.sin(a), ny = Math.cos(a);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(e.x + nx * 10, e.y + ny * 10); ctx.lineTo(s.x + nx * 86, s.y + ny * 86); ctx.lineTo(s.x - nx * 86, s.y - ny * 86); ctx.lineTo(e.x - nx * 10, e.y - ny * 10); ctx.closePath(); ctx.fill();
+      eartGlowAt(s.x, s.y, 120, '#f8fafc', 0.5 * k);
+      ctx.globalAlpha = 0.5 * k; ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 86, 0, TAU); ctx.stroke();
+    }
+    const c = D.c[PILOT.on | 0] || 0;
+    if (c > 0 && P) { ctx.globalAlpha = 1; ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(P.x, P.y, 30, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, c / 0.55)); ctx.stroke(); }
+    ctx.restore();
+  },
+  deadgame(e, D) {                             // the servers closing: the room dark but for a circle, shrinking, and the count
+    const r = dspZoneR(D), k = clamp(D.t / 0.4, 0, 1) * clamp((5.4 - D.t) / 0.3, 0, 1);
+    if (k <= 0) return;
+    dspDark([[D.zx, D.zy, r + 26]], 0.5 * k, '58,66,86');
+    ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 3;
+    ctx.setLineDash([16, 10]); ctx.lineDashOffset = -uiTime * 50;
+    ctx.beginPath(); ctx.arc(D.zx, D.zy, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    const n = Math.max(1, Math.ceil(5 - D.t));
+    ctx.font = "700 16px Barlow, 'Segoe UI', system-ui, sans-serif"; ctx.textAlign = 'center'; ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(D.t < 5 ? 'SERVERS CLOSE IN ' + n : 'OFFLINE', e.x, e.y - e.r - 34);
+    ctx.restore();
+  },
+  backlog(e, D) {                              // every round abandoned in the air: held, ringed, a pause mark on it, flickering as it is about to go
+    const rel = D.go - D.t;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = e.col; ctx.lineWidth = 1.5; ctx.fillStyle = '#ffffff';
+    for (const b of ebullets) {
+      if (b.dspOf !== e.id || !(b.frozen > 0)) continue;
+      ctx.globalAlpha = rel < 0.6 ? (Math.sin(uiTime * 40) > 0 ? 1 : 0.3) : 0.5 + 0.3 * Math.sin(uiTime * 6 + b.x * 0.05);
+      ctx.beginPath(); ctx.arc(b.x, b.y, (b.r || 6) + 5, 0, TAU); ctx.stroke();
+      ctx.fillRect(b.x - 3, b.y - 3, 2, 6); ctx.fillRect(b.x + 1, b.y - 3, 2, 6);
+    }
+    ctx.restore();
+  },
+  shopkeeper(e, D) {                           // your credits coming down on their marks, turning as they fall, their shadows growing under them
+    ctx.save();
+    for (const L of D.land) {
+      if (L[2] < 0) continue;
+      const left = L[2] - D.t;
+      if (left > 0.95 || left < 0) continue;
+      const y = L[1] - left * 420, s = 1 - left;
+      ctx.globalAlpha = 0.35 * s; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(L[0], L[1], 10 * s + 3, 5 * s + 2, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(L[0], y, 9 * Math.abs(Math.cos(uiTime * 14 + L[0])) + 1, 9, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  },
+  ragequit(e, D) {                             // the lag: everything he threw, stuck, split red and blue
+    if (!D.lag || D.t > 4.2) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 2;
+    for (const b of ebullets) {
+      if (b.owner !== e || !(b.frozen > 0)) continue;
+      ctx.strokeStyle = '#ef4444'; ctx.beginPath(); ctx.arc(b.x - 3, b.y, (b.r || 6) + 3, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(b.x + 3, b.y, (b.r || 6) + 3, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+};
 
 /* ---------------------------------- audio --------------------------------
    Tiny WebAudio synth: all SFX are oscillator/noise blips, plus a scheduled
@@ -11212,6 +11445,7 @@ function damageEnemy(e, dmg, crit, srcX, srcY, opts = {}) {
   else e.hp -= dmg;
   // a floor holds a boss alive for a scripted finale instead of dying to it
   if (e.floor !== undefined && e.hp < e.floor) e.hp = e.floor;
+  if (e.dspHold !== undefined && e.hp < e.dspHold) e.hp = e.dspHold;   // and one is held at a tenth until it has played its desperation (DESP)
   e.flash = Math.min(1, e.flash + 0.65);
   if (e.type === 'boss' && e.hp > 0) voxBossHit(e);   // one that minds being hit says so, now and then (voices)
   // secondary hits (chain / drones / blasts) only show numbers sometimes,
@@ -54067,6 +54301,7 @@ function updateBoss(e, dt, ux, uy, d) {
     banner('PHASE ' + (ph + 1), e.col);
     voxBossMove(e, null, ph);
   }
+  if (dspTick(e, dt)) return;            // DESPERATIONS: at a tenth it plays its last card instead of its script (DESP)
   e.atkT -= dt * (assist ? ASSIST.bossPace : 1);   // FIRST FLIGHT: longer between attacks, and longer tells
   if (e.v2pace) e.atkT -= dt * (V2.bossPace - 1);   // VOIDRUNNER 2.0: a sector boss attacks more often (v2BossTune)
   if (e.eliteBoss) eliteTick(e, dt);    // VOIDRUNNER 2.0: ELITE BOSSES
@@ -54075,6 +54310,691 @@ function updateBoss(e, dt, ux, uy, d) {
   (BOSSES[e.boss] || BOSSES.warden).ai(e, dt, ux, uy, d, ph);
   if (e.atk !== a0) voxBossMove(e, a0);   // its move, in its voice (voices)
 }
+
+/* =============================== DESPERATIONS ===============================
+   The user, 17 Dec 2026: "every boss gets a desperation that's uniquely
+   theirs, at 10% hp" (THE WARDEN's was given: a reticle that thrashes and
+   then locks on, and five sets of ten seeking rounds that stop seeking after
+   a bit). A boss with one (DESP) is held at a tenth of its health (dspHold,
+   which damageEnemy honours beside the floor) until it has played it. Struck
+   down to that tenth it drops its script, says what it is doing (banner),
+   and does it; nothing finishes it while it does (held at 1); then the fight
+   goes on where it left off, with nothing holding it. Once a fight. Not a
+   shadow, a limb, one of yours or a stitch. In THE FIRST SNOW the tenth is
+   the fight's (fsFightFrac), and one of its bodies plays it for all of them
+   while the others wait it out. ROOT, THE UNWRITTEN, THE AMALGAM, THE
+   FOUNDER and ONE POINT OH keep their own endings: their bars are not
+   health in this sense (lines, a throttled pool, the record).
+   All of it on the sim's clock and stream, and kept as plain data on the
+   body (e.dsp): the same on every machine, in a replay and in a rollback.
+   What it shows is drawn in BFX (dspDraw).
+========================================================================== */
+const DSP_AT = 0.1;
+const dspFs = e => !!FS_BOSS_KEYS[e.boss] && !!FsRun.fight && FsRun.fight.key === e.boss;
+function dspOk(e) { return !!DESP[e.boss] && !e.shadow && !e.hacked && !e.amalPart && !e.stitch && e.pvpPilot == null; }
+// how much of the fight is left, 0 to 1: its own health, or a FIRST SNOW fight's together
+const dspFrac = e => dspFs(e) ? fsFightFrac() : e.hp / e.maxHp;
+// the health it is held at until it has played it (one of several bodies is not held: the fight goes on without it)
+function dspHoldAt(e) {
+  if (!dspFs(e)) return e.maxHp * DSP_AT;
+  return fsFightBodies().length === 1 ? FsRun.fight.max * DSP_AT : undefined;
+}
+// from updateBoss, before its script: true while a desperation has the body
+function dspTick(e, dt) {
+  if (!dspOk(e)) return false;
+  const F = dspFs(e) ? FsRun.fight : null;
+  if (F && F.dsp && F.dsp !== e.id) {      // one of the others is playing it for the fight
+    if (fsById(F.dsp)) { e.dspHold = 1; return true; }
+    F.dsp = 0; F.dspDone = true;           // (and was finished some other way, mid-move: the fight goes on)
+  }
+  if (e.dsp) return dspRun(e, dt);
+  if (e.dspDone || (F && F.dspDone)) { e.dspHold = undefined; return false; }
+  e.dspHold = dspHoldAt(e);
+  const K = DESP[e.boss];
+  if (dspFrac(e) > DSP_AT + 1e-6 || (K.ready && !K.ready(e))) return false;
+  dspStart(e);
+  return true;
+}
+function dspStart(e) {
+  const K = DESP[e.boss];
+  e.dsp = { k: e.boss, t: 0, n: 0, next: 0, lines: [] };
+  e.dspHold = 1;
+  if (dspFs(e)) { FsRun.fight.dsp = e.id; for (const o of fsFightBodies()) o.dspHold = 1; }
+  if (e.atk === 6) e.atk = -1;            // a spiral it was in the middle of stops
+  e.invuln = 0; e.phased = false; e.vx *= 0.3; e.vy *= 0.3;
+  banner(BOSSES[e.boss].name + '   ·   ' + K.name, e.col, 2.6);
+  hitStop = Math.max(hitStop, 0.2);
+  ringFx(e.x, e.y, e.r, e.r * 7, e.col, 0.8, 7); ringFx(e.x, e.y, e.r * 0.5, e.r * 4, '#ffffff', 0.5, 4);
+  shake(0.7); Audio_.boss();
+  K.start(e, e.dsp, foe(e));
+}
+function dspRun(e, dt) {
+  const D = e.dsp, K = DESP[D.k], step = dt * (assist ? ASSIST.bossPace : 1);   // FIRST FLIGHT: its last card dealt slower too
+  D.t += step;
+  dspLinesTick(e, D);
+  if (K.tick(e, D, step, foe(e))) dspEnd(e);
+  return true;
+}
+function dspEnd(e) {
+  const D = e.dsp, K = DESP[D.k];
+  e.dsp = null; e.dspDone = true; e.dspHold = undefined;
+  if (dspFs(e)) { FsRun.fight.dspDone = true; FsRun.fight.dsp = 0; for (const o of fsFightBodies()) o.dspHold = undefined; }
+  if (K.end) K.end(e, D, foe(e));
+}
+
+/* ---- what they throw: rounds, rings, craters, lines ---- */
+// a round from its rim, or from a point (x, y) when one is given
+function dspShot(e, ang, spd, dmg, r, x, y) {
+  const b = eshoot(e, ang, spd, dmg, r || 7);
+  if (b && x !== undefined) { b.x = x + Math.cos(ang) * (r || 7); b.y = y + Math.sin(ang) * (r || 7); }
+  return b;
+}
+function dspRing(e, n, off, spd, dmg, r, x, y, gap, gapW) {
+  for (let k = 0; k < n; k++) {
+    const a = off + k * TAU / n;
+    if (gapW && Math.abs(Math.atan2(Math.sin(a - gap), Math.cos(a - gap))) < gapW / 2) continue;
+    dspShot(e, a, spd, dmg, r, x, y);
+  }
+}
+// a crater marked on the floor that goes off when its clock runs out (the forge's own slam is one)
+function dspMortar(e, x, y, r, t, dmg, col) {
+  const m = { x: clamp(x, arena.x0 + 30, arena.x1 - 30), y: clamp(y, arena.y0 + 30, arena.y1 - 30), r, t, max: t, dmg, col, big: r > 140, ally: false, pid: PVP ? PVP.owner() : 0 };
+  mortars.push(m);
+  return m;
+}
+// a line across the floor: shown from now, live from a to b, once a pilot (dash through it)
+function dspLine(D, x0, y0, x1, y1, w, a, b, dmg, st, col) { D.lines.push({ x0, y0, x1, y1, w, a, b, dmg, st, col, tell: a - D.t, hit: [] }); }
+function dspLinesTick(e, D) {
+  for (const L of D.lines) {
+    if (D.t < L.a || D.t > L.b) continue;
+    pilotsEach(() => {
+      const k = PILOT.on | 0;
+      if (L.hit.includes(k) || P.down || P.hp <= 0 || P.dashT > 0) return;
+      if (segCircle(L.x0, L.y0, L.x1, L.y1, P.x, P.y, L.w / 2 + P.r * 0.6)) { L.hit.push(k); hurtPlayer(L.dmg, { src: e }); }
+    });
+  }
+}
+const dspZoneR = D => D.t < 1 ? D.r0 : lerp(D.r0, D.r1, clamp((D.t - 1) / 3.2, 0, 1));
+
+/* ---- each boss's own ---- */
+const DESP = {
+  /* THE WARDEN: a reticle finds you, thrashing back and forth across you
+     before it settles and locks; then five sets of ten seeking rounds out of
+     its fins, a short beat apart, which curl in on you and stop seeking after
+     three quarters of a second, flying on straight. */
+  warden: {
+    name: 'LOCK-ON',
+    start(e, D) { D.lock = 1.45; D.next = D.lock + 0.3; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 6, dt); e.ang += dt * 0.5;
+      if (!D.locked && D.t >= D.lock) { D.locked = 1; Audio_.tone(1320, 0.12, 'square', 0.07, 1320); Audio_.tone(1760, 0.18, 'square', 0.06, 1760, 0.1); }
+      while (D.locked && D.n < 5 && D.t >= D.next) {
+        const base = Math.atan2(T.y - e.y, T.x - e.x), flip = D.n % 2 ? 0.12 : -0.12;
+        for (let k = 0; k < 10; k++) {
+          const b = dspShot(e, base + flip + (k - 4.5) / 4.5 * 1.25, 300, e.dmg * 0.4, 7);
+          if (b) { b.homeP = 1.5; b.homeT = 0.75; }
+        }
+        Audio_.tone(520 + D.n * 80, 0.07, 'sawtooth', 0.06, 260);
+        D.n++; D.next += 0.2;
+      }
+      return D.n >= 5 && D.t >= D.next + 0.5;
+    }
+  },
+  /* FORGEHEART: it heaves itself up out of its plates, white hot, and empties
+     the crucible on you: twelve gobs of slag, each a crater marked where it
+     will land, spiralling round where you stand; then it comes down on its
+     own crater and throws a ring of melt with a gap in it. */
+  forgeheart: {
+    name: 'SLAG RAIN',
+    start(e, D) { D.next = 0.9; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 6, dt); e.plateAng += dt * (2.2 + D.t * 0.6); e.ang = e.plateAng * 0.4;
+      while (D.n < 12 && D.t >= D.next) {
+        const a = D.n * 2.39996 + simRnd(0.3), rr = 40 + (D.n % 4) * 70 + simRnd(30);
+        dspMortar(e, T.x + Math.cos(a) * rr, T.y + Math.sin(a) * rr, 92, 0.95, e.dmg * 1.15, '#fb923c');
+        Audio_.tone(160 - D.n * 5, 0.12, 'sawtooth', 0.06, 90);
+        D.n++; D.next += 0.18;
+      }
+      if (D.n >= 12 && !D.slam && D.t >= 3.3) {
+        D.slam = 1; e.atk = 2;
+        const m = dspMortar(e, e.x, e.y, 170, 0.65, e.dmg * 1.4, '#fbbf24');
+        e.slamX = m.x; e.slamY = m.y;
+      }
+      if (D.slam === 1 && D.t >= 3.96) { D.slam = 2; dspRing(e, 30, simRnd(TAU), 190, e.dmg * 0.4, 9, undefined, undefined, simRnd(TAU), 0.55); shake(0.7); }
+      return D.slam === 2 && D.t >= 4.3;
+    },
+    end(e) { e.atk = -1; e.atkT = 1.2; }
+  },
+  /* BROODMOTHER: she goes under, and the nest comes up after you: seven
+     mounds, each heaving where you were a moment before and bursting with
+     acid; then she comes up through the last of them, with some of her brood. */
+  broodmother: {
+    name: 'THE NEST STIRS',
+    start(e, D) { e.atk = 5; e.invuln = 1; D.m = []; D.next = 0.55; },
+    tick(e, D, dt, T) {
+      if (!D.up) e.invuln = 1;
+      while (D.n < 7 && D.t >= D.next) {
+        D.m.push({ x: clamp(T.x + simRnd(60, -60), arena.x0 + 60, arena.x1 - 60), y: clamp(T.y + simRnd(60, -60), arena.y0 + 60, arena.y1 - 60), a: D.t, b: D.t + 0.78, done: 0 });
+        D.n++; D.next += 0.4;
+      }
+      for (const m of D.m) if (!m.done && D.t >= m.b) {
+        m.done = 1;
+        explode(m.x, m.y, 105, e.dmg * 0.95, e.col, true);
+        dspRing(e, 8, simRnd(TAU), 210, e.dmg * 0.38, 7, m.x, m.y);
+      }
+      const L = D.m[D.m.length - 1];
+      if (L && !D.up) steer(e, (L.x - e.x) * 3, (L.y - e.y) * 3, 4, dt); else steer(e, 0, 0, 6, dt);
+      if (D.n >= 7 && !D.up && D.t >= D.next + 0.35) {
+        D.up = 1; e.invuln = 0; e.atk = -1; e.atkT = 2;
+        explode(e.x, e.y, 180, e.dmg * 1.2, e.col, true);
+        dspRing(e, 18, simRnd(TAU), 230, e.dmg * 0.4, 8);
+        for (let k = 0; k < 3; k++) {
+          const a = simRnd(TAU), s = spawnEnemy('swarmer', e.x + Math.cos(a) * (e.r + 20), e.y + Math.sin(a) * (e.r + 20), { elite: false });
+          s.vx = Math.cos(a) * 320; s.vy = Math.sin(a) * 320;
+        }
+      }
+      return !!D.up && D.t >= D.next + 0.9;
+    },
+    end(e) { e.invuln = 0; e.atk = -1; e.atkT = 1.3; }
+  },
+  /* THE ARCHIVIST: it writes you in. Five blinks round you, each the point
+     of a star, a fan at you from each; then the star it drew is ruled in
+     light and goes off, and it closes the entry with a bloom. The middle of
+     the star is the one place it does not reach. */
+  archivist: {
+    name: 'THE FINAL ENTRY',
+    start(e, D, T) { D.cx = T.x; D.cy = T.y; D.a0 = simRnd(TAU); D.p = []; D.next = 0.35; },
+    tick(e, D, dt, T) {
+      e.vx = 0; e.vy = 0;
+      while (D.n < 5 && D.t >= D.next) {
+        const a = D.a0 + D.n * TAU * 2 / 5, x = clamp(D.cx + Math.cos(a) * 320, arena.x0 + 80, arena.x1 - 80), y = clamp(D.cy + Math.sin(a) * 320, arena.y0 + 80, arena.y1 - 80);
+        ringFx(e.x, e.y, e.r, e.r + 70, e.col, 0.4, 3);
+        e.x = x; e.y = y; D.p.push([x, y]);
+        ringFx(x, y, 6, e.r + 60, e.col, 0.45, 4);
+        const base = Math.atan2(T.y - y, T.x - x);
+        for (let k = 0; k < 6; k++) dspShot(e, base + (k - 2.5) * 0.13, 250, e.dmg * 0.4, 7);
+        Audio_.tone(740 + D.n * 60, 0.16, 'sine', 0.09, 220);
+        D.n++; D.next += 0.42;
+      }
+      if (D.n >= 5 && !D.star) {
+        D.star = 1;
+        for (let k = 0; k < 5; k++) { const p = D.p[k], q = D.p[(k + 1) % 5]; dspLine(D, p[0], p[1], q[0], q[1], 30, D.t + 0.95, D.t + 1.25, e.dmg * 0.9, 'ink', e.col); }
+        D.end = D.t + 1.25;
+      }
+      if (D.star === 1 && D.t >= D.end) { D.star = 2; dspRing(e, 20, simRnd(TAU), 230, e.dmg * 0.4, 7); Audio_.tone(900, 0.4, 'sine', 0.08, 1400); }
+      return D.star === 2 && D.t >= D.end + 0.4;
+    },
+    end(e) { e.atkT = 1.2; }
+  },
+  /* THE NULL: the list is finished. It pulls the whole room in toward it and
+     sweeps it with two bands turning opposite ways; then the wall with one
+     gap, its signature, a last time. */
+  nullcore: {
+    name: 'THE LIST IS FINISHED',
+    start(e, D) {
+      addHazard('well', e.x, e.y, 4.9, { r: 1150 });
+      D.a0 = simRnd(TAU); D.beams = [[D.a0, 0.72], [D.a0 + Math.PI / 2, -0.72]]; D.on = 1.0; D.off = 4.6; D.cd = [];
+    },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 6, dt); e.ang += dt * 1.6; e.plateAng += dt * 2.4;
+      if (D.t >= D.on && D.t < D.off) pilotsEach(() => {
+        const k = PILOT.on | 0;
+        if ((D.cd[k] || 0) > D.t || P.down || P.hp <= 0 || P.dashT > 0) return;
+        for (const [a0, w] of D.beams) {
+          const a = a0 + w * D.t, c = Math.cos(a) * 1500, s = Math.sin(a) * 1500;
+          if (segCircle(e.x - c, e.y - s, e.x + c, e.y + s, P.x, P.y, 17 + P.r * 0.6)) { D.cd[k] = D.t + 0.5; hurtPlayer(e.dmg * 0.85, { src: e }); break; }
+        }
+      });
+      if (!D.wall && D.t >= D.off) {
+        D.wall = 1;
+        dspRing(e, 40, 0, 200, e.dmg * 0.4, 7, undefined, undefined, Math.atan2(T.y - e.y, T.x - e.x) + simRnd(1.6, -1.6), 0.84);
+        ringFx(e.x, e.y, e.r, e.r + 160, e.col, 0.6, 6); Audio_.tone(110, 0.5, 'square', 0.16, 55);
+      }
+      return !!D.wall && D.t >= D.off + 0.5;
+    }
+  },
+  /* THE CURATOR: closing time. The lights go down but three, and they go
+     looking for you; stand in one too long and you are put on display (its
+     closing ring, the FILED, round you: shoot your way out), twice at most. */
+  curator: {
+    name: 'CLOSING TIME',
+    start(e, D) { D.s = [0, 1, 2].map(i => ({ x: e.x + Math.cos(i * TAU / 3) * 60, y: e.y + Math.sin(i * TAU / 3) * 60 })); D.c = []; D.caged = 0; D.next = 0.9; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 4, dt); e.ang += dt * 0.6; e.plateAng += dt * 0.9;
+      D.s.forEach((s, i) => {
+        const a = D.t * 0.8 + i * TAU / 3, tx = T.x + Math.cos(a) * 120, ty = T.y + Math.sin(a) * 120;
+        const dx = tx - s.x, dy = ty - s.y, dl = Math.hypot(dx, dy) || 1, v = Math.min(dl, 190 * dt);
+        s.x += dx / dl * v; s.y += dy / dl * v;
+      });
+      if (D.t > 0.7 && D.t < 5.6) pilotsEach(() => {
+        const k = PILOT.on | 0, lit = !P.down && D.s.some(s => Math.hypot(P.x - s.x, P.y - s.y) < 86);
+        D.c[k] = lit ? (D.c[k] || 0) + dt : Math.max(Math.min(0, D.c[k] || 0), (D.c[k] || 0) - dt * 0.5);
+        if (D.c[k] >= 0.55 && D.caged < 2) {
+          D.c[k] = -0.9; D.caged++;
+          cages.push({ x: P.x, y: P.y, r: 220, min: 62, hp: 50 + wave * 7, maxHp: 50 + wave * 7, dmg: e.dmg * 1.4, t: 0, ally: false });
+          floatText(P.x, P.y - 40, 'ON DISPLAY', '#f8fafc', 16); Audio_.tone(140, 0.6, 'square', 0.12, 90);
+        }
+      });
+      while (D.t >= D.next && D.t < 5.6) { dspRing(e, 14, simRnd(TAU), 190, e.dmg * 0.38, 6); D.next += 1.1; }
+      return D.t >= 6.0;
+    }
+  },
+  /* THE OTHER: your dash, five times. A line through you (the way it will
+     go), then it goes, faster than you can; the line it left goes off behind
+     it; a spray of glass back at you from where it stops. Then it shatters. */
+  theother: {
+    name: 'IT DASHES LIKE YOU',
+    ready: e => !!e.awakened && e.rage !== -1 && !e.finale && !e.virus,   // after it has stopped pretending, and before its last ten seconds
+    start(e, D) { D.next = 0.2; D.st = 0; },
+    tick(e, D, dt, T) {
+      if (D.st === 0 && D.t >= D.next) {
+        if (D.n >= 5) { D.st = 3; D.end = D.t + 0.5; dspRing(e, 26, simRnd(TAU), 240, e.dmg * 0.38, 6); Audio_.tone(1200, 0.3, 'square', 0.08, 300); return false; }
+        const a = Math.atan2(T.y - e.y, T.x - e.x) + simRnd(0.25, -0.25), L = 820;
+        D.x0 = e.x; D.y0 = e.y;
+        D.x1 = clamp(e.x + Math.cos(a) * L, arena.x0 + e.r, arena.x1 - e.r); D.y1 = clamp(e.y + Math.sin(a) * L, arena.y0 + e.r, arena.y1 - e.r);
+        e.ang = a; D.st = 1; D.go = D.t + 0.38;
+        dspLine(D, D.x0, D.y0, D.x1, D.y1, 34, D.go + 0.38, D.go + 0.62, e.dmg * 0.8, 'trail', e.col);
+      }
+      if (D.st === 1) { steer(e, 0, 0, 10, dt); if (D.t >= D.go) { D.st = 2; D.u = 0; Audio_.dash(); } }
+      if (D.st === 2) {
+        D.u = Math.min(1, D.u + dt / 0.3);
+        e.x = lerp(D.x0, D.x1, D.u); e.y = lerp(D.y0, D.y1, D.u); e.vx = e.vy = 0;
+        if (D.u >= 1) {
+          D.st = 0; D.n++; D.next = D.t + 0.12;
+          const back = Math.atan2(T.y - e.y, T.x - e.x);
+          for (let k = 0; k < 5; k++) dspShot(e, back + (k - 2) * 0.16, 300, e.dmg * 0.38, 6);
+        }
+      }
+      return D.st === 3 && D.t >= D.end;
+    },
+    end(e) { if (e.awakened) { e.rage = 0; e.atkT = 0.9; } }
+  },
+  /* THE BOOKKEEPER: balancing the books. He rules the room as a ledger:
+     columns, then rows, then both, each ruled faintly and then inked; the
+     squares between are the only clean figures. Then he shuts the book. */
+  keeper: {
+    name: 'BALANCING THE BOOKS',
+    start(e, D) { e.invuln = 0; e.kTransT = 0; D.next = 0.15; D.rounds = 0; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 5, dt); e.ang = Math.atan2(T.y - e.y, T.x - e.x); e.kDroneAng = (e.kDroneAng || 0) + dt * 4;
+      if (D.rounds < 3 && D.t >= D.next) {
+        const sp = 150, ox = T.x + simRnd(sp / 2, -sp / 2), oy = T.y + simRnd(sp / 2, -sp / 2), at = D.t + 0.85, to = at + 0.22;
+        if (D.rounds !== 1) for (let k = -4; k <= 4; k++) { const x = ox + k * sp; dspLine(D, x, arena.y0, x, arena.y1, 22, at, to, e.dmg * 0.8, 'ledger', KEEPER_COL); }
+        if (D.rounds !== 0) for (let k = -4; k <= 4; k++) { const y = oy + k * sp; dspLine(D, arena.x0, y, arena.x1, y, 22, at, to, e.dmg * 0.8, 'ledger', KEEPER_COL); }
+        Audio_.tone(660, 0.12, 'square', 0.07, 1200);
+        D.rounds++; D.next = D.t + 1.25;
+      }
+      if (D.rounds >= 3 && !D.shut && D.t >= D.next) { D.shut = 1; dspRing(e, 24, simRnd(TAU), 230, e.dmg * 0.42, 8); Audio_.tone(200, 0.3, 'square', 0.1, 90); shake(0.5); }
+      return !!D.shut && D.t >= D.next + 0.4;
+    }
+  },
+  /* THE SHOPKEEPER: everything must go. Ten of your credits come down on you,
+     each marked where it lands, in a spiral round you; and where each lands
+     it rolls straight back to him, through wherever you are standing. */
+  shopkeeper: {
+    name: 'EVERYTHING MUST GO',
+    start(e, D) { D.next = 0.4; D.land = []; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 4, dt); e.ang += dt * 2.4;
+      while (D.n < 10 && D.t >= D.next) {
+        const a = D.n * 2.39996 + simRnd(0.4), rr = 50 + D.n * 22;
+        const m = dspMortar(e, T.x + Math.cos(a) * rr, T.y + Math.sin(a) * rr, 70, 0.85, e.dmg * 0.9, '#fbbf24');
+        D.land.push([m.x, m.y, D.t + 0.95]);
+        Audio_.tone(1200, 0.05, 'square', 0.05, 1500);
+        D.n++; D.next += 0.13;
+      }
+      for (const L of D.land) if (L[2] > 0 && D.t >= L[2]) {
+        L[2] = -1;
+        for (let j = -1; j <= 1; j++) dspShot(e, Math.atan2(e.y - L[1], e.x - L[0]) + j * 0.14, 360, e.dmg * 0.36, 7, L[0], L[1]);
+      }
+      if (D.n >= 10 && !D.till && D.land.every(L => L[2] < 0)) { D.till = 1; D.end = D.t + 0.5; dspRing(e, 22, simRnd(TAU), 230, e.dmg * 0.4, 7); Audio_.tone(220, 0.22, 'square', 0.12, 90); }
+      return !!D.till && D.t >= D.end;
+    }
+  },
+  /* THE BACKLOG: everything at once. Four rings, every round of them
+     abandoned in the air a moment out; and then all of it resumed together,
+     faster than it was going. */
+  backlog: {
+    name: 'EVERYTHING AT ONCE',
+    start(e, D) { D.next = 0.2; D.go = 2.7; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 4, dt); e.ang += dt * 1.5;
+      while (D.n < 4 && D.t >= D.next) {
+        const off = simRnd(TAU);
+        for (let k = 0; k < 18; k++) { const b = dspShot(e, off + k * TAU / 18, 240 + D.n * 30, e.dmg * 0.36, 7); if (b) { b.dspOf = e.id; b.dspFz = D.t + 0.32; } }
+        Audio_.tone(330 + D.n * 60, 0.12, 'triangle', 0.08, 220);
+        D.n++; D.next += 0.38;
+      }
+      for (const b of ebullets) {
+        if (b.dspOf !== e.id || !(b.dspFz > 0) || D.t < b.dspFz) continue;
+        b.dspFz = -1; b.svx = b.vx * 1.3; b.svy = b.vy * 1.3; b.vx = 0; b.vy = 0; b.frozen = Math.max(0.05, D.go - D.t);
+      }
+      if (!D.went && D.t >= D.go) { D.went = 1; Audio_.tone(880, 0.3, 'sawtooth', 0.1, 1760); shake(0.4); }
+      return !!D.went && D.t >= D.go + 0.4;
+    }
+  },
+  /* DEAD GAME: the servers close. A circle of the room stays up and the rest
+     goes dark and shrinks in on it; outside it, you are not in the game any
+     more. He drifts to the middle of it and plays on. */
+  deadgame: {
+    name: 'THE SERVERS CLOSE',
+    start(e, D, T) {
+      const cx = (arena.x0 + arena.x1) / 2, cy = (arena.y0 + arena.y1) / 2;
+      D.zx = lerp(cx, T.x, 0.5) + simRnd(120, -120); D.zy = lerp(cy, T.y, 0.5) + simRnd(120, -120);
+      D.r0 = Math.hypot(arena.x1 - arena.x0, arena.y1 - arena.y0) / 2; D.r1 = 230; D.tk = 1.0; D.next = 0.8;
+    },
+    tick(e, D, dt, T) {
+      steer(e, (D.zx - e.x) * 1.2, (D.zy - e.y) * 1.2, 2, dt); e.phased = false; e.invuln = 0;
+      const r = dspZoneR(D);
+      if (D.t >= D.tk && D.t < 5.2) {
+        D.tk += 0.45;
+        pilotsEach(() => { if (!P.down && P.hp > 0 && Math.hypot(P.x - D.zx, P.y - D.zy) > r) hurtPlayer(e.dmg * 0.32, { src: e }); });
+      }
+      while (D.t >= D.next && D.t < 5.0) { dspRing(e, 10, simRnd(TAU), 150, e.dmg * 0.35, 7); D.next += 0.55; }
+      return D.t >= 5.4;
+    }
+  },
+  /* THE RAGE QUIT: ALT+F4. A great X comes down across you, three times,
+     each called a little quicker, while he mashes at you; then the lag
+     spike: everything he has thrown stops dead, and jumps on faster. */
+  ragequit: {
+    name: 'ALT+F4',
+    ready: e => !e.hlAway && !e.hlBolt,
+    start(e, D) { e.hlWind = null; e.hlMove = null; D.next = 0.25; D.fire = 0.5; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 5, dt); e.ang = Math.atan2(T.y - e.y, T.x - e.x);
+      while (D.n < 3 && D.t >= D.next) {
+        const a = Math.PI / 4 + simRnd(0.35, -0.35), at = D.t + 0.75 - D.n * 0.1, to = at + 0.2;
+        for (const s of [0, Math.PI / 2]) { const c = Math.cos(a + s) * 1100, sn = Math.sin(a + s) * 1100; dspLine(D, T.x - c, T.y - sn, T.x + c, T.y + sn, 40, at, to, e.dmg * 0.9, 'x', e.col); }
+        Audio_.tone(180, 0.2, 'square', 0.08, 90);
+        D.n++; D.next += 1.05;
+      }
+      while (D.t >= D.fire && D.t < 3.3) { const base = Math.atan2(T.y - e.y, T.x - e.x); for (let k = 0; k < 4; k++) dspShot(e, base + (k - 1.5) * 0.18, 330, e.dmg * 0.36, 6); D.fire += 0.38; }
+      if (!D.lag && D.t >= 3.5) {
+        D.lag = 1;
+        for (const b of ebullets) if (b.owner === e && !(b.frozen > 0)) { b.svx = b.vx * 1.7; b.svy = b.vy * 1.7; b.vx = b.vy = 0; b.frozen = 0.65; }
+        floatText(e.x, e.y - e.r - 20, 'LAG', e.col, 20);
+      }
+      return !!D.lag && D.t >= 4.4;
+    }
+  },
+
+  /* ---- THE FIRST SNOW: in the fight's own hazards (fsHaz), drawn by its art ---- */
+  // THE PARTRIDGE: up in the tree, a blizzard of pears spiralling in on you; then three dives in a row
+  fs_partridge: {
+    name: 'A BLIZZARD IN THE PEAR TREE',
+    start(e, D) { e.fsSt = 'perch'; D.next = 0.3; D.a0 = simRnd(TAU); },
+    tick(e, D, dt, T) {
+      const tree = fsTreeAt(), k = 1 - Math.exp(-6 * dt);
+      e.x = lerp(e.x, tree.x, k); e.y = lerp(e.y, tree.y - 50, k); e.fsZ = lerp(e.fsZ || 70, 110, k); e.vx = e.vy = 0;
+      e.phased = true; e.invuln = 1;
+      while (D.n < 14 && D.t >= D.next) {
+        const a = D.a0 + D.n * 0.9, rr = 380 - D.n * 25;
+        fsAtkPear(e, T.x + Math.cos(a) * rr, T.y + Math.sin(a) * rr, 0.85);
+        D.n++; D.next += 0.12;
+      }
+      return D.n >= 14 && D.t >= D.next + 0.6;
+    },
+    end(e, D, T) { fsPartAim(e, T, 0.7, 3); }
+  },
+  // THE DOVES: the tether turned on you: a beam of frost sweeping round where you stood, while they wheel round it cooing
+  fs_doves: {
+    name: 'TILL DEATH DO US PART',
+    start(e, D, T) {
+      D.sx = T.x; D.sy = T.y;
+      fsHaz('sweep', { x: T.x, y: T.y, a0: simRnd(TAU), w: 1.05, L: 1000, width: 18, tell: 0.9, live: 4.2, once: false, every: 0.5, dmg: e.dmg * 0.8, art: 'sweep', col: e.col });
+      D.next = 1.0;
+    },
+    tick(e, D, dt, T) {
+      const birds = fsFightBodies();
+      birds.forEach((b, i) => {
+        const a = D.t * 1.6 + i * Math.PI, tx = D.sx + Math.cos(a) * 420, ty = D.sy + Math.sin(a) * 420 * 0.8;
+        steer(b, (tx - b.x) * 6, (ty - b.y) * 6, 10, dt); b.ang = a + Math.PI / 2;
+      });
+      while (D.t >= D.next && D.t < 5) { for (const b of birds) fsFan(b, b.x, b.y, Math.atan2(T.y - b.y, T.x - b.x), 3, 0.16, 300, b.dmg * 0.45, 6, 'coo'); D.next += 0.75; }
+      return D.t >= 5.3;
+    },
+    end() { for (const b of fsFightBodies()) { b.fsSt = 'wheel'; b.fsT = 1.4; } }
+  },
+  // THE FRENCH HENS: one hen does all three jobs at once, charging a star round you and laying at every point of it
+  fs_hens: {
+    name: 'ALL THREE JOBS AT ONCE',
+    start(e, D, T) {
+      D.a0 = simRnd(TAU); D.v = [];
+      for (let k = 0; k <= 5; k++) { const a = D.a0 + k * TAU * 2 / 5; D.v.push([clamp(T.x + Math.cos(a) * 400, arena.x0 + 50, arena.x1 - 50), clamp(T.y + Math.sin(a) * 400, arena.y0 + 50, arena.y1 - 50)]); }
+      for (let k = 0; k < 5; k++) fsHaz('line', { x0: D.v[k][0], y0: D.v[k][1], x1: D.v[k + 1][0], y1: D.v[k + 1][1], w: e.r * 0.8, tell: 1.0 + k * 0.3, live: 0.01, dmg: 0, art: 'path', col: e.col });
+      D.seg = -1; D.hit = [];
+    },
+    tick(e, D, dt, T) {
+      if (D.seg < 0) {
+        const p = D.v[0];
+        steer(e, (p[0] - e.x) * 5, (p[1] - e.y) * 5, 8, dt);
+        if (D.t >= 1.0) { D.seg = 0; D.u = 0; e.x = p[0]; e.y = p[1]; }
+        return false;
+      }
+      if (D.seg < 5) {
+        const p = D.v[D.seg], q = D.v[D.seg + 1];
+        D.u += dt / 0.3; const u = Math.min(1, D.u);
+        e.x = lerp(p[0], q[0], u); e.y = lerp(p[1], q[1], u); e.vx = e.vy = 0; e.ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+        pilotsEach(() => {
+          const k = PILOT.on | 0;
+          if (D.hit[k] === D.seg || P.down || P.dashT > 0 || len(P.x - e.x, P.y - e.y) > e.r + P.r) return;
+          D.hit[k] = D.seg; hurtPlayer(e.dmg * 1.1, { src: e });
+        });
+        if (D.u >= 1) {
+          if (fsPuffs() < FS_HEN.puffMax) fsAdd('gilt', q[0], q[1], { fsHatch: 'puff', fsHatchT: 2.4, col: '#f8fafc' });
+          Audio_.tone(880, 0.06, 'square', 0.05, 660);
+          D.seg++; D.u = 0; D.end = D.t + 0.4;
+        }
+        return false;
+      }
+      return D.t >= D.end;
+    },
+    end() { for (const h of fsFightBodies()) { h.fsSt = 'move'; h.fsT = 1; } }
+  },
+  // THE CALLING BIRDS: the whole song, called for real at once, each bird in turn, quick
+  fs_callers: {
+    name: 'THE WHOLE SONG AT ONCE',
+    start(e, D) { FsRun.fight.mode = 'dsp'; D.next = 0.3; },
+    tick(e, D, dt, T) {
+      const birds = fsFightBodies().sort((a, b) => a.fsIdx - b.fsIdx), S = FS_CALL, F = FsRun.fight;
+      for (const b of birds) { const at = fsCallerAt(b.fsIdx); steer(b, (at.x - b.x) * 4, (at.y - b.y) * 4, 6, dt); b.ang = Math.atan2(T.y - b.y, T.x - b.x); b.invuln = 0; }
+      while (D.n < 9 && D.t >= D.next && birds.length) {
+        const b = birds[D.n % birds.length], k = b.fsIdx;
+        F.open = k; b.flash = 1;
+        fsHaz('cone', { x: b.x, y: b.y, ang: Math.atan2(T.y - b.y, T.x - b.x), half: S.half * 0.8, reach: S.reach, tell: 0.5, live: 0.22, dmg: b.dmg * 1.1, art: 'call', col: b.col, tone: S.tones[k] });
+        Audio_.tone(S.tones[k] * (1 + (D.n % 3) * 0.25), 0.3, 'triangle', 0.07, S.tones[k]);
+        D.n++; D.next += 0.34;
+      }
+      return D.n >= 9 && D.t >= D.next + 0.6;
+    },
+    end() { const F = FsRun.fight; F.mode = 'rest'; F.open = -1; F.t2 = 1.2; }
+  },
+  // THE GOLDEN RING: all five rings thrown at once, closing on you at different speeds, each with its own gap, while the core spins and spits
+  fs_rings: {
+    name: 'FIVE GOLD RINGS',
+    start(e, D, T) {
+      for (let i = 0; i < 5; i++) {
+        const r0 = 480 + i * 140, spd = 105 + i * 6;
+        fsHaz('ring', { x: T.x, y: T.y, r0, spd, gap: simRnd(TAU), gapW: FS_RING.gapW * 1.15, w: FS_RING.w, tell: 0.5 + i * 0.12, live: r0 / spd + 0.6, dmg: e.dmg * 0.9, art: 'ring', col: '#fbbf24' });
+      }
+      e.fsRings = 0; e.fsOpenT = 0; e.fsBack = 0; D.next = 0.7;
+    },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 4, dt); e.ang += dt * 4;
+      while (D.t >= D.next && D.t < 4.2) { for (let k = 0; k < 5; k++) fsShot(e, e.x, e.y, e.ang + k * TAU / 5, 200, e.dmg * 0.36, 7); D.next += 0.2; }
+      return D.t >= 4.5;
+    },
+    end(e) { e.fsOpenT = 3.5; e.vuln = FS_RING.openMul; banner('ITS RINGS ARE THROWN   ·   NOW', e.col, 1.8); }
+  },
+  // THE GOOSE: a ring of golden eggs laid at once and hatched at once, the stampede called, a great honk, and she charges herself
+  fs_goose: {
+    name: 'THE GOLDEN STAMPEDE',
+    start(e, D) {
+      const have = enemies.filter(o => !o.dead && (o.type === 'gilt' || o.fsGosling)).length, n = Math.max(0, Math.min(6, 9 - have));
+      for (let i = 0; i < n; i++) { const a = i * TAU / Math.max(1, n); fsAdd('gilt', e.x + Math.cos(a) * e.r * 1.6, e.y + Math.sin(a) * e.r * 1.6, { fsHatch: 'gosling', fsHatchT: 0.9 }); }
+      D.honk = 0.5; D.hit = [];
+    },
+    tick(e, D, dt, T) {
+      if (D.charge !== 2) { steer(e, 0, 0, 4, dt); e.ang = Math.atan2(T.y - e.y, T.x - e.x); }
+      if (D.honk && D.t >= D.honk) {
+        D.honk = 0;
+        fsHaz('cone', { x: e.x, y: e.y, ang: e.ang, half: FS_GOOSE.honkHalf * 1.3, reach: FS_GOOSE.honkReach * 1.3, tell: 0.55, live: 0.3, dmg: e.dmg * 0.8, knock: 600, art: 'honk', col: e.col, tone: 220 });
+      }
+      if (!D.stamp && D.t >= 1.6) {
+        D.stamp = 1;
+        for (const o of enemies) if (!o.dead && o.fsGosling && !o.hacked) { o.state = 1; o.atkT = 0.5; }
+        floatText(e.x, e.y - e.r - 18, 'STAMPEDE', e.col, 18); Audio_.tone(196, 0.5, 'sawtooth', 0.07, 130);
+      }
+      if (D.stamp && !D.charge && D.t >= 2.0) {
+        D.charge = 1; D.ca = Math.atan2(T.y - e.y, T.x - e.x);
+        fsHaz('line', { x0: e.x, y0: e.y, x1: e.x + Math.cos(D.ca) * 700, y1: e.y + Math.sin(D.ca) * 700, w: e.r, tell: 0.6, live: 0.01, dmg: 0, art: 'path', col: e.col });
+      }
+      if (D.charge === 1 && D.t >= 2.6) { D.charge = 2; e.vx = Math.cos(D.ca) * 1000; e.vy = Math.sin(D.ca) * 1000; }
+      if (D.charge === 2) pilotsEach(() => {
+        const k = PILOT.on | 0;
+        if (D.hit[k] || P.down || P.dashT > 0 || len(P.x - e.x, P.y - e.y) > e.r + P.r) return;
+        D.hit[k] = 1; hurtPlayer(e.dmg * 1.2, { src: e });
+      });
+      return D.charge === 2 && D.t >= 3.2;
+    },
+    end(e) { e.vx *= 0.2; e.vy *= 0.2; e.fsHonkT = 3; e.fsLayT = 2.5; }
+  },
+  // THE SWANS: the whole lake gives way, six cracks out from round you, and it bursts up at three of their ends in turn
+  fs_swans: {
+    name: 'THE ICE GIVES WAY',
+    start(e, D, T) {
+      e.fsSt = 'under'; D.cx = T.x; D.cy = T.y; D.a0 = simRnd(TAU); D.ends = [];
+      for (let k = 0; k < 6; k++) {
+        const a = D.a0 + k * TAU / 6, x1 = clamp(D.cx + Math.cos(a) * 520, arena.x0 + 40, arena.x1 - 40), y1 = clamp(D.cy + Math.sin(a) * 520, arena.y0 + 40, arena.y1 - 40);
+        fsAtkCrack(e, D.cx + Math.cos(a) * 60, D.cy + Math.sin(a) * 60, x1, y1, 1.0 + k * 0.08);
+        D.ends.push([x1, y1]);
+      }
+      D.next = 1.3;
+    },
+    tick(e, D, dt, T) {
+      const up = D.n > 0;
+      e.phased = !up; e.invuln = up ? 0 : 1;
+      if (!up) steer(e, (D.cx - e.x) * 2, (D.cy - e.y) * 2, 3, dt); else steer(e, 0, 0, 6, dt);
+      while (D.n < 3 && D.t >= D.next) {
+        const p = D.ends[(D.n * 2) % 6];
+        e.x = p[0]; e.y = p[1]; e.vx = e.vy = 0;
+        burst(e.x, e.y, 30, '#e0f2fe', 320, 3.4, 0.7); shakeAt(e.x, e.y, 0.5);
+        fsFan(e, e.x, e.y, Math.atan2(T.y - e.y, T.x - e.x), 9, 0.17, 280, e.dmg * 0.45, 7, 'feather');
+        D.n++; D.next += 0.55;
+      }
+      return D.n >= 3 && D.t >= D.next + 0.2;
+    },
+    end(e) { e.fsSt = 'float'; e.fsT = 1.6; e.phased = false; e.invuln = 0; }
+  },
+  // THE MILKMAIDS: every pail at once, eight ridges out across the room, and then the churn spins
+  fs_maids: {
+    name: 'SPILT MILK',
+    start(e, D) { for (let i = 0; i < FS_MAID.arms; i++) fsAtkRidge(e, e.x, e.y, e.fsArmA + i * TAU / FS_MAID.arms); D.next = 1.2; },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 4, dt);
+      const spin = D.t > 1.1;
+      e.fsArmA += dt * FS_MAID.spin * (spin ? 7 : 1); e.ang = e.fsArmA;
+      while (spin && D.t >= D.next && D.t < 4.4) {
+        for (let i = 0; i < FS_MAID.arms; i += 2) { const a = e.fsArmA + i * TAU / FS_MAID.arms; fsShot(e, e.x + Math.cos(a) * e.r * 1.6, e.y + Math.sin(a) * e.r * 1.6, a + Math.PI / 2, 220, e.dmg * 0.38, 6, 'milk'); }
+        D.next += 0.12;
+      }
+      return D.t >= 4.6;
+    },
+    end(e) { e.fsSpinT = FS_MAID.spiral; e.fsT = 2; e.fsSpin = 0; }
+  },
+  // THE DANCERS: the last waltz: the ring closes in round you, turning faster, frost on every beat; then it opens and pinches
+  fs_dancers: {
+    name: 'THE LAST WALTZ',
+    start(e, D) { const F = FsRun.fight; D.R0 = F.R; F.blur = 0; D.beat = 0.3; },
+    tick(e, D, dt, T) {
+      const F = FsRun.fight, S = FS_DANCE;
+      F.th += dt * S.w * (D.t < 3 ? 2.2 : 1.2);
+      F.cx = lerp(F.cx, T.x, 1 - Math.exp(-3 * dt)); F.cy = lerp(F.cy, T.y, 1 - Math.exp(-3 * dt));
+      F.R = D.t < 2.2 ? lerp(D.R0, 150, D.t / 2.2) : D.t < 3.4 ? 150 : lerp(150, S.R, Math.min(1, (D.t - 3.4) / 0.8));
+      const at = fsDancerAt(F, F.real);
+      e.x = at.x; e.y = at.y; e.vx = e.vy = 0; e.ang = at.a + Math.PI / 2; e.invuln = 0;
+      if (D.t >= D.beat && D.t < 3.4) {
+        D.beat += 0.32; D.n++;
+        for (let k = 0; k < S.n; k++) { if ((k + D.n) % 2) continue; const p = fsDancerAt(F, k); fsShot(e, p.x, p.y, p.a + Math.PI / 2 + 0.55, 190, e.dmg * 0.4, 6, 'snowflake'); }
+      }
+      if (!D.pinch && D.t >= 4.2) {
+        D.pinch = 1;
+        for (let k = 0; k < S.n; k += 3) { const p = fsDancerAt(F, k); for (let j = -1; j <= 1; j++) fsShot(e, p.x, p.y, p.a + Math.PI + j * 0.12, 240, e.dmg * 0.42, 7, 'snowflake'); }
+      }
+      return D.t >= 4.6;
+    },
+    end() { const F = FsRun.fight; F.beat = 0.6; F.swapT = FS_DANCE.swap; }
+  },
+  // THE LORDS: ten leaps at once, crouches as short as they go, a shock out of every landing; the tenth a great one; then it lies spent
+  fs_lords: {
+    name: 'TEN LORDS A-LEAPING',
+    start(e, D) { e.fsSt = 'dsp'; D.i = 0; D.st = 0; D.next = 0.1; },
+    tick(e, D, dt, T) {
+      const S = FS_LORD, big = D.i === 9;
+      if (D.st === 0 && D.t >= D.next) {
+        D.ax = clamp(T.x, arena.x0 + 60, arena.x1 - 60); D.ay = clamp(T.y, arena.y0 + 60, arena.y1 - 60);
+        const crouch = big ? 0.5 : 0.22;
+        fsHaz('blast', { x: D.ax, y: D.ay, r: big ? 170 : S.land, tell: crouch + 0.28, live: 0.12, dmg: e.dmg * 1.3, art: 'stomp', col: e.col, n: D.i + 1 });
+        D.st = 1; D.go = D.t + crouch;
+      }
+      if (D.st === 1) { steer(e, 0, 0, 8, dt); e.ang = Math.atan2(D.ay - e.y, D.ax - e.x); e.phased = false; e.invuln = 0; if (D.t >= D.go) { D.st = 2; D.x0 = e.x; D.y0 = e.y; } }
+      if (D.st === 2) {
+        const u = clamp((D.t - D.go) / 0.28, 0, 1);
+        e.x = lerp(D.x0, D.ax, u); e.y = lerp(D.y0, D.ay, u); e.fsZ = Math.sin(u * Math.PI) * (big ? 260 : 150); e.vx = e.vy = 0; e.phased = true; e.invuln = 1;
+        if (u >= 1) {
+          e.fsZ = 0; e.phased = false; e.invuln = 0;
+          const reach = big ? 640 : S.shockR;
+          fsHaz('shock', { x: e.x, y: e.y, r0: S.land, spd: S.shockSpd, w: 14, gap: simRnd(TAU), gapW: 0.9, tell: 0, live: (reach - S.land) / S.shockSpd, dmg: e.dmg * 0.7, art: 'stomp', col: e.col });
+          D.i++; D.st = 0; D.next = D.t + 0.04;
+          if (D.i >= 10) { D.st = 3; D.end = D.t + 0.3; shake(0.8); }
+        }
+      }
+      return D.st === 3 && D.t >= D.end;
+    },
+    end(e) { e.fsSt = 'open'; e.fsT = FS_LORD.open + 1; e.fsZ = 0; e.phased = false; e.invuln = 0; banner(BOSSES[e.boss].name + '   ·   SPENT', e.col, 1.6); }
+  },
+  // THE PIPER: the last tune: every puff it has called marching after you, and the high note three times over, no choking it this time
+  fs_piper: {
+    name: 'THE LAST TUNE',
+    start(e, D) {
+      const n = Math.max(0, Math.min(12, 16 - fsPuffs()));
+      let ahead = 0;
+      for (let i = 0; i < n; i++) { const a = i * TAU / Math.max(1, n); const p = fsAdd('puff', e.x + Math.cos(a) * (e.r + 40), e.y + Math.sin(a) * (e.r + 40), { fsMarch: i, fsMarchT: 7, fsAhead: ahead }); if (p) ahead = p.id; }
+      e.fsStun = 0; e.fsHigh = 0; e.fsVol = 0; D.next = 0.9; D.f = 0.3;
+    },
+    tick(e, D, dt, T) {
+      steer(e, 0, 0, 4, dt); e.ang = Math.atan2(T.y - e.y, T.x - e.x);
+      while (D.n < 3 && D.t >= D.next) {
+        for (let i = 0; i < 20; i++) fsShot(e, e.x, e.y, i * TAU / 20 + D.n * 0.16, 170 + D.n * 35, e.dmg * 0.42, 7, 'note');
+        Audio_.tone(1320 + D.n * 220, 0.3, 'sine', 0.07, 1320 + D.n * 220);
+        D.n++; D.next += 0.9;
+      }
+      while (D.t >= D.f && D.t < 3.4) { D.f += 0.28; fsFan(e, e.x, e.y, e.ang + Math.sin(D.t * 4) * 0.4, 3, 0.2, 280, e.dmg * 0.4, 7, 'note'); }
+      return D.n >= 3 && D.t >= D.next;
+    },
+    end(e) { e.fsT = 2; }
+  },
+  // THE GIANT: all twelve days at once: every echo of the eleven before it, one after another, while it drums double time
+  fs_giant: {
+    name: 'ALL TWELVE DAYS AT ONCE',
+    start(e, D) { D.day = 11; D.next = 0.5; D.beat = 0.3; D.hand = 1; },
+    tick(e, D, dt, T) {
+      const c = fsCentre();
+      steer(e, (c.x - e.x) * 2, (arena.y0 + 190 - e.y) * 2, 3, dt); e.ang = Math.PI / 2;
+      if (e.fsSlam > 0) e.fsSlam -= dt;
+      if (D.t >= D.beat && D.t < 5.6) {
+        D.beat += 0.62; D.hand = -D.hand; e.fsHand = D.hand; e.fsSlam = 0.35;
+        const hx = e.x + D.hand * FS_GIANT.hand, hy = e.y + 100;
+        fsHaz('shock', { x: hx, y: hy, r0: 40, spd: FS_GIANT.shockSpd, w: FS_GIANT.w, gap: Math.atan2(T.y - hy, T.x - hx) + simRnd(1.2, -1.2), gapW: FS_GIANT.gapW, tell: 0.3, live: 4, dmg: e.dmg * 0.8, art: 'drum', col: e.col });
+        shake(0.35); Audio_.tone(70, 0.3, 'sine', 0.12, 45);
+      }
+      while (D.day >= 1 && D.t >= D.next) { fsEcho(e, D.day, T); D.day--; D.next += 0.45; }
+      return D.day < 1 && D.t >= D.next + 0.8;
+    },
+    end(e) { e.fsBeat = 1.4; e.fsEchoT = 3; }
+  }
+};
 
 /* --- THE SHOPKEEPER — a secret boss, and a price on working a counter over.
    He does not chase. He keeps his distance the way a man stays behind a desk,
@@ -71476,7 +72396,8 @@ function updateEBullets(dt) {
     if (HL.eq.lag && hlLagCheck(b)) continue;   // ALL HALLOWS: LAG, one in six that comes near hangs
     b.life -= dt;
     // Seeker Rounds and Ricochet, when something has written them onto itself
-    if (b.homeP) {
+    if (b.homeP && !(b.homeT <= 0)) {   // (a desperation's seekers stop seeking when homeT runs out: DESP)
+      if (b.homeT !== undefined) b.homeT -= dt;
       const s = len(b.vx, b.vy) || 1;
       const want = Math.atan2(P.y - b.y, P.x - b.x);
       const cur = Math.atan2(b.vy, b.vx);
@@ -71846,6 +72767,7 @@ function render() {
   drawAfxWorld();             // VOIDRUNNER 2.0: the covens' threads, the chains, EXECUTION's mark (AFFLICTIONS)
   drawEnemies();
   bfxOver();                  // THE REWORK: what the bosses throw, traced from where they threw it (BFX)
+  dspDraw();                  // DESPERATIONS: their tells, with the art on or off (DESP)
   upDrawRoom('over');         // THE WAY UP: a room's, over the bodies
   drawOpoWorld();             // ONE POINT OH: the old door, his panes and paint, him
   drawOprWorld();             // VOIDRUNNER'S RITE: his panes and brush, him, his copy, the duel's fire
